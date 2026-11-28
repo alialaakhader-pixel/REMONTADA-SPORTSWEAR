@@ -19,7 +19,13 @@ export default async function handler(req, res) {
     const recent = await sql`select order_number, customer_name, governorate, payment_method, total, created_at
       from remontada_orders where created_at >= now() - make_interval(days => ${days})
       order by created_at desc limit 50`;
-    return res.status(200).json({ days, ...totals, top_products: top, recent_orders: recent });
+    // طلبات عدّى عليها يومين: المرآة لا تحفظ حالة التسليم، فهذه "تحتاج مراجعة" وليست بالضرورة متأخرة
+    const older = await sql`select order_number, customer_name, governorate, total, created_at
+      from remontada_orders where created_at < now() - interval '2 days'
+      order by created_at asc limit 50`;
+    return res.status(200).json({ days, ...totals, top_products: top, recent_orders: recent,
+      orders_older_than_2_days: older,
+      note: 'orders_older_than_2_days تعني طلبات قديمة تحتاج مراجعة حالتها في لوحة الإدارة؛ المرآة لا تحفظ حالة التسليم' });
   } catch (e) {
     return res.status(500).json({ error: 'failed' });
   }

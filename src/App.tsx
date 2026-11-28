@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
   ShoppingBag, Heart, Search, Shield, Plus, Trash2, Edit3,
   Power, X, Truck, CreditCard, Wallet, Banknote, Zap,
@@ -690,6 +692,12 @@ export default function App() {
 
   const waDigits = getWhatsAppDigits(store.settings);
 
+  // طلبات عدّى عليها يومين أو أكثر وماتسلمتش - تنبيه للإدارة
+  const staleOrders = useMemo(() => store.orders.filter((o) =>
+    o.status !== 'تم التسليم' && o.status !== 'ملغي' && o.createdAt &&
+    (Date.now() - new Date(o.createdAt).getTime()) > 48 * 60 * 60 * 1000
+  ), [store.orders]);
+
   const cartDetails = useMemo(() => {
     return cart
       .map((item) => {
@@ -1139,6 +1147,7 @@ export default function App() {
             adminTab={adminTab}
             setAdminTab={setAdminTab}
             lowStockAlerts={lowStockAlerts}
+            staleOrders={staleOrders}
             onViewReceipt={(ord) => setReceiptOrder(ord)}
             notify={notify}
           />
@@ -1410,6 +1419,42 @@ function HomeView({
       </section>
     </div>
   );
+}
+
+function LocationMapPicker({ pin, onPin }) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const markerRef = useRef(null);
+  const onPinRef = useRef(onPin);
+  onPinRef.current = onPin;
+
+  useEffect(() => {
+    if (mapRef.current || !containerRef.current) return;
+    const map = L.map(containerRef.current).setView([30.0444, 31.2357], 10);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(map);
+    map.on('click', (e) => {
+      onPinRef.current({ lat: Number(e.latlng.lat.toFixed(6)), lng: Number(e.latlng.lng.toFixed(6)) });
+    });
+    mapRef.current = map;
+    return () => { map.remove(); mapRef.current = null; markerRef.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pin) return;
+    if (markerRef.current) markerRef.current.setLatLng([pin.lat, pin.lng]);
+    else {
+      markerRef.current = L.circleMarker([pin.lat, pin.lng], {
+        radius: 9, color: '#0A192F', weight: 2, fillColor: '#0066FF', fillOpacity: 0.9,
+      }).addTo(map);
+    }
+    map.setView([pin.lat, pin.lng], Math.max(map.getZoom(), 15));
+  }, [pin]);
+
+  return <div ref={containerRef} className="h-56 w-full overflow-hidden rounded-xl border border-[#0066FF]/30" style={{ zIndex: 0 }} />;
 }
 
 function getWhatsAppDigits(settings) {
@@ -2301,6 +2346,8 @@ function CartDrawer({
   const [customerPhone, setCustomerPhone] = useState(store.customerProfile?.phone || '');
   const [city, setCity] = useState(store.customerProfile?.city || '');
   const [address, setAddress] = useState(store.customerProfile?.address || '');
+  const [pin, setPin] = useState(null);
+  const [showMap, setShowMap] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [printOptions, setPrintOptions] = useState({});
   const namePrintingFee = Math.max(0, Number(store.settings?.namePrintingFee || 0));
@@ -2359,6 +2406,7 @@ function CartDrawer({
       governorate: selectedGov?.name || 'القاهرة',
       city: city.trim(),
       address: address.trim(),
+      location: pin ? { lat: pin.lat, lng: pin.lng } : null,
       paymentMethod,
       assignedAgentId: '',
       assignedAgentName: '',
@@ -2565,6 +2613,41 @@ function CartDrawer({
                 onChange={(e) => setAddress(e.target.value)}
                 className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
               />
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowMap((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
+                  >
+                    {showMap ? 'إخفاء الخريطة' : 'حدد موقعك على الخريطة (اختياري)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!navigator.geolocation) { notify('المتصفح لا يدعم تحديد الموقع'); return; }
+                      navigator.geolocation.getCurrentPosition(
+                        (pos) => { setPin({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }); setShowMap(true); },
+                        () => notify('تعذر تحديد موقعك - اضغط على الخريطة لتحديده يدويًا'),
+                        { timeout: 10000 }
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
+                  >
+                    استخدم موقعي الحالي
+                  </button>
+                  {pin && (
+                    <span className="text-[11px] font-bold text-emerald-300">تم تحديد الموقع ✓</span>
+                  )}
+                </div>
+                {showMap && (
+                  <>
+                    <LocationMapPicker pin={pin} onPin={setPin} />
+                    <p className="text-[10px] text-[#A0AEC0]">اضغط على الخريطة لتحديد مكان التوصيل بدقة - يساعد المندوب يوصلك أسرع.</p>
+                  </>
+                )}
+              </div>
 
               <div className="space-y-2 pt-2 text-xs">
                 <div className="font-bold text-[#0066FF]">طريقة الدفع:</div>
@@ -3155,6 +3238,7 @@ function AdminGateAndDashboard({
   adminTab,
   setAdminTab,
   lowStockAlerts,
+  staleOrders = [],
   onViewReceipt,
   notify,
 }) {
@@ -3282,6 +3366,23 @@ function AdminGateAndDashboard({
           </button>
         </div>
       </div>
+
+      {/* طلبات متأخرة: عدّى عليها يومين أو أكثر وماتسلمتش */}
+      {staleOrders.length > 0 && (
+        <div className="mb-8 rounded-2xl border border-amber-400/60 bg-[#0A192F]/80 p-4 text-white">
+          <div className="flex items-center gap-2 text-xs font-black text-amber-300">
+            <AlertTriangle className="h-4 w-4" />
+            <span>طلبات متأخرة ({staleOrders.length}) - عدّى عليها يومين أو أكثر ولم تُسلَّم:</span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {staleOrders.map((o) => (
+              <span key={o.id} className="rounded-lg border border-amber-400/45 bg-[#0A192F] px-3 py-1 text-[11px] font-bold text-amber-200">
+                {o.orderNumber} — {o.customerName} ({o.status})
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* تنبيهات انخفاض المخزون الحقيقية (بالأزرق الكهربائي النيوني فقط) */}
       {lowStockAlerts.length > 0 && (
@@ -4464,6 +4565,19 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                 <div className="text-[11px] text-[#A0AEC0]">
                   {ord.governorate}، {ord.city} | الإجمالي: {formatEGP(ord.total)} (شامل شحن {formatEGP(ord.shippingFee)}) | التحصيل: {ord.cashCollected ? 'تم أخذ المال ✓' : 'لم يُحصّل بعد'}
                 </div>
+                {ord.address && (
+                  <div className="text-[11px] text-[#A0AEC0]">العنوان: {ord.address}</div>
+                )}
+                {ord.location?.lat && (
+                  <a
+                    href={`https://www.google.com/maps?q=${ord.location.lat},${ord.location.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-black text-[#0066FF] hover:underline"
+                  >
+                    افتح موقع العميل على الخريطة ↗
+                  </a>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
