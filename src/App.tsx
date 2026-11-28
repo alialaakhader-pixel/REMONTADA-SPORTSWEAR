@@ -46,6 +46,7 @@ const INITIAL_STATE = {
     customHeroImage: '',
     announcementText: '',
     announcementActive: false,
+    whatsappNumber: '',
     codEnabled: true,
     cardEnabled: false,
     walletEnabled: false,
@@ -687,6 +688,8 @@ export default function App() {
     return alerts;
   }, [store.products]);
 
+  const waDigits = getWhatsAppDigits(store.settings);
+
   const cartDetails = useMemo(() => {
     return cart
       .map((item) => {
@@ -823,11 +826,13 @@ export default function App() {
         </div>
       )}
 
-      {/* زر تواصل واتساب ثابت */}
-      <a href="https://wa.me/201221855469" target="_blank" rel="noreferrer" aria-label="تواصل مع المتجر واتساب"
-        className="fixed bottom-5 right-5 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(37,211,102,0.45)] transition hover:scale-105">
-        <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.6-6.1c-.3-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.3-.6.8-.8 1-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.5-1 .1-.2 0-.4 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.9 2.9 4.6 4 .6.3 1.1.4 1.5.6.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.2-.3-.2-.7-.4Z"/></svg>
-      </a>
+      {/* زر تواصل واتساب ثابت - يظهر فقط بعد أن يضيف صاحب المتجر رقمه من لوحة الإدارة */}
+      {waDigits && (
+        <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" aria-label="تواصل مع المتجر واتساب"
+          className="fixed bottom-5 right-5 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(37,211,102,0.45)] transition hover:scale-105">
+          <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.6-6.1c-.3-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.3-.6.8-.8 1-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.5-1 .1-.2 0-.4 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.9 2.9 4.6 4 .6.3 1.1.4 1.5.6.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.2-.3-.2-.7-.4Z"/></svg>
+        </a>
+      )}
 
       {/* شريط إعلانات مخصص أو شريط العروض الخاصة المفعلة */}
       {store.settings.announcementActive && store.settings.announcementText ? (
@@ -856,7 +861,7 @@ export default function App() {
             <a href="https://www.tiktok.com/" target="_blank" rel="noreferrer" aria-label="تيك توك" className="text-[10px] font-black hover:text-[#0066FF]">TikTok</a>
             <a href="https://www.facebook.com/" target="_blank" rel="noreferrer" aria-label="فيسبوك" className="hover:text-[#0066FF]"><span className="text-sm font-black">f</span></a>
             <a href="https://www.youtube.com/" target="_blank" rel="noreferrer" aria-label="يوتيوب" className="hover:text-[#0066FF]"><span className="text-sm font-black">▶</span></a>
-            <a href="https://wa.me/201221855469" target="_blank" rel="noreferrer" aria-label="واتساب المتجر" className="font-black hover:text-[#25D366]">واتساب: 01221855469</a>
+            {waDigits && (<a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" aria-label="واتساب المتجر" className="font-black hover:text-[#25D366]">واتساب: {store.settings.whatsappNumber}</a>)}
           </div></div></div>
 
       {/* الهيدر الثابت */}
@@ -1405,6 +1410,14 @@ function HomeView({
       </section>
     </div>
   );
+}
+
+function getWhatsAppDigits(settings) {
+  const raw = String(settings?.whatsappNumber || '').replace(/[^0-9]/g, '');
+  if (!raw) return '';
+  if (raw.startsWith('00')) return raw.slice(2);
+  if (raw.startsWith('0')) return '20' + raw.slice(1);
+  return raw;
 }
 
 function ProductCard({
@@ -3217,6 +3230,10 @@ function AdminGateAndDashboard({
   const totalSales = store.orders
     .filter((o) => o.status !== 'ملغي')
     .reduce((s, o) => s + Number(o.total || 0), 0);
+  const todayKey = new Date().toDateString();
+  const todayOrders = store.orders.filter((o) => o.status !== 'ملغي' && o.createdAt && new Date(o.createdAt).toDateString() === todayKey);
+  const todaySales = todayOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+  const pendingOrders = store.orders.filter((o) => o.status !== 'ملغي' && o.status !== 'تم التسليم').length;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
@@ -3292,6 +3309,18 @@ function AdminGateAndDashboard({
           <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>إجمالي المبيعات الحقيقية</div>
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
             {formatEGP(totalSales)}
+          </div>
+        </div>
+        <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>مبيعات النهاردة ({todayOrders.length} طلب)</div>
+          <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
+            {formatEGP(todaySales)}
+          </div>
+        </div>
+        <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>طلبات لسه ماتسلمتش</div>
+          <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
+            {pendingOrders}
           </div>
         </div>
         <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
@@ -4390,9 +4419,32 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 // ============================================================================
 
 function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
+  const exportOrdersCsv = () => {
+    const rows = [['رقم الطلب', 'التاريخ', 'العميل', 'الموبايل', 'المحافظة', 'المدينة', 'طريقة الدفع', 'الإجمالي', 'الحالة']];
+    for (const o of store.orders) {
+      rows.push([o.orderNumber, o.createdAt ? new Date(o.createdAt).toLocaleString('ar-EG') : '', o.customerName, o.customerPhone, o.governorate, o.city, o.paymentMethod || '', o.total, o.status]);
+    }
+    const csv = '\ufeff' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `remontada-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('تم تصدير الطلبات كملف CSV');
+  };
   return (
     <div className={`space-y-4 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-      <h3 className="text-base font-black text-[#0066FF]">الطلبات وإثباتات التوصيل ({store.orders.length})</h3>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-base font-black text-[#0066FF]">الطلبات وإثباتات التوصيل ({store.orders.length})</h3>
+        {store.orders.length > 0 && (
+          <button type="button" onClick={exportOrdersCsv} className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F] px-4 py-2 text-xs font-bold text-[#0066FF]">
+            <Download className="h-3.5 w-3.5" />
+            <span>تصدير الطلبات CSV</span>
+          </button>
+        )}
+      </div>
       {store.orders.length === 0 ? (
         <p className="text-xs text-[#A0AEC0]">لا توجد طلبات مسجلة حتى الآن.</p>
       ) : (
@@ -4691,6 +4743,40 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           />
+        </div>
+      </div>
+
+      <div className={`space-y-4 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
+        <h3 className="text-base font-black text-[#0066FF]">التواصل مع العملاء وطرق الدفع</h3>
+        <div>
+          <label className="block text-xs font-bold text-[#0066FF]">رقم واتساب المتجر (يظهر كزر تواصل في المتجر)</label>
+          <input
+            type="text"
+            inputMode="tel"
+            dir="ltr"
+            placeholder="مثال: 2012XXXXXXXX أو 012XXXXXXXX"
+            value={store.settings.whatsappNumber || ''}
+            onChange={(e) =>
+              setStore((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, whatsappNumber: e.target.value },
+              }))
+            }
+            className={`mt-1.5 w-full max-w-xs rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
+              isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
+            }`}
+          />
+          <p className={`mt-1 text-[11px] ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>اتركه فارغًا لإخفاء زر الواتساب من المتجر تمامًا.</p>
+        </div>
+        <div className="flex flex-wrap gap-6">
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <input type="checkbox" checked={!!store.settings.codEnabled} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, codEnabled: e.target.checked } }))} className="accent-[#0066FF]" />
+            <span>الدفع عند الاستلام (COD)</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <input type="checkbox" checked={!!store.settings.walletEnabled} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, walletEnabled: e.target.checked } }))} className="accent-[#0066FF]" />
+            <span>محفظة إلكترونية (Vodafone Cash / InstaPay)</span>
+          </label>
         </div>
       </div>
 
