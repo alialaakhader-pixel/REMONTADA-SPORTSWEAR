@@ -1291,10 +1291,10 @@ function HomeView({
   const activeSlide = heroSlides[heroIndex];
   // كل صورة هنا مرتبطة مباشرة بالقسم الذي تصفه، دون صور جيم أو جري عشوائية.
   const categoryTiles = [
-    { id: 'football-kits', title: 'أطقم كرة القدم', subtitle: 'تيشيرتات وأطقم الأندية والمنتخبات', image: IMG.jersey, icon: '⚽', tint: 'from-blue-950/95 via-blue-900/35', glow: 'bg-sky-400/25' },
-    { id: 'hoodies', title: 'هوديز وسويت شيرت', subtitle: 'قطع مريحة للتمرين والخروج', image: IMG.hoodie, icon: '♟', tint: 'from-indigo-950/95 via-indigo-900/35', glow: 'bg-violet-400/25' },
-    { id: 'shoes', title: 'أحذية رياضية', subtitle: 'أحذية للجري والتدريب والحركة', image: IMG.shoe, icon: '👟', tint: 'from-cyan-950/95 via-cyan-900/35', glow: 'bg-cyan-300/25' },
-    { id: 'accessories', title: 'شنط وإكسسوارات', subtitle: 'شنط رياضية ومستلزمات يومك', image: IMG.bag, icon: '🎒', tint: 'from-slate-950/95 via-slate-800/40', glow: 'bg-blue-400/25' },
+    { id: 'football-kits', title: 'أطقم كرة القدم', subtitle: 'تيشيرتات وأطقم الأندية والمنتخبات', image: '/cats/jersey.svg', icon: '⚽', tint: 'from-blue-950/95 via-blue-900/35', glow: 'bg-sky-400/25' },
+    { id: 'hoodies', title: 'هوديز وسويت شيرت', subtitle: 'قطع مريحة للتمرين والخروج', image: '/cats/hoodie.svg', icon: '♟', tint: 'from-indigo-950/95 via-indigo-900/35', glow: 'bg-violet-400/25' },
+    { id: 'shoes', title: 'أحذية رياضية', subtitle: 'أحذية للجري والتدريب والحركة', image: '/cats/shoe.svg', icon: '👟', tint: 'from-cyan-950/95 via-cyan-900/35', glow: 'bg-cyan-300/25' },
+    { id: 'accessories', title: 'شنط وإكسسوارات', subtitle: 'شنط رياضية ومستلزمات يومك', image: '/cats/bag.svg', icon: '🎒', tint: 'from-slate-950/95 via-slate-800/40', glow: 'bg-blue-400/25' },
   ];
   const featureItems = [
     { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },
@@ -1470,6 +1470,13 @@ function LocationMapPicker({ pin, onPin }) {
   }, [pin]);
 
   return <div ref={containerRef} className="h-56 w-full overflow-hidden rounded-xl border border-[#0066FF]/30" style={{ zIndex: 0 }} />;
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 }
 
 function getWhatsAppDigits(settings) {
@@ -2364,7 +2371,7 @@ function CartDrawer({
   const [city, setCity] = useState(store.customerProfile?.city || '');
   const [address, setAddress] = useState(store.customerProfile?.address || '');
   const [pin, setPin] = useState(null);
-  const [showMap, setShowMap] = useState(false);
+  const [showMap, setShowMap] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [printOptions, setPrintOptions] = useState({});
   const namePrintingFee = Math.max(0, Number(store.settings?.namePrintingFee || 0));
@@ -2404,6 +2411,7 @@ function CartDrawer({
       notify('يرجى إدخال جميع بيانات التوصيل');
       return;
     }
+    if (!pin) { setShowMap(true); notify('حدد موقع التوصيل على الخريطة أولاً (اضغط على الخريطة أو "استخدم موقعي الحالي")'); return; }
     if (printingTotal > 0 && namePrintingFee <= 0) { notify('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
     const missingPrintName = cartDetails.some((item) => {
       const option = getPrintOption(item);
@@ -2638,7 +2646,7 @@ function CartDrawer({
                     onClick={() => setShowMap((v) => !v)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
                   >
-                    {showMap ? 'إخفاء الخريطة' : 'حدد موقعك على الخريطة (اختياري)'}
+                    {showMap ? 'إخفاء الخريطة' : 'حدد موقعك على الخريطة (مطلوب) *'}
                   </button>
                   <button
                     type="button"
@@ -2870,7 +2878,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#0066FF]/20 pb-4">
                   <div>
                     <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-base font-black text-[#0066FF]">
-                      طلب #{ord.orderNumber} — الحالة: {ord.status}
+                      طلب #{ord.orderNumber} — الحالة: {ord.status} — {formatDateTime(ord.createdAt)}
                     </div>
                     <div className="text-xs text-[#A0AEC0]">
                       الإجمالي: {formatEGP(ord.total)} (شامل شحن {formatEGP(ord.shippingFee)}) | {ord.governorate}، {ord.city}
@@ -4537,6 +4545,15 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 // ============================================================================
 
 function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
+  const [mirror, setMirror] = useState({});
+  useEffect(() => {
+    const tok = readAdminSession()?.access_token;
+    if (!tok) return;
+    fetch('/api/admin-orders', { headers: { Authorization: `Bearer ${tok}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.orders) setMirror(Object.fromEntries(d.orders.map((x) => [x.order_number, x]))); })
+      .catch(() => {});
+  }, [store.orders.length]);
   const exportOrdersCsv = () => {
     const rows = [['رقم الطلب', 'التاريخ', 'العميل', 'الموبايل', 'المحافظة', 'المدينة', 'طريقة الدفع', 'الإجمالي', 'الحالة']];
     for (const o of store.orders) {
@@ -4582,12 +4599,15 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                 <div className="text-[11px] text-[#A0AEC0]">
                   {ord.governorate}، {ord.city} | الإجمالي: {formatEGP(ord.total)} (شامل شحن {formatEGP(ord.shippingFee)}) | التحصيل: {ord.cashCollected ? 'تم أخذ المال ✓' : 'لم يُحصّل بعد'}
                 </div>
-                {ord.address && (
-                  <div className="text-[11px] text-[#A0AEC0]">العنوان: {ord.address}</div>
+                {(ord.createdAt || mirror[ord.orderNumber]?.created_at) && (
+                  <div className="text-[11px] font-bold text-[#A0AEC0]">التاريخ والوقت: {formatDateTime(ord.createdAt || mirror[ord.orderNumber]?.created_at)}</div>
                 )}
-                {ord.location?.lat && (
+                {(ord.address || mirror[ord.orderNumber]?.address) && (
+                  <div className="text-[11px] text-[#A0AEC0]">العنوان: {ord.address || mirror[ord.orderNumber]?.address}</div>
+                )}
+                {(ord.location?.lat || mirror[ord.orderNumber]?.lat) && (
                   <a
-                    href={`https://www.google.com/maps?q=${ord.location.lat},${ord.location.lng}`}
+                    href={`https://www.google.com/maps?q=${ord.location?.lat ?? mirror[ord.orderNumber].lat},${ord.location?.lng ?? mirror[ord.orderNumber].lng}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-[11px] font-black text-[#0066FF] hover:underline"
@@ -4974,6 +4994,7 @@ function OrderReceiptModal({ order, onClose }) {
             <span style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-lg font-black">
               إيصال طلب #{order.orderNumber}
             </span>
+            <span className="block text-[11px] font-bold text-[#A0AEC0]">{formatDateTime(order.createdAt)}</span>
           </div>
           <button onClick={onClose} className="rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF]">
             <X className="h-4 w-4" />
