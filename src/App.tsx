@@ -593,9 +593,22 @@ export default function App() {
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [isSizeFinderOpen, setIsSizeFinderOpen] = useState(false);
   const [selectedProductModal, setSelectedProductModalState] = useState(null);
+  const [recentIds, setRecentIds] = useState(() => { try { return JSON.parse(localStorage.getItem('remontada_recent') || '[]'); } catch { return []; } });
+  const [bestsellerTitles, setBestsellerTitles] = useState([]);
+  useEffect(() => {
+    fetch('/api/bestsellers').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.top)) setBestsellerTitles(d.top); }).catch(() => {});
+  }, []);
   // يفتح المنتج ويحدّث الرابط ليكون قابلاً للمشاركة (#/p/<id>)
   const setSelectedProductModal = (p) => {
     setSelectedProductModalState(p);
+    if (p) {
+      try {
+        const cur = JSON.parse(localStorage.getItem('remontada_recent') || '[]').filter((id) => id !== p.id);
+        cur.unshift(p.id);
+        localStorage.setItem('remontada_recent', JSON.stringify(cur.slice(0, 8)));
+        setRecentIds(cur.slice(0, 8));
+      } catch { /* ignore */ }
+    }
     try {
       if (p) window.location.hash = `#/p/${p.id}`;
       else if (window.location.hash.startsWith('#/p/')) history.replaceState(null, '', window.location.pathname);
@@ -1033,6 +1046,8 @@ export default function App() {
             onToggleWishlist={toggleWishlist}
             compareIds={compareIds}
             onToggleCompare={toggleCompare}
+            recentIds={recentIds}
+            bestsellerTitles={bestsellerTitles}
           />
         )}
 
@@ -1077,6 +1092,7 @@ export default function App() {
               setAdminTab('products');
               setActivePage('admin');
             }}
+                      bestsellerTitles={bestsellerTitles}
           />
         )}
 
@@ -1231,6 +1247,8 @@ function HomeView({
   onToggleWishlist,
   compareIds,
   onToggleCompare,
+  recentIds,
+  bestsellerTitles,
 }) {
   const [heroIndex, setHeroIndex] = useState(0);
   const visibleProducts = (store.products || []).filter((p) => p.isActive);
@@ -1342,6 +1360,24 @@ function HomeView({
         </section>
       )}
 
+      {(() => {
+        const recentProducts = (recentIds || []).map((id) => visibleProducts.find((p) => p.id === id)).filter(Boolean).slice(0, 8);
+        if (recentProducts.length === 0) return null;
+        return (
+          <section className="mx-auto max-w-7xl px-4 pb-10">
+            <div className="mb-4"><p className="text-xs font-black tracking-[.2em] text-sky-500">PICK UP WHERE YOU LEFT OFF</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">شفتها مؤخرًا</h2></div>
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              {recentProducts.map((p) => (
+                <button key={p.id} onClick={() => onOpenProduct(p)} className={`w-36 shrink-0 overflow-hidden rounded-2xl border border-[#0066FF]/30 text-right transition hover:border-[#0066FF] ${isLight ? 'bg-white' : 'bg-[#0A192F]/85'}`}>
+                  {p.images?.[0] ? <img src={p.images[0]} alt={p.title} className="h-28 w-full object-cover" /> : <div className="flex h-28 w-full items-center justify-center text-[#0066FF]/40"><ImageIcon className="h-6 w-6" /></div>}
+                  <div className="p-2.5"><div className="truncate text-[11px] font-extrabold">{p.title}</div><div className="mt-0.5 text-[11px] font-black text-[#0066FF]">{formatEGP(p.basePrice)}</div></div>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
       <section className={`mx-auto max-w-7xl px-4 pb-14 `}>
         <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">أحدث المنتجات</h2><p className={`mt-1 text-sm ${mutedClass}`}>منتجات المتجر الفعلية المضافة من لوحة الإدارة</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
         {visibleProducts.length === 0 ? (
@@ -1352,7 +1388,8 @@ function HomeView({
               <ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
                 onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
                 isWishlisted={wishlist.includes(product.id)} onToggleWishlist={() => onToggleWishlist(product.id)}
-                isCompared={compareIds.includes(product.id)} onToggleCompare={() => onToggleCompare(product.id)} />
+                isCompared={compareIds.includes(product.id)} onToggleCompare={() => onToggleCompare(product.id)}
+                isBestseller={(bestsellerTitles || []).includes(product.title)} />
             ))}
           </div>
         )}
@@ -1379,10 +1416,12 @@ function ProductCard({
   onToggleWishlist,
   isCompared,
   onToggleCompare,
+  isBestseller,
 }) {
   const pricing = getEffectivePrice(product.basePrice, product.id, product.sportId, promotions);
   const ratingStats = getProductRatingStats(product.id, reviews);
   const totalStock = product.variants.reduce((sum, v) => sum + Number(v.stockQty || 0), 0);
+  const isNew = product.createdAt && (Date.now() - new Date(product.createdAt).getTime()) < 14 * 24 * 60 * 60 * 1000;
 
   return (
     <div
@@ -1408,9 +1447,25 @@ function ProductCard({
           )}
 
           <div className="absolute top-3 right-3 flex flex-col gap-1.5">
-            {totalStock > 0 && (
+            {totalStock > 0 && totalStock <= 5 && (
+              <span className="rounded-lg border border-amber-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[10px] font-black text-amber-300">
+                باقي {totalStock} فقط!
+              </span>
+            )}
+            {totalStock > 5 && (
               <span className="rounded-lg border border-emerald-400/40 bg-[#0A192F]/90 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
                 متاح {totalStock} قطعة
+              </span>
+            )}
+            {isNew && (
+              <span className="rounded-lg border border-sky-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[10px] font-black text-sky-300">
+                جديد
+              </span>
+            )}
+            {isBestseller && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-black text-[#0A192F]">
+                <Zap className="h-3 w-3" />
+                الأكثر مبيعًا
               </span>
             )}
             {pricing.hasDiscount && (
@@ -1543,6 +1598,7 @@ function ShopView({
   compareIds,
   onToggleCompare,
   onGoAdmin,
+  bestsellerTitles,
 }) {
   const availableSizes = [...new Set(store.products.filter((product) => product.isActive && (filterCategory === 'all' || product.categoryId === filterCategory)).flatMap((product) => (product.variants || []).map((variant) => variant.size).filter(Boolean)))].sort();
   return (
@@ -1708,6 +1764,7 @@ function ShopView({
                   onToggleWishlist={() => onToggleWishlist(product.id)}
                   isCompared={compareIds.includes(product.id)}
                   onToggleCompare={() => onToggleCompare(product.id)}
+                  isBestseller={(bestsellerTitles || []).includes(product.title)}
                 />
               ))}
             </div>
