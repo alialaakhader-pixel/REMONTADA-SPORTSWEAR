@@ -598,17 +598,19 @@ export default function App() {
   useEffect(() => {
     fetch('/api/bestsellers').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.top)) setBestsellerTitles(d.top); }).catch(() => {});
   }, []);
+  // تسجيل "شفتها مؤخرًا" لأي منتج يُفتح، بما فيها روابط المشاركة
+  useEffect(() => {
+    if (!selectedProductModal) return;
+    try {
+      const cur = JSON.parse(localStorage.getItem('remontada_recent') || '[]').filter((id) => id !== selectedProductModal.id);
+      cur.unshift(selectedProductModal.id);
+      localStorage.setItem('remontada_recent', JSON.stringify(cur.slice(0, 8)));
+      setRecentIds(cur.slice(0, 8));
+    } catch { /* ignore */ }
+  }, [selectedProductModal]);
   // يفتح المنتج ويحدّث الرابط ليكون قابلاً للمشاركة (#/p/<id>)
   const setSelectedProductModal = (p) => {
     setSelectedProductModalState(p);
-    if (p) {
-      try {
-        const cur = JSON.parse(localStorage.getItem('remontada_recent') || '[]').filter((id) => id !== p.id);
-        cur.unshift(p.id);
-        localStorage.setItem('remontada_recent', JSON.stringify(cur.slice(0, 8)));
-        setRecentIds(cur.slice(0, 8));
-      } catch { /* ignore */ }
-    }
     try {
       if (p) window.location.hash = `#/p/${p.id}`;
       else if (window.location.hash.startsWith('#/p/')) history.replaceState(null, '', window.location.pathname);
