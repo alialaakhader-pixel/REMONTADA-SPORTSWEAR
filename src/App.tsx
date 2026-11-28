@@ -1291,10 +1291,10 @@ function HomeView({
   const activeSlide = heroSlides[heroIndex];
   // كل صورة هنا مرتبطة مباشرة بالقسم الذي تصفه، دون صور جيم أو جري عشوائية.
   const categoryTiles = [
-    { id: 'football-kits', title: 'أطقم كرة القدم', subtitle: 'تيشيرتات وأطقم الأندية والمنتخبات', image: IMG.jersey, icon: '⚽', tint: 'from-blue-950/95 via-blue-900/35', glow: 'bg-sky-400/25' },
-    { id: 'hoodies', title: 'هوديز وسويت شيرت', subtitle: 'قطع مريحة للتمرين والخروج', image: IMG.hoodie, icon: '♟', tint: 'from-indigo-950/95 via-indigo-900/35', glow: 'bg-violet-400/25' },
-    { id: 'shoes', title: 'أحذية رياضية', subtitle: 'أحذية للجري والتدريب والحركة', image: IMG.shoe, icon: '👟', tint: 'from-cyan-950/95 via-cyan-900/35', glow: 'bg-cyan-300/25' },
-    { id: 'accessories', title: 'شنط وإكسسوارات', subtitle: 'شنط رياضية ومستلزمات يومك', image: IMG.bag, icon: '🎒', tint: 'from-slate-950/95 via-slate-800/40', glow: 'bg-blue-400/25' },
+    { id: 'football-kits', title: 'أطقم كرة القدم', subtitle: 'تيشيرتات وأطقم الأندية والمنتخبات', image: IMG.catJersey, icon: '⚽', tint: 'from-blue-950/95 via-blue-900/35', glow: 'bg-sky-400/25' },
+    { id: 'hoodies', title: 'هوديز وسويت شيرت', subtitle: 'قطع مريحة للتمرين والخروج', image: IMG.catHoodie, icon: '♟', tint: 'from-indigo-950/95 via-indigo-900/35', glow: 'bg-violet-400/25' },
+    { id: 'shoes', title: 'أحذية رياضية', subtitle: 'أحذية للجري والتدريب والحركة', image: IMG.catShoe, icon: '👟', tint: 'from-cyan-950/95 via-cyan-900/35', glow: 'bg-cyan-300/25' },
+    { id: 'accessories', title: 'شنط وإكسسوارات', subtitle: 'شنط رياضية ومستلزمات يومك', image: IMG.catBag, icon: '🎒', tint: 'from-slate-950/95 via-slate-800/40', glow: 'bg-blue-400/25' },
   ];
   const featureItems = [
     { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },

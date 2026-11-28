@@ -11,7 +11,16 @@ import hoodie from "../assets/images/prod-hoodie.jpg";
 import cta from "../assets/images/cta.jpg";
 import journal from "../assets/images/journal.jpg";
 
+import catJersey from "../assets/images/cat-jersey.jpg";
+import catHoodie from "../assets/images/cat-hoodie.jpg";
+import catShoe from "../assets/images/cat-shoe.jpg";
+import catBag from "../assets/images/cat-bag.jpg";
+
 export const IMG = {
+  catJersey,
+  catHoodie,
+  catShoe,
+  catBag,
   hero,
   football,
   running,
