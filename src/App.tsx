@@ -601,6 +601,21 @@ export default function App() {
   useEffect(() => {
     fetch('/api/bestsellers').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.top)) setBestsellerTitles(d.top); }).catch(() => {});
   }, []);
+  // SEO: عنوان الصفحة وبيانات منتج منظمة (JSON-LD) عند فتح منتج
+  useEffect(() => {
+    const base = 'REMONTADA SPORTSWEAR — عش الشغف';
+    let el = document.getElementById('product-jsonld');
+    if (!selectedProductModal) { document.title = base; if (el) el.remove(); return; }
+    const p = selectedProductModal;
+    document.title = `${p.title} | REMONTADA SPORTSWEAR`;
+    const inStock = (p.variants || []).some((v) => Number(v.stockQty) > 0);
+    const data = { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.description || p.title, brand: { '@type': 'Brand', name: p.brand || 'REMONTADA' },
+      offers: { '@type': 'Offer', priceCurrency: 'EGP', price: String(p.basePrice), availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url: `${window.location.origin}/#/p/${p.id}` } };
+    const img = p.images?.[0];
+    if (img && /^https?:/.test(img)) data.image = img;
+    if (!el) { el = document.createElement('script'); el.id = 'product-jsonld'; el.type = 'application/ld+json'; document.head.appendChild(el); }
+    el.textContent = JSON.stringify(data);
+  }, [selectedProductModal]);
   // تسجيل "شفتها مؤخرًا" لأي منتج يُفتح، بما فيها روابط المشاركة
   useEffect(() => {
     if (!selectedProductModal) return;
@@ -1497,6 +1512,8 @@ function ProductCard({
             <img
               src={product.images[0]}
               alt={product.title}
+              loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
           ) : (

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /pos-tablet
+Sitemap: https://remontada-sportswear.vercel.app/sitemap.xml
