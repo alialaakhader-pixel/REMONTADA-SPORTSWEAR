@@ -42,14 +42,17 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: bo
   }
 }
 
+const isPosPath = window.location.pathname.startsWith("/pos-tablet");
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/pos-sw.js").catch((error) => console.warn("POS offline cache unavailable:", error)));
+  window.addEventListener("load", () =>
+    navigator.serviceWorker.register(isPosPath ? "/pos-sw.js" : "/store-sw.js").catch((error) => console.warn("Offline cache unavailable:", error))
+  );
 }
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppErrorBoundary>
-      {window.location.pathname.startsWith("/pos-tablet") ? <TabletPos /> : <App />}
+      {isPosPath ? <TabletPos /> : <App />}
     </AppErrorBoundary>
   </StrictMode>
 );

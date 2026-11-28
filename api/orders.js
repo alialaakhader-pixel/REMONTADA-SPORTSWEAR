@@ -1,0 +1,28 @@
+import { neon } from '@neondatabase/serverless';
+
+// مرآة الطلبات للتقارير الأسبوعية: تخزين فقط، لا تؤثر على مسار الطلب الأساسي.
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
+  try {
+    const o = req.body || {};
+    const total = Number(o.total);
+    if (!o.customerName || !o.customerPhone || !Number.isFinite(total) || total <= 0) {
+      return res.status(400).json({ error: 'invalid order' });
+    }
+    const items = Array.isArray(o.items)
+      ? o.items.slice(0, 50).map((it) => ({
+          t: String(it.productTitle || '').slice(0, 200),
+          q: Math.max(1, Math.min(99, Number(it.qty) || 1)),
+          p: Number(it.lineTotal) || 0,
+        }))
+      : [];
+    const sql = neon(process.env.DATABASE_URL);
+    await sql`insert into remontada_orders (order_number, customer_name, customer_phone, governorate, city, payment_method, items, subtotal, shipping_fee, discount, total)
+      values (${String(o.orderNumber || '')}, ${String(o.customerName).slice(0, 120)}, ${String(o.customerPhone).slice(0, 30)},
+        ${String(o.governorate || '')}, ${String(o.city || '')}, ${String(o.paymentMethod || '')},
+        ${JSON.stringify(items)}::jsonb, ${Number(o.subtotal) || 0}, ${Number(o.shippingFee) || 0}, ${Number(o.discount) || 0}, ${total})`;
+    return res.status(200).json({ ok: true });
+  } catch (e) {
+    return res.status(500).json({ error: 'failed' });
+  }
+}

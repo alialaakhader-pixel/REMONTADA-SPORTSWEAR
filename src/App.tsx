@@ -592,7 +592,27 @@ export default function App() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [isSizeFinderOpen, setIsSizeFinderOpen] = useState(false);
-  const [selectedProductModal, setSelectedProductModal] = useState(null);
+  const [selectedProductModal, setSelectedProductModalState] = useState(null);
+  // يفتح المنتج ويحدّث الرابط ليكون قابلاً للمشاركة (#/p/<id>)
+  const setSelectedProductModal = (p) => {
+    setSelectedProductModalState(p);
+    try {
+      if (p) window.location.hash = `#/p/${p.id}`;
+      else if (window.location.hash.startsWith('#/p/')) history.replaceState(null, '', window.location.pathname);
+    } catch { /* ignore */ }
+  };
+  // فتح منتج مباشرة من رابط مشاركة
+  useEffect(() => {
+    const openFromHash = () => {
+      const m = window.location.hash.match(/^#\/p\/(.+)$/);
+      if (!m) return;
+      const p = (store.products || []).find((x) => String(x.id) === m[1]);
+      if (p) setSelectedProductModalState(p);
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, [store.products]);
   const [receiptOrder, setReceiptOrder] = useState(null);
   const [toast, setToast] = useState('');
 
@@ -788,6 +808,12 @@ export default function App() {
         </div>
       )}
 
+      {/* زر تواصل واتساب ثابت */}
+      <a href="https://wa.me/201221855469" target="_blank" rel="noreferrer" aria-label="تواصل مع المتجر واتساب"
+        className="fixed bottom-5 right-5 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(37,211,102,0.45)] transition hover:scale-105">
+        <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.6-6.1c-.3-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.3-.6.8-.8 1-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.5-1 .1-.2 0-.4 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.9 2.9 4.6 4 .6.3 1.1.4 1.5.6.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.2-.3-.2-.7-.4Z"/></svg>
+      </a>
+
       {/* شريط إعلانات مخصص أو شريط العروض الخاصة المفعلة */}
       {store.settings.announcementActive && store.settings.announcementText ? (
         <div className="border-b border-[#0066FF]/35 bg-[#0A192F] px-4 py-2 text-center text-xs font-extrabold text-[#0066FF]">
@@ -815,6 +841,7 @@ export default function App() {
             <a href="https://www.tiktok.com/" target="_blank" rel="noreferrer" aria-label="تيك توك" className="text-[10px] font-black hover:text-[#0066FF]">TikTok</a>
             <a href="https://www.facebook.com/" target="_blank" rel="noreferrer" aria-label="فيسبوك" className="hover:text-[#0066FF]"><span className="text-sm font-black">f</span></a>
             <a href="https://www.youtube.com/" target="_blank" rel="noreferrer" aria-label="يوتيوب" className="hover:text-[#0066FF]"><span className="text-sm font-black">▶</span></a>
+            <a href="https://wa.me/201221855469" target="_blank" rel="noreferrer" aria-label="واتساب المتجر" className="font-black hover:text-[#25D366]">واتساب: 01221855469</a>
           </div></div></div>
 
       {/* الهيدر الثابت */}
@@ -1907,6 +1934,17 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
         >
           <X className="h-5 w-5" />
         </button>
+        <button
+          onClick={() => {
+            const link = `${window.location.origin}/#/p/${product.id}`;
+            try { navigator.clipboard.writeText(link); } catch { /* ignore */ }
+            window.open(`https://wa.me/?text=${encodeURIComponent(`${product.title} — REMONTADA SPORTSWEAR\n${link}`)}`, '_blank', 'noopener');
+          }}
+          title="مشاركة المنتج"
+          className="absolute top-4 left-16 rounded-xl border border-[#25D366]/50 p-2 text-[#25D366] hover:bg-[#25D366]/15"
+        >
+          <Upload className="h-5 w-5" />
+        </button>
 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           <div className="space-y-3 md:col-span-6">
@@ -2307,6 +2345,12 @@ function CartDrawer({
     }));
 
     setCart([]);
+    // نسخة مرجعية من الطلب للتقرير الأسبوعي (قاعدة بيانات منفصلة، لا تؤثر على الطلب نفسه)
+    fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newOrder),
+    }).catch(() => {});
     onOrderCreated(newOrder);
   };
 
