@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('remontadaDesktop', {
   addCustomerPayment: (payload) => ipcRenderer.invoke('pos:customer-payment', payload),
   listPrinters: () => ipcRenderer.invoke('pos:list-printers'),
   printReceipt: (data) => ipcRenderer.invoke('pos:print-receipt', data),
+  monthHistory: (range) => ipcRenderer.invoke('pos:month-history', range),
   backupExport: () => ipcRenderer.invoke('pos:backup-export'),
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),

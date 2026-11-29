@@ -98,6 +98,7 @@ function App() {
   const [zDate,setZDate]=useState(()=>new Date().toISOString().slice(0,10));
   const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
   const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
+  const [mHist,setMHist]=useState(null);
   const [mMonth,setMMonth]=useState(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});
   const online = typeof navigator !== 'undefined' && navigator.onLine;
   const isAdmin = authorized;
@@ -166,6 +167,14 @@ function App() {
   },[]);
 
   useEffect(()=>{ if(tab==='sync') loadPending(); },[tab,pending]);
+  // Windows: الأشهر الأقدم تُقرأ مباشرة من قاعدة SQLite المحلية (لا حد لعدد السنوات)
+  useEffect(()=>{
+    if(tab!=='monthly'||!window.remontadaDesktop?.monthHistory){setMHist(null);return;}
+    const [y,m]=mMonth.split('-').map(Number); if(!y||!m){setMHist(null);return;}
+    let alive=true;
+    window.remontadaDesktop.monthHistory({start:new Date(y,m-1,1).toISOString(),end:new Date(y,m,1).toISOString()}).then(r=>{if(alive)setMHist(r);}).catch(()=>{if(alive)setMHist(null);});
+    return ()=>{alive=false;};
+  },[tab,mMonth,pending,sales.length]);
 
   async function login(e) {
     e.preventDefault(); setBusy(true); setMessage('');
@@ -509,9 +518,9 @@ function App() {
 
   // التقفيل الشهري — من سجلات الجهاز الحقيقية
   const monthOf=v=>{const d=new Date(v);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};
-  const mSales=sales.filter(s=>monthOf(s.created_at)===mMonth);
-  const mReturns=returns.filter(r=>monthOf(r.created_at)===mMonth);
-  const mExpenses=expenses.filter(x=>monthOf(x.created_at)===mMonth);
+  const mSales=mHist?mHist.sales:sales.filter(s=>monthOf(s.created_at)===mMonth);
+  const mReturns=mHist?mHist.returns:returns.filter(r=>monthOf(r.created_at)===mMonth);
+  const mExpenses=mHist?mHist.expenses:expenses.filter(x=>monthOf(x.created_at)===mMonth);
   const mGross=mSales.reduce((n,s)=>n+Number(s.total||0),0);
   const mRefunds=mReturns.reduce((n,r)=>n+Number(r.refund_amount||0),0);
   const mExpTotal=mExpenses.reduce((n,x)=>n+Number(x.amount||0),0);

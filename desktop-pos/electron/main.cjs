@@ -53,6 +53,7 @@ function initDb() {
     );
   `);
   // ترقيات إضافية آمنة على القاعدة المحلية فقط
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id); CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at); CREATE INDEX IF NOT EXISTS idx_returns_created ON returns(created_at); CREATE INDEX IF NOT EXISTS idx_expenses_created ON expenses(created_at);'); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN coupon_code TEXT NOT NULL DEFAULT ''"); } catch {}
@@ -62,6 +63,12 @@ function initDb() {
       note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
     );
   `);
+}
+function withItems(rows) {
+  if (!rows.length) return rows;
+  const byId = new Map(rows.map(r => [r.sale_id, { ...r, items: [] }]));
+  for (const it of db.prepare('SELECT * FROM sale_items WHERE sale_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(rows.map(r => r.sale_id)))) { const t = byId.get(it.sale_id); if (t) t.items.push(it); }
+  return rows.map(r => byId.get(r.sale_id));
 }
 function snapshot() {
   initDb();
@@ -78,14 +85,23 @@ function snapshot() {
     stock[row.product_id + ':' + row.variant_id] = { quantity: row.quantity, sku: row.sku };
   }
   const pending = db.prepare('SELECT count(*) AS n FROM sync_queue WHERE synced=0').get().n;
-  const sales = db.prepare('SELECT * FROM sales ORDER BY created_at DESC LIMIT 5000').all().map(s=>({...s,items:db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(s.sale_id)}));
-  const returns = db.prepare('SELECT * FROM returns ORDER BY created_at DESC LIMIT 2000').all();
-  const expenses = db.prepare('SELECT * FROM expenses ORDER BY created_at DESC LIMIT 2000').all();
+  // آخر 400 يوم فقط في الذاكرة للسرعة؛ الأقدم متاح عبر pos:month-history ومحفوظ كاملاً في SQLite
+  const since = new Date(Date.now() - 400 * 86400000).toISOString();
+  const sales = withItems(db.prepare('SELECT * FROM sales WHERE created_at >= ? ORDER BY created_at DESC').all(since));
+  const returns = db.prepare('SELECT * FROM returns WHERE created_at >= ? ORDER BY created_at DESC').all(since);
+  const expenses = db.prepare('SELECT * FROM expenses WHERE created_at >= ? ORDER BY created_at DESC').all(since);
   const movements = db.prepare('SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 200').all();
-  const payments = db.prepare('SELECT * FROM customer_payments ORDER BY created_at DESC LIMIT 5000').all();
+  const payments = db.prepare('SELECT * FROM customer_payments WHERE created_at >= ? ORDER BY created_at DESC').all(since);
   return { products, stock, pending, sales, returns, expenses, movements, payments, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
 }
 ipcMain.handle('pos:init', () => snapshot());
+ipcMain.handle('pos:month-history', (_e, { start, end }) => {
+  initDb();
+  const sales = withItems(db.prepare('SELECT * FROM sales WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC').all(String(start), String(end)));
+  const returns = db.prepare('SELECT * FROM returns WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC').all(String(start), String(end));
+  const expenses = db.prepare('SELECT * FROM expenses WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC').all(String(start), String(end));
+  return { sales, returns, expenses };
+});
 ipcMain.handle('pos:authorize', () => { initDb(); db.prepare("INSERT INTO settings(key,value) VALUES('offline_authorized','1') ON CONFLICT(key) DO UPDATE SET value='1'").run(); return true; });
 ipcMain.handle('pos:save-offline-credentials', (_e,{email,password}) => {
   initDb();

@@ -6,7 +6,9 @@ async function write(value){const db=await openDb();return new Promise((resolve,
 const copy=x=>structuredClone(x);
 const snap=s=>({...s,pending:(s.queue||[]).filter(x=>!x.synced).length,queue:undefined});
 const now=()=>new Date().toISOString();
-async function update(fn){const s=await read();const out=await fn(s)||s;return snap(await write(out));}
+// الحركات المرفوعة للخادم منذ أكثر من 30 يومًا تُحذف من الطابور المحلي فقط (نسختها محفوظة في الموقع، والفواتير نفسها تبقى كاملة) لتقليل حجم قاعدة الجهاز
+const pruneQueue=s=>{const cut=Date.now()-30*86400000;s.queue=(s.queue||[]).filter(x=>!x.synced||new Date(x.created_at).getTime()>cut);return s;};
+async function update(fn){const s=await read();const out=await fn(s)||s;return snap(await write(pruneQueue(out)));}
 const browserDesktop={
  platform:'web',appName:'REMONTADA POS',
  init:async()=>snap(await read()),
