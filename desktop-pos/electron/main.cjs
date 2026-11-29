@@ -78,11 +78,11 @@ function snapshot() {
     stock[row.product_id + ':' + row.variant_id] = { quantity: row.quantity, sku: row.sku };
   }
   const pending = db.prepare('SELECT count(*) AS n FROM sync_queue WHERE synced=0').get().n;
-  const sales = db.prepare('SELECT * FROM sales ORDER BY created_at DESC LIMIT 300').all().map(s=>({...s,items:db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(s.sale_id)}));
-  const returns = db.prepare('SELECT * FROM returns ORDER BY created_at DESC LIMIT 100').all();
-  const expenses = db.prepare('SELECT * FROM expenses ORDER BY created_at DESC LIMIT 100').all();
+  const sales = db.prepare('SELECT * FROM sales ORDER BY created_at DESC LIMIT 5000').all().map(s=>({...s,items:db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(s.sale_id)}));
+  const returns = db.prepare('SELECT * FROM returns ORDER BY created_at DESC LIMIT 2000').all();
+  const expenses = db.prepare('SELECT * FROM expenses ORDER BY created_at DESC LIMIT 2000').all();
   const movements = db.prepare('SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 200').all();
-  const payments = db.prepare('SELECT * FROM customer_payments ORDER BY created_at DESC LIMIT 300').all();
+  const payments = db.prepare('SELECT * FROM customer_payments ORDER BY created_at DESC LIMIT 5000').all();
   return { products, stock, pending, sales, returns, expenses, movements, payments, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
 }
 ipcMain.handle('pos:init', () => snapshot());

@@ -99,6 +99,7 @@ function App() {
   const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
   const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
   const [settleDrafts,setSettleDrafts]=useState({});
+  const [mMonth,setMMonth]=useState(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});
   const online = typeof navigator !== 'undefined' && navigator.onLine;
   const isAdmin = authorized;
   const cartTotal = useMemo(()=>cart.reduce((n,x)=>n+x.price*x.qty,0),[cart]);
@@ -526,6 +527,29 @@ function App() {
     exportTextFile('remontada-zreport-'+zDate+'.csv',csv,'text/csv;charset=utf-8');
   }
 
+  // التقفيل الشهري — من سجلات الجهاز الحقيقية
+  const monthOf=v=>{const d=new Date(v);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};
+  const mSales=sales.filter(s=>monthOf(s.created_at)===mMonth);
+  const mReturns=returns.filter(r=>monthOf(r.created_at)===mMonth);
+  const mExpenses=expenses.filter(x=>monthOf(x.created_at)===mMonth);
+  const mDeferred=mSales.filter(s=>s.payment_method==='deferred');
+  const mGross=mSales.reduce((n,s)=>n+Number(s.total||0),0);
+  const mRefunds=mReturns.reduce((n,r)=>n+Number(r.refund_amount||0),0);
+  const mExpTotal=mExpenses.reduce((n,x)=>n+Number(x.amount||0),0);
+  const mDeferredTotal=mDeferred.reduce((n,s)=>n+Number(s.total||0),0);
+  const mCollected=payments.filter(x=>monthOf(x.created_at)===mMonth).reduce((n,x)=>n+Number(x.amount||0),0);
+  const fmtDate=v=>{const d=new Date(v);return isNaN(d)?'':d.toLocaleDateString('ar-EG')+' '+d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});};
+  function exportMonthCsv(){
+    const rows=[['التقفيل الشهري',mMonth],[],['إجمالي المبيعات',mGross],['المرتجعات',mRefunds],['المصروفات',mExpTotal],['الصافي',mGross-mRefunds-mExpTotal],['مبيعات آجلة هذا الشهر',mDeferredTotal],['تسديدات مستلمة هذا الشهر',mCollected],['آجل قائم (كل الفترات)',deferredOutstanding],[],['فواتير الآجل'],['الفاتورة','التاريخ','اسم العميل','الموبايل','الإجمالي','المسدد','الباقي']];
+    for(const s of mDeferred){const paid=paidFor(s.sale_id);rows.push([s.receipt_number,fmtDate(s.created_at),s.customer_name||'',s.customer_phone||'',s.total,paid,Math.max(0,Number(s.total||0)-paid)]);}
+    rows.push([],['المرتجعات'],['التاريخ','الصنف','الكمية','قيمة الاسترداد','السبب']);
+    for(const r of mReturns) rows.push([fmtDate(r.created_at),r.product_title+' '+(r.variant_label||''),r.quantity,r.refund_amount,r.reason||'']);
+    rows.push([],['كل فواتير الشهر'],['الفاتورة','التاريخ','العميل','الموبايل','طريقة الدفع','الإجمالي']);
+    for(const s of mSales) rows.push([s.receipt_number,fmtDate(s.created_at),s.customer_name||'',s.customer_phone||'',PAYMENT_LABELS[s.payment_method]||s.payment_method,s.total]);
+    const csv='\ufeff'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    exportTextFile('remontada-monthly-'+mMonth+'.csv',csv,'text/csv;charset=utf-8');
+  }
+
   if(!isAdmin) return <main className="login-shell"><form className="login-card" onSubmit={login}>
     <div className="brand-mark">R</div><p className="eyebrow">REMONTADA SPORTSWEAR</p><h1>كاشير المحل</h1>
     <p className="muted">أول مرة سجّل بحساب الإدارة والإنترنت متصل. بعد التفعيل يمكنك الدخول بكلمة مرور الإدارة المحفوظة على جهاز المحل والعمل دون إنترنت.</p>
@@ -547,6 +571,7 @@ function App() {
       <button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button>
       <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
       <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
+      <button className={tab==='monthly'?'active':''} onClick={()=>setTab('monthly')}><BarChart3 size={17}/> التقفيل الشهري</button>
       <button className={tab==='ledger'?'active':''} onClick={()=>setTab('ledger')}><Users size={17}/> الآجل والعملاء{deferredOutstanding>0?' •':''}</button>
       <button className={tab==='sync'?'active':''} onClick={()=>setTab('sync')}><CloudUpload size={17}/> المزامنة{pending>0?' ('+pending+')':''}</button>
       <button className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={17}/> الإعدادات</button>
@@ -633,6 +658,25 @@ function App() {
           {zSales.map(s=><div className="table-row" key={s.sale_id}><b>{s.receipt_number}</b><span>{s.customer_name||'—'}</span><span>{PAYMENT_LABELS[s.payment_method]||s.payment_method}</span><strong>{money(s.total)}</strong></div>)}
           {!zSales.length&&<div className="empty compact">لا توجد فواتير في هذا التاريخ.</div>}
         </div></div></div>
+    </section>:tab==='monthly'?<section className="stock-page"><div className="section-head"><div><h2>التقفيل الشهري</h2><p>مبيعات الشهر والآجل والمرتجعات — كل فاتورة آجل مسجل عليها اسم العميل وموبايله وتاريخها</p></div><button className="ghost" onClick={exportMonthCsv}><Download size={15}/> تصدير CSV</button></div>
+      <div className="z-date"><label>الشهر<input type="month" value={mMonth} onChange={e=>setMMonth(e.target.value)}/></label></div>
+      <div className="z-cards">
+        <div className="z-card"><span>إجمالي المبيعات</span><b>{money(mGross)}</b><small>{mSales.length} فاتورة</small></div>
+        <div className="z-card"><span>مبيعات آجلة</span><b>{money(mDeferredTotal)}</b><small>{mDeferred.length} فاتورة</small></div>
+        <div className="z-card"><span>تسديدات مستلمة</span><b>{money(mCollected)}</b></div>
+        <div className="z-card"><span>المرتجعات</span><b>-{money(mRefunds)}</b><small>{mReturns.length} مرتجع</small></div>
+        <div className="z-card"><span>المصروفات</span><b>-{money(mExpTotal)}</b></div>
+        <div className="z-card"><span>صافي الشهر</span><b>{money(mGross-mRefunds-mExpTotal)}</b></div>
+        <div className="z-card"><span>آجل قائم (كل الفترات)</span><b>{money(deferredOutstanding)}</b></div>
+      </div>
+      <div className="z-split">
+        <div className="z-panel"><h3>فواتير الآجل في الشهر</h3><div className="stock-table"><div className="table-row table-head"><span>الفاتورة / التاريخ</span><span>العميل / الموبايل</span><span>الإجمالي</span><span>الباقي</span></div>
+          {mDeferred.map(s=>{const left=Math.max(0,Number(s.total||0)-paidFor(s.sale_id));return <div className="table-row" key={s.sale_id}><b>{s.receipt_number}<small className="model-code">{fmtDate(s.created_at)}</small></b><span>{s.customer_name||'—'}<small className="model-code" dir="ltr">{s.customer_phone||''}</small></span><strong>{money(s.total)}</strong><strong className={left>0?'low':'ok'}>{left>0?money(left):'مسددة'}</strong></div>;})}
+          {!mDeferred.length&&<div className="empty compact">لا توجد مبيعات آجلة في هذا الشهر.</div>}</div></div>
+        <div className="z-panel"><h3>مرتجعات الشهر</h3><div className="stock-table"><div className="table-row table-head"><span>الصنف</span><span>التاريخ</span><span>الاسترداد</span></div>
+          {mReturns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}<small className="model-code">{r.variant_label} × {r.quantity}</small></b><span>{fmtDate(r.created_at)}</span><strong>{money(r.refund_amount)}</strong></div>)}
+          {!mReturns.length&&<div className="empty compact">لا توجد مرتجعات في هذا الشهر.</div>}</div></div>
+      </div>
     </section>:tab==='ledger'?<section className="stock-page"><div className="section-head"><div><h2>الآجل وحسابات العملاء</h2><p>فواتير البيع الآجل وسجل التسديدات — كلها على الجهاز ولا تدخل قائمة مزامنة المخزون</p></div><span className="queue-count">القائم: {money(deferredOutstanding)}</span></div>
       <div className="stock-table"><div className="table-row table-head"><span>الفاتورة / العميل</span><span>الإجمالي / المسدد</span><span>الباقي</span><span>تسجيل تسديد</span></div>
         {deferredSales.map(s=>{const paid=paidFor(s.sale_id),left=Math.max(0,Number(s.total||0)-paid);const draft=settleDrafts[s.sale_id]||{amount:'',note:''};return <div className="table-row ledger-row" key={s.sale_id}>
