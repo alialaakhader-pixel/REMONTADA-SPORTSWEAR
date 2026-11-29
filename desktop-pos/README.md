@@ -32,3 +32,5 @@ npm install
 npm run dist:win
 ```
 The build produces an NSIS installer and a portable EXE under `release/`.
+
+UI contrast fix build 2026-11-29
