@@ -99,6 +99,8 @@ function App() {
   const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
   const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
   const [mHist,setMHist]=useState(null);
+  const [counts,setCounts]=useState(()=>lsGet('remontada.pos.count',{}));
+  const [countQuery,setCountQuery]=useState('');
   const [mMonth,setMMonth]=useState(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});
   const online = typeof navigator !== 'undefined' && navigator.onLine;
   const isAdmin = authorized;
@@ -516,6 +518,28 @@ function App() {
     exportTextFile('remontada-zreport-'+zDate+'.csv',csv,'text/csv;charset=utf-8');
   }
 
+  // الجرد: عدّ فعلي لكل صنف ثم تطبيق الفروقات كتسويات جرد عادية (نفس نوع حركة الجرد الموجود)
+  function setCount(key,val){const n={...counts};if(val===''||val==null)delete n[key];else n[key]=val;setCounts(n);lsSet('remontada.pos.count',n);}
+  const countRows=useMemo(()=>{
+    const q=countQuery.trim().toLowerCase();
+    return products.filter(p=>p.isActive!==false).flatMap(p=>(p.variants||[]).map(v=>{const key=String(p.id)+':'+String(v.id);return {p,v,key,sys:Number(stock[key]?.quantity??v.stockQty??0),code:variantCode(p,v)};})).filter(r=>!q||[r.p.title,r.p.modelCode,r.code,r.v.size,r.v.colorName].some(x=>String(x||'').toLowerCase().includes(q)));
+  },[products,stock,countQuery]);
+  const countedRows=countRows.filter(r=>counts[r.key]!==undefined);
+  const countDiffs=countedRows.map(r=>({...r,diff:Math.floor(Number(counts[r.key]))-r.sys})).filter(r=>Number.isFinite(r.diff)&&r.diff!==0);
+  async function applyCount(){
+    if(!countDiffs.length){setMessage('لا توجد فروقات لتطبيقها — كل الأصناف المعدودة مطابقة للمخزون.');return;}
+    if(!window.confirm('تطبيق '+countDiffs.length+' فرق جرد على المخزون؟ سيتم تسجيل كل فرق كتسوية جرد.')) return;
+    setBusy(true);
+    try{
+      let snap;
+      for(const r of countDiffs){snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:String(r.p.id),variant_id:String(r.v.id),quantity_delta:r.diff,note:'جرد فعلي'});}
+      applySnapshot(snap);setCounts({});lsSet('remontada.pos.count',{});
+      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم تطبيق الجرد ومزامنته مع الموقع.');}else setMessage('تم تطبيق الجرد محليًا والمزامنة معلقة.');}
+      else setMessage('تم تطبيق الجرد محليًا وسيُزامن عند عودة الإنترنت.');
+    }catch(err){setMessage(err.message||'تعذر تطبيق الجرد');}
+    finally{setBusy(false);}
+  }
+
   // التقفيل الشهري — من سجلات الجهاز الحقيقية
   const monthOf=v=>{const d=new Date(v);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};
   const mSales=mHist?mHist.sales:sales.filter(s=>monthOf(s.created_at)===mMonth);
@@ -556,6 +580,7 @@ function App() {
       <button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button>
       <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
       <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
+      <button className={tab==='count'?'active':''} onClick={()=>setTab('count')}><Boxes size={17}/> الجرد</button>
       <button className={tab==='monthly'?'active':''} onClick={()=>setTab('monthly')}><BarChart3 size={17}/> التقفيل الشهري</button>
       <button className={tab==='sync'?'active':''} onClick={()=>setTab('sync')}><CloudUpload size={17}/> المزامنة{pending>0?' ('+pending+')':''}</button>
       <button className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={17}/> الإعدادات</button>
@@ -641,6 +666,16 @@ function App() {
           {zSales.map(s=><div className="table-row" key={s.sale_id}><b>{s.receipt_number}</b><span>{s.customer_name||'—'}</span><span>{PAYMENT_LABELS[s.payment_method]||s.payment_method}</span><strong>{money(s.total)}</strong></div>)}
           {!zSales.length&&<div className="empty compact">لا توجد فواتير في هذا التاريخ.</div>}
         </div></div></div>
+    </section>:tab==='count'?<section className="stock-page"><div className="section-head"><div><h2>الجرد</h2><p>اكتب الكمية الفعلية الموجودة لكل صنف، وسيظهر الفرق عن المخزون. لا يتغير المخزون إلا بعد الضغط على «تطبيق الفروقات».</p></div></div>
+      <div className="count-bar"><div className="search"><Search size={17}/><input value={countQuery} onChange={e=>setCountQuery(e.target.value)} placeholder="ابحث بالاسم أو الكود"/></div>
+        <button className="primary" disabled={busy||!countedRows.length} onClick={applyCount}>تطبيق الفروقات ({countDiffs.length})</button>
+        <button className="ghost" disabled={!countedRows.length} onClick={()=>{if(window.confirm('مسح كل الأعداد المكتوبة؟')){setCounts({});lsSet('remontada.pos.count',{});}}}>مسح العد</button></div>
+      <div className="queue-count">تم عد {countedRows.length} من {countRows.length} صنف{countDiffs.length?' — '+countDiffs.length+' فرق':''}</div>
+      <div className="count-progress"><i style={{width:(countRows.length?Math.round(countedRows.length/countRows.length*100):0)+'%'}}/></div>
+      <div className="stock-table"><div className="table-row table-head count-row"><span>القطعة</span><span>المقاس / الكود</span><span>المخزون</span><span>العدد الفعلي</span><span>الفرق</span></div>
+        {countRows.map(r=>{const raw=counts[r.key];const done=raw!==undefined;const diff=done?Math.floor(Number(raw))-r.sys:0;return <div className={'table-row count-row'+(done?' done':'')} key={r.key}><b>{r.p.title}</b><span>{variantLabel(r.v)} · {r.code}</span><strong>{r.sys}</strong><input type="number" min="0" step="1" inputMode="numeric" value={raw??''} onChange={e=>setCount(r.key,e.target.value)} placeholder="—"/><span className={!done?'':diff===0?'diff-ok':diff<0?'diff-neg':'diff-pos'}>{!done?'':diff===0?'مطابق':(diff>0?'+':'')+diff}</span></div>;})}
+        {!countRows.length&&<div className="empty compact">لا توجد أصناف.</div>}
+      </div>
     </section>:tab==='monthly'?<section className="stock-page"><div className="section-head"><div><h2>التقفيل الشهري</h2><p>مبيعات الشهر ومرتجعاته ومصروفاته — كل فاتورة عليها اسم العميل وموبايله وتاريخها</p></div><button className="ghost" onClick={exportMonthCsv}><Download size={15}/> تصدير CSV</button></div>
       <div className="z-date"><label>الشهر<input type="month" value={mMonth} onChange={e=>setMMonth(e.target.value)}/></label></div>
       <div className="z-cards">
