@@ -1468,6 +1468,26 @@ function HomeView({
         );
       })()}
 
+      {/* الأكثر مبيعاً من الطلبات الحقيقية فقط — يختفي القسم عند عدم وجود مبيعات */}
+      {(() => {
+        const bestProducts = (bestsellerTitles || []).map((t) => visibleProducts.find((p) => p.title === t)).filter(Boolean).slice(0, 4);
+        if (bestProducts.length === 0) return null;
+        return (
+          <section className="mx-auto max-w-7xl px-4 pb-14">
+            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">الأكثر مبيعاً</h2><p className={`mt-1 text-sm ${mutedClass}`}>من طلبات العملاء الحقيقية — بتتحدث تلقائياً</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {bestProducts.map((product) => (
+                <ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
+                  onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
+                  isWishlisted={wishlist.includes(product.id)} onToggleWishlist={() => onToggleWishlist(product.id)}
+                  isCompared={compareIds.includes(product.id)} onToggleCompare={() => onToggleCompare(product.id)}
+                  isBestseller={true} />
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
       <section className={`mx-auto max-w-7xl px-4 pb-14 `}>
         <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">أحدث المنتجات</h2><p className={`mt-1 text-sm ${mutedClass}`}>منتجات المتجر الفعلية المضافة من لوحة الإدارة</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
         {visibleProducts.length === 0 ? (
