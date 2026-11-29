@@ -59,36 +59,54 @@
 .manage-product-preview{display:block;width:112px;height:112px;object-fit:cover;border-radius:14px;border:1px solid #29435e;margin-top:10px}
 .image-help{display:block;color:#89a3bd;font-size:11px;margin-top:8px;line-height:1.7}
 
-/* أقسام البحث */
-.cat-chips{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px 0}
-.cat-chips .chip{border:1px solid #e2e8f0;background:#fff;color:#475569;border-radius:999px;padding:6px 14px;font-weight:600;cursor:pointer;font-size:13px}
-.cat-chips .chip.active{background:#0f172a;color:#fff;border-color:#0f172a}
-.low-stock-banner{display:flex;align-items:center;gap:8px;margin:10px 16px;padding:10px 12px;border-radius:12px;background:#fef3c7;color:#92400e;font-size:13px;font-weight:600}
-.low-stock-banner button{margin-inline-start:auto;border:1px solid #92400e;background:transparent;color:#92400e;border-radius:8px;padding:4px 10px;cursor:pointer}
-.low-stock-box{margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#fef3c7;color:#92400e}
-.low-stock-box b{display:flex;align-items:center;gap:6px}
-.low-stock-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px}
-.low-stock-list span{background:#fff;border-radius:8px;padding:3px 8px}
+/* أقسام البحث والترقيات — بألوان الثيم الداكن */
+.tabs{flex-wrap:wrap}
+.cat-chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+.cat-chips .chip{padding:8px 14px;border:1px solid #233a55;border-radius:999px;background:#0a1422;color:#9bb0c8;font-weight:700;font-size:12px}
+.cat-chips .chip.active{border-color:#00c9ff;background:#09233a;color:#00d4ff}
+.low-stock-banner{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:11px 14px;border:1px solid #6b4d1f;border-radius:12px;background:#241806;color:#ffcf8a;font-size:13px;font-weight:700}
+.low-stock-banner button{margin-inline-start:auto;padding:6px 12px;border:1px solid #6b4d1f;border-radius:9px;background:#31200a;color:#ffcf8a;font-weight:800}
+.low-stock-box{margin:0 0 16px;padding:13px 15px;border:1px solid #6b4d1f;border-radius:13px;background:#241806;color:#ffcf8a;font-size:13px}
+.low-stock-box b{display:flex;align-items:center;gap:7px}
+.low-stock-list{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px;font-size:12px}
+.low-stock-list span{padding:4px 9px;border-radius:8px;background:#31200a;color:#ffd9a0}
 .coupon-row{display:flex;gap:8px}
 .coupon-row input,.coupon-row select{flex:1}
-.coupon-on{display:flex;align-items:center;gap:8px;font-size:12px;color:#166534;background:#dcfce7;border-radius:8px;padding:6px 10px}
-.coupon-on button{border:none;background:transparent;color:#166534;cursor:pointer;text-decoration:underline}
-.total-sub{font-size:12px;color:#64748b;text-align:end}
-strong.low,.table-row .low{color:#b91c1c}
-strong.ok,.table-row .ok{color:#166534}
-.z-date{margin-bottom:14px}
-.z-date input{max-width:220px}
-.z-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
-.z-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:4px}
-.z-card span{font-size:12px;color:#64748b}
-.z-card b{font-size:18px}
-.z-card small{color:#94a3b8}
+.coupon-on{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 11px;border:1px solid #14532d;border-radius:9px;background:#0a2417;color:#6fe0b3;font-size:12px;font-weight:700}
+.coupon-on button{border:0;background:none;color:#6fe0b3;text-decoration:underline;font:inherit}
+.total-sub{margin-top:6px;color:#8499b3;font-size:12px;text-align:end}
+strong.low,.table-row .low{color:#ffb56b}
+strong.ok,.table-row .ok{color:#6fe0b3}
+.z-date{margin-bottom:16px}
+.z-date label{display:grid;gap:7px;color:#a9bdd3;font-size:12px;font-weight:800;max-width:240px}
+.z-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:13px;margin-bottom:18px}
+.z-card{padding:16px;border:1px solid #203751;border-radius:15px;background:#0a1726;display:flex;flex-direction:column;gap:6px}
+.z-card span{color:#8499b3;font-size:12px;font-weight:700}
+.z-card b{font:800 22px 'Chakra Petch';color:#00d4ff}
+.z-card small{color:#66819d;font-size:11px}
 .z-split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media (max-width:900px){.z-split{grid-template-columns:1fr}}
-.z-panel{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px}
-.z-panel h3{margin:6px 0 10px;font-size:15px}
-.z-line{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #e2e8f0;font-size:14px}
-.ledger-row{grid-template-columns:1.4fr 1fr .8fr 1.4fr !important;align-items:center}
+.z-panel{padding:18px;border:1px solid #1b304a;border-radius:15px;background:linear-gradient(145deg,#0c192a,#08111e)}
+.z-panel h3{margin:4px 0 12px;color:#edf4ff;font-size:15px}
+.z-panel label{display:grid;gap:7px;margin-top:12px;color:#a9bdd3;font-size:12px;font-weight:800}
+.z-panel input,.z-panel select,.z-date input,.checkout input,.settle-box input,.modal input,.modal select,.modal textarea{width:100%;padding:12px;border:1px solid #28415e;border-radius:11px;background:#081321;color:#f2f7ff;outline:none}
+.z-line{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed #1b3047;color:#dcecff;font-size:13px}
+.z-line b{color:#00d4ff;white-space:nowrap}
+.ledger-row{grid-template-columns:1.5fr 1fr .8fr 1.4fr !important;align-items:center}
 .settle-box{display:flex;gap:8px}
-.settle-box input{max-width:110px}
+.settle-box input{max-width:120px}
+.modal{width:min(620px,96vw);max-height:90vh;overflow:auto;padding:24px;border:1px solid #1d4263;border-radius:20px;background:linear-gradient(145deg,#101f34,#09111f)}
+.modal h3{margin:0;color:#edf4ff}
+.modal label{display:grid;gap:7px;margin-top:14px;color:#c5d5e8;font-size:13px;font-weight:700}
+.modal textarea{resize:vertical;line-height:1.8}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 @media print{.print-receipt{width:auto !important;max-width:80mm}}
+.z-card b{font-size:28px}
+.z-panel .table-row{grid-template-columns:1.2fr 1fr 1fr 1fr}
+.z-panel .stock-table{margin-top:0}
+@media (max-width:600px){.z-card b{font-size:24px}.ledger-row{grid-template-columns:1fr 1fr !important}.z-panel .table-row{grid-template-columns:1fr 1fr}}
+.table-head:has(span:nth-child(4)){grid-template-columns:1.5fr 1fr .8fr 1.4fr}
+.z-panel .table-head:has(span:nth-child(4)){grid-template-columns:1.2fr 1fr 1fr 1fr}
+.z-panel>button{margin-top:14px}
+.section-head .queue-count{font-size:15px;font-weight:800;color:#00d4ff}
+.table-row strong{font-size:15px}

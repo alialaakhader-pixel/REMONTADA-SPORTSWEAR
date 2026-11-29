@@ -662,7 +662,7 @@ function App() {
             <button className="ghost" onClick={testPrint}><Printer size={15}/> طباعة تجريبية</button>
             {!printers.length&&<p className="muted">اضغط «تحديث القائمة» بعد تثبيت تعريف الطابعة الحرارية في Windows.</p>}
           </>:isNative()?<p className="muted">على Android تُطبع الفاتورة من زر «طباعة آخر فاتورة» عبر قائمة المشاركة — ثبّت تطبيقًا مجانيًا مثل RawBT واربطه بطابعتك الحرارية (Bluetooth/USB)، ثم اختره عند المشاركة.</p>
-          :<p className="muted">الطباعة الحرارية المباشرة متاحة على نسخة Windows وAndroid.</p>}
+          :<p className="muted">الطباعة الحرارية متاحة في تطبيق ويندوز وتطبيق أندرويد فقط.</p>}
         </div>
         <div className="z-panel"><h3>المخزون والنسخ الاحتياطي</h3>
           <label>حد تنبيه المخزون المنخفض (افتراضي للأصناف بلا حد على الموقع)<input type="number" min="0" step="1" value={lowDefault} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setLowDefault(v);lsSet(LS_LOW,v);}}/></label>
