@@ -323,7 +323,6 @@ function App() {
 
   async function completeSale() {
     if(!cart.length)return;
-    if(!customerName.trim()||!customerPhone.trim()){setMessage('اسم العميل ورقم موبايله إلزاميان في كل بيع.');return;}
     setBusy(true);setMessage('');
     const saleId=id(),eventId=id(),receiptNumber='RMT-'+Date.now().toString().slice(-8);
     const payload={sale_id:saleId,event_id:eventId,receipt_number:receiptNumber,subtotal:cartTotal,discount:cartDiscount,total:cartFinal,payment_method:payment,cashier_note:null,
@@ -577,8 +576,8 @@ function App() {
         <div className="checkout">
           <label>كود الخصم (كوبونات الموقع نفسها)<div className="coupon-row"><input value={couponInput} onChange={e=>setCouponInput(e.target.value)} placeholder="مثال: SALE10" dir="ltr"/><button type="button" className="ghost" onClick={applyCoupon}><Tag size={15}/> تفعيل</button></div></label>
           {appliedCoupon&&<div className="coupon-on">كوبون {appliedCoupon.code} مفعّل — خصم {money(cartDiscount)} <button type="button" onClick={()=>{setAppliedCoupon(null);setCouponInput('');}}>إلغاء</button></div>}
-          <label>اسم العميل (إلزامي)<input value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="اسم العميل" required/></label>
-          <label>موبايل العميل (إلزامي)<input value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="01XXXXXXXXX" dir="ltr" inputMode="tel" required/></label>
+          <label>اسم العميل (اختياري)<input value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="اسم العميل"/></label>
+          <label>موبايل العميل (اختياري)<input value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="01XXXXXXXXX" dir="ltr" inputMode="tel"/></label>
           <label>طريقة الدفع<select value={payment} onChange={e=>setPayment(e.target.value)}><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="wallet">محفظة</option><option value="other">أخرى</option></select></label>
           <div className="total"><span>الإجمالي{cartDiscount>0?' بعد الخصم':''}</span><b>{money(cartFinal)}</b></div>
           {cartDiscount>0&&<div className="total-sub"><span>قبل الخصم: {money(cartTotal)} — خصم: -{money(cartDiscount)}</span></div>}
