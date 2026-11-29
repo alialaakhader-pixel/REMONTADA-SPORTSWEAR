@@ -99,13 +99,16 @@ function App() {
   const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
   const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
   const [mHist,setMHist]=useState(null);
+  const [manualDisc,setManualDisc]=useState('');
+  const [held,setHeld]=useState(()=>lsGet('remontada-pos-held',[]));
+  const [invQuery,setInvQuery]=useState(''),[openInv,setOpenInv]=useState(''),[editInv,setEditInv]=useState(null),[editExp,setEditExp]=useState(null);
   const [counts,setCounts]=useState(()=>lsGet('remontada.pos.count',{}));
   const [countQuery,setCountQuery]=useState('');
   const [mMonth,setMMonth]=useState(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});
   const online = typeof navigator !== 'undefined' && navigator.onLine;
   const isAdmin = authorized;
   const cartTotal = useMemo(()=>cart.reduce((n,x)=>n+x.price*x.qty,0),[cart]);
-  const cartDiscount = useMemo(()=>calcDiscount(appliedCoupon,cartTotal),[appliedCoupon,cartTotal]);
+  const cartDiscount = useMemo(()=>{const t=String(manualDisc||'').trim();let m=0;if(t){const n=parseFloat(t.replace('%',''));if(n>0)m=t.endsWith('%')?Math.round(cartTotal*Math.min(n,100)/100):n;}return Math.min(cartTotal,calcDiscount(appliedCoupon,cartTotal)+m);},[appliedCoupon,cartTotal,manualDisc]);
   const cartFinal = Math.max(0,cartTotal-cartDiscount);
   const visibleProducts = useMemo(()=>{
     const q=query.trim().toLowerCase();
@@ -342,7 +345,7 @@ function App() {
       const snap=await desktop.createSale(payload); applySnapshot(snap);
       if(centrallyApplied) { const synced=await desktop.markSynced(eventId); applySnapshot(synced); }
       setLastReceipt({receiptNumber,items:cart,subtotal:cartTotal,discount:cartDiscount,total:cartFinal,paymentMethod:payment,couponCode:appliedCoupon?.code||'',customerName:customerName.trim(),customerPhone:customerPhone.trim(),date:new Date().toLocaleString('ar-EG')});
-      setCart([]);setAppliedCoupon(null);setCouponInput('');setCustomerName('');setCustomerPhone('');
+      setCart([]);setAppliedCoupon(null);setCouponInput('');setManualDisc('');setCustomerName('');setCustomerPhone('');
       if(centrallyApplied) { await refreshData(session); setMessage('تم تسجيل البيع في المخزون المركزي وحفظ الفاتورة محليًا.'); }
       else if(session && navigator.onLine) { await syncPending(session); setMessage('تم حفظ الفاتورة محليًا، وستُرفع عند استقرار الاتصال.'); }
       else setMessage('تم حفظ الفاتورة محليًا دون إنترنت. ستُرفع تلقائيًا عند عودة الاتصال.');
@@ -519,6 +522,62 @@ function App() {
   }
 
   // الجرد: عدّ فعلي لكل صنف ثم تطبيق الفروقات كتسويات جرد عادية (نفس نوع حركة الجرد الموجود)
+
+  function saveHeld(list){setHeld(list);lsSet('remontada-pos-held',list);}
+  function holdCart(){
+    if(!cart.length)return;
+    saveHeld([{id:id(),name:customerName.trim()||'فاتورة معلقة',time:new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}),cart,customerName,customerPhone,couponInput,manualDisc},...held]);
+    setCart([]);setAppliedCoupon(null);setCouponInput('');setManualDisc('');setCustomerName('');setCustomerPhone('');setMessage('تم تعليق الفاتورة. استرجعها من «الفواتير المعلقة».');
+  }
+  function recallHeld(h){
+    if(cart.length&&!window.confirm('الفاتورة الحالية ستُستبدل بالمعلقة. متابعة؟'))return;
+    setCart(h.cart||[]);setCustomerName(h.customerName||'');setCustomerPhone(h.customerPhone||'');setManualDisc(h.manualDisc||'');setCouponInput(h.couponInput||'');setAppliedCoupon(null);
+    saveHeld(held.filter(x=>x.id!==h.id));
+  }
+  function saleToReceipt(sx){
+    return {receiptNumber:sx.receipt_number,date:new Date(sx.created_at).toLocaleString('ar-EG'),items:(sx.items||[]).map((it,i)=>({key:String(i),title:it.product_title,label:it.variant_label,code:String(it.variant_id||''),qty:Number(it.quantity),price:Number(it.unit_price)})),subtotal:Number(sx.subtotal||sx.total||0),discount:Number(sx.discount||0),total:Number(sx.total||0),paymentMethod:sx.payment_method,couponCode:sx.discount_code||'',customerName:sx.customer_name||'',customerPhone:sx.customer_phone||''};
+  }
+  async function saveInvCustomer(){
+    if(!editInv)return;
+    try{const snap=await desktop.updateSaleCustomer({sale_id:editInv.id,customer_name:editInv.name,customer_phone:editInv.phone});applySnapshot(snap);setEditInv(null);setMessage('تم تعديل بيانات العميل على الفاتورة (على هذا الجهاز).');}
+    catch(err){setMessage(err.message||'تعذر التعديل');}
+  }
+  async function voidSale(sx){
+    const groups={};
+    for(const it of sx.items||[]){const k=it.product_id+':'+it.variant_id;if(!groups[k])groups[k]={...it,quantity:0};groups[k].quantity+=Number(it.quantity);}
+    const todo=[];
+    for(const k of Object.keys(groups)){const g=groups[k];const back=returns.filter(r=>r.sale_id===sx.sale_id&&r.product_id===g.product_id&&r.variant_id===g.variant_id).reduce((n,r)=>n+Number(r.quantity||0),0);const left=g.quantity-back;if(left>0)todo.push({g,left});}
+    if(!todo.length){setMessage('كل أصناف هذه الفاتورة مرتجعة بالفعل.');return;}
+    if(!window.confirm('إلغاء الفاتورة '+sx.receipt_number+'؟ سيتم تسجيل مرتجع لكل الأصناف وإرجاعها للمخزون.'))return;
+    const ratio=Number(sx.subtotal)>0?Number(sx.total)/Number(sx.subtotal):1;
+    setBusy(true);
+    try{
+      let snap;
+      for(const {g,left} of todo){snap=await desktop.returnSaleItem({event_id:id(),return_id:id(),sale_id:sx.sale_id,product_id:g.product_id,variant_id:g.variant_id,product_title:g.product_title,variant_label:g.variant_label,quantity:left,refund_amount:Math.round(Number(g.unit_price)*left*ratio*100)/100,reason:'إلغاء فاتورة',restock:true});}
+      applySnapshot(snap);
+      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم إلغاء الفاتورة وإرجاع المخزون ومزامنته.');}else setMessage('تم إلغاء الفاتورة محليًا والمزامنة معلقة.');}
+      else setMessage('تم إلغاء الفاتورة محليًا وستُزامن عند عودة الإنترنت.');
+    }catch(err){setMessage(err.message||'تعذر إلغاء الفاتورة');}
+    finally{setBusy(false);}
+  }
+  async function saveExpenseEdit(){
+    if(!editExp)return;
+    try{const snap=await desktop.updateExpense({expense_id:editExp.id,title:editExp.title,category:editExp.category,note:editExp.note});applySnapshot(snap);setEditExp(null);setMessage('تم تعديل المصروف (الاسم والتصنيف والملاحظة) على هذا الجهاز.');}
+    catch(err){setMessage(err.message||'تعذر التعديل');}
+  }
+  function downloadCsv(name,rows){
+    const csv='\ufeff'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    exportTextFile(name+'-'+new Date().toISOString().slice(0,10)+'.csv',csv,'text/csv;charset=utf-8');
+  }
+  const stockKey=(p,v)=>String(p.id)+':'+String(v.id);
+  const exportStockCsv=()=>downloadCsv('remontada-stock',[['المنتج','القسم','المقاس / اللون','الكود','الرصيد'],...products.flatMap(p=>(p.variants||[]).map(v=>[p.title,categoryName(p.categoryId||'other'),variantLabel(v),variantCode(p,v),Number(stock[stockKey(p,v)]?.quantity??v.stockQty??0)]))]);
+  const exportCountCsv=()=>downloadCsv('remontada-inventory-count',[['المنتج','المقاس / اللون','الكود','المخزون بالنظام','العدد الفعلي','الفرق'],...countRows.map(r=>{const raw=counts[r.key];const done=raw!==undefined&&raw!=='';return [r.p.title,variantLabel(r.v),r.code,r.sys,done?raw:'',done?Math.floor(Number(raw))-r.sys:''];})]);
+  const exportInvoicesCsv=()=>downloadCsv('remontada-invoices',[['الفاتورة','التاريخ','العميل','الموبايل','الدفع','قبل الخصم','الخصم','الإجمالي','الأصناف'],...sales.map(x=>[x.receipt_number,new Date(x.created_at).toLocaleString('ar-EG'),x.customer_name||'',x.customer_phone||'',PAYMENT_LABELS[x.payment_method]||x.payment_method,x.subtotal??'',x.discount??0,x.total,(x.items||[]).map(i=>i.product_title+' '+i.variant_label+' x'+i.quantity).join(' | ')])]);
+  const exportReturnsCsv=()=>downloadCsv('remontada-returns',[['التاريخ','الفاتورة','الصنف','الكمية','الاسترداد','السبب'],...returns.map(r=>[new Date(r.created_at).toLocaleString('ar-EG'),(sales.find(x=>x.sale_id===r.sale_id)||{}).receipt_number||'',(r.product_title||'')+' '+(r.variant_label||''),r.quantity,r.refund_amount,r.reason||''])]);
+  const exportExpensesCsv=()=>downloadCsv('remontada-expenses',[['التاريخ','المصروف','التصنيف','القيمة','ملاحظة'],...expenses.map(x=>[new Date(x.created_at).toLocaleString('ar-EG'),x.title,x.category,x.amount,x.note||''])]);
+  const exportProductsCsv=()=>downloadCsv('remontada-products',[['المنتج','كود الموديل','القسم','السعر'],...products.map(p=>[p.title,p.modelCode||'',categoryName(p.categoryId||'other'),p.basePrice])]);
+  const invRows=sales.filter(x=>{const q=invQuery.trim().toLowerCase();return !q||[x.receipt_number,x.customer_name,x.customer_phone].some(v=>String(v||'').toLowerCase().includes(q));}).slice(0,200);
+  const topSellers=(()=>{const m={};for(const x of sales)for(const i of x.items||[]){const k=i.product_title;m[k]=(m[k]||0)+Number(i.quantity||0);}return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,5);})();
   function setCount(key,val){const n={...counts};if(val===''||val==null)delete n[key];else n[key]=val;setCounts(n);lsSet('remontada.pos.count',n);}
   const countRows=useMemo(()=>{
     const q=countQuery.trim().toLowerCase();
@@ -577,12 +636,14 @@ function App() {
     <div className="tabs">
       <button className={tab==='sale'?'active':''} onClick={()=>setTab('sale')}><ShoppingCart size={17}/> الكاشير</button>
       <button className={tab==='stock'?'active':''} onClick={()=>setTab('stock')}><Boxes size={17}/> المنتجات والجرد</button>
+      <button className={tab==='invoices'?'active':''} onClick={()=>setTab('invoices')}>الفواتير</button>
       <button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button>
       <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
       <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
       <button className={tab==='count'?'active':''} onClick={()=>setTab('count')}><Boxes size={17}/> الجرد</button>
       <button className={tab==='monthly'?'active':''} onClick={()=>setTab('monthly')}><BarChart3 size={17}/> التقفيل الشهري</button>
       <button className={tab==='sync'?'active':''} onClick={()=>setTab('sync')}><CloudUpload size={17}/> المزامنة{pending>0?' ('+pending+')':''}</button>
+      <button className={tab==='export'?'active':''} onClick={()=>setTab('export')}><Download size={17}/> تصدير</button>
       <button className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={17}/> الإعدادات</button>
     </div>
     {message&&<div className="notice-bar"><AlertCircle size={17}/>{message}<button onClick={()=>setMessage('')}>×</button></div>}
@@ -601,9 +662,11 @@ function App() {
         <div className="checkout">
           <label>كود الخصم (كوبونات الموقع نفسها)<div className="coupon-row"><input value={couponInput} onChange={e=>setCouponInput(e.target.value)} placeholder="مثال: SALE10" dir="ltr"/><button type="button" className="ghost" onClick={applyCoupon}><Tag size={15}/> تفعيل</button></div></label>
           {appliedCoupon&&<div className="coupon-on">كوبون {appliedCoupon.code} مفعّل — خصم {money(cartDiscount)} <button type="button" onClick={()=>{setAppliedCoupon(null);setCouponInput('');}}>إلغاء</button></div>}
+          <label>خصم يدوي (مبلغ أو نسبة، مثال: 50 أو 10%)<input value={manualDisc} onChange={e=>setManualDisc(e.target.value)} placeholder="اختياري" dir="ltr"/></label>
           <label>اسم العميل (اختياري)<input value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="اسم العميل"/></label>
           <label>موبايل العميل (اختياري)<input value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="01XXXXXXXXX" dir="ltr" inputMode="tel"/></label>
           <label>طريقة الدفع<select value={payment} onChange={e=>setPayment(e.target.value)}><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="wallet">محفظة</option><option value="other">أخرى</option></select></label>
+          <div className="held-box"><button type="button" className="ghost" disabled={!cart.length} onClick={holdCart}>تعليق الفاتورة</button>{held.map(h=><button type="button" className="ghost" key={h.id} onClick={()=>recallHeld(h)}>استرجاع: {h.name} ({h.time})</button>)}</div>
           <div className="total"><span>الإجمالي{cartDiscount>0?' بعد الخصم':''}</span><b>{money(cartFinal)}</b></div>
           {cartDiscount>0&&<div className="total-sub"><span>قبل الخصم: {money(cartTotal)} — خصم: -{money(cartDiscount)}</span></div>}
           <button className="primary wide" disabled={!cart.length||busy} onClick={completeSale}>{busy?'جارٍ الحفظ...':'تأكيد البيع وحفظ الفاتورة'}</button>
@@ -649,7 +712,7 @@ function App() {
         <button className="primary">حفظ المصروف</button>
       </form>
       <div className="stock-table"><div className="table-row table-head"><span>المصروف</span><span>التصنيف</span><span>القيمة</span></div>
-        {expenses.map(x=><div className="table-row" key={x.expense_id}><b>{x.title}</b><span>{x.category}</span><strong>{money(x.amount)}</strong></div>)}
+        {expenses.map(x=><div className="table-row" key={x.expense_id}><b>{x.title}</b><span>{x.category}</span><strong>{money(x.amount)}</strong><button className="ghost" onClick={()=>setEditExp({id:x.expense_id,title:x.title,category:x.category,note:x.note||''})}>تعديل</button></div>)}
         {!expenses.length&&<div className="empty compact">لا توجد مصروفات مسجلة.</div>}
       </div>
     </section>:tab==='zreport'?<section className="stock-page"><div className="section-head"><div><h2>تقفيلة اليوم (Z-Report)</h2><p>ملخص حقيقي من سجلات مبيعات ومرتجعات ومصروفات الجهاز</p></div><button className="ghost" onClick={exportZCsv}><Download size={15}/> تصدير CSV</button></div>
@@ -670,6 +733,7 @@ function App() {
       <div className="count-bar"><div className="search"><Search size={17}/><input value={countQuery} onChange={e=>setCountQuery(e.target.value)} placeholder="ابحث بالاسم أو الكود"/></div>
         <button className="primary" disabled={busy||!countedRows.length} onClick={applyCount}>تطبيق الفروقات ({countDiffs.length})</button>
         <button className="ghost" disabled={!countedRows.length} onClick={()=>{if(window.confirm('مسح كل الأعداد المكتوبة؟')){setCounts({});lsSet('remontada.pos.count',{});}}}>مسح العد</button></div>
+      <div className="export-grid"><button className="ghost" onClick={exportCountCsv}><Download size={14}/> تنزيل ورقة الجرد (CSV)</button></div>
       <div className="queue-count">تم عد {countedRows.length} من {countRows.length} صنف{countDiffs.length?' — '+countDiffs.length+' فرق':''}</div>
       <div className="count-progress"><i style={{width:(countRows.length?Math.round(countedRows.length/countRows.length*100):0)+'%'}}/></div>
       <div className="stock-table"><div className="table-row table-head count-row"><span>القطعة</span><span>المقاس / الكود</span><span>المخزون</span><span>العدد الفعلي</span><span>الفرق</span></div>
@@ -720,6 +784,26 @@ function App() {
         </div>
       </div>
     </section>:null}
+    {tab==='invoices'?<section className="stock-page"><div className="section-head"><div><h2>الفواتير</h2><p>ابحث برقم الفاتورة أو اسم/موبايل العميل. التعديل يخص بيانات العميل فقط، وللأخطاء الأخرى استخدم «إلغاء الفاتورة».</p></div></div>
+      <input className="search-input" value={invQuery} onChange={e=>setInvQuery(e.target.value)} placeholder="ابحث في الفواتير"/>
+      {invRows.map(x=><div className="inv-card" key={x.sale_id}><div className="inv-head"><b>{x.receipt_number}</b><span>{new Date(x.created_at).toLocaleString('ar-EG')}</span><span>{x.customer_name||'—'}{x.customer_phone?' · '+x.customer_phone:''}</span><span>{PAYMENT_LABELS[x.payment_method]||x.payment_method}</span><strong>{money(x.total)}</strong></div>
+        <div className="inv-actions"><button className="ghost" onClick={()=>setOpenInv(openInv===x.sale_id?'':x.sale_id)}>الأصناف</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
+        {openInv===x.sale_id&&<div className="inv-items">{(x.items||[]).map((i,n)=><div key={n}>{i.product_title} · {i.variant_label} — {i.quantity} × {money(i.unit_price)}</div>)}</div>}</div>)}
+      {!invRows.length&&<div className="empty compact">لا توجد فواتير.</div>}
+    </section>:tab==='export'?<section className="stock-page"><div className="section-head"><div><h2>تصدير البيانات</h2><p>كل الملفات تُحفظ على جهازك وتُفتح في Excel.</p></div></div>
+      <div className="export-grid">
+        <button className="ghost" onClick={exportStockCsv}><Download size={14}/> المنتجات والمخزون</button>
+        <button className="ghost" onClick={exportProductsCsv}><Download size={14}/> قائمة المنتجات والأسعار</button>
+        <button className="ghost" onClick={exportCountCsv}><Download size={14}/> ورقة الجرد</button>
+        <button className="ghost" onClick={exportInvoicesCsv}><Download size={14}/> كل الفواتير</button>
+        <button className="ghost" onClick={exportReturnsCsv}><Download size={14}/> المرتجعات</button>
+        <button className="ghost" onClick={exportExpensesCsv}><Download size={14}/> المصروفات</button>
+        <button className="primary" onClick={backupNow}><Download size={14}/> نسخة كاملة بكل شيء (JSON)</button>
+      </div>
+      <div className="z-panel"><h3>الأكثر مبيعًا (من الفواتير المسجلة)</h3>{topSellers.length?topSellers.map(([t,q])=><div className="line" key={t}><span>{t}</span><b>{q} قطعة</b></div>):<p className="muted">لا توجد مبيعات بعد.</p>}</div>
+    </section>:null}
+    {editInv?<div className="modal-backdrop"><div className="modal"><h3>تعديل بيانات العميل</h3><label>الاسم<input value={editInv.name} onChange={e=>setEditInv(x=>({...x,name:e.target.value}))}/></label><label>الموبايل<input dir="ltr" value={editInv.phone} onChange={e=>setEditInv(x=>({...x,phone:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر المبالغ.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditInv(null)}>إلغاء</button><button className="primary" onClick={saveInvCustomer}>حفظ</button></div></div></div>:null}
+    {editExp?<div className="modal-backdrop"><div className="modal"><h3>تعديل مصروف</h3><label>الاسم<input value={editExp.title} onChange={e=>setEditExp(x=>({...x,title:e.target.value}))}/></label><label>التصنيف<input value={editExp.category} onChange={e=>setEditExp(x=>({...x,category:e.target.value}))}/></label><label>ملاحظة<input value={editExp.note} onChange={e=>setEditExp(x=>({...x,note:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر القيمة.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditExp(null)}>إلغاء</button><button className="primary" onClick={saveExpenseEdit}>حفظ</button></div></div></div>:null}
     {manageOpen?<div className="modal-backdrop"><form className="modal" onSubmit={saveProduct}><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
       <label>اسم القطعة<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label>
       <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>

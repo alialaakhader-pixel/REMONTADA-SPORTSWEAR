@@ -254,6 +254,17 @@ ipcMain.handle('pos:return-sale-item', (_e,p) => {
   });
   tx(); return snapshot();
 });
+// تعديلات محلية على بيانات وصفية فقط (لا تغيّر مبالغ ولا مخزونًا ولا طابور المزامنة)
+ipcMain.handle('pos:update-sale-customer', (_e,p) => {
+  initDb();
+  db.prepare('UPDATE sales SET customer_name=?, customer_phone=? WHERE sale_id=?').run(String(p.customer_name||'').trim(),String(p.customer_phone||'').trim(),String(p.sale_id));
+  return snapshot();
+});
+ipcMain.handle('pos:update-expense', (_e,p) => {
+  initDb();
+  db.prepare('UPDATE expenses SET title=?, category=?, note=? WHERE expense_id=?').run(String(p.title||'مصروف'),String(p.category||'عام'),String(p.note||''),String(p.expense_id));
+  return snapshot();
+});
 ipcMain.handle('pos:add-expense', (_e,p) => {
   initDb();
   const createdAt=new Date().toISOString();
