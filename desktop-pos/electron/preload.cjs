@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('remontadaDesktop', {
   pending: () => ipcRenderer.invoke('pos:pending'),
   markSynced: (id) => ipcRenderer.invoke('pos:mark-synced', id),
   syncError: (data) => ipcRenderer.invoke('pos:sync-error', data),
+  addCustomerPayment: (payload) => ipcRenderer.invoke('pos:customer-payment', payload),
+  listPrinters: () => ipcRenderer.invoke('pos:list-printers'),
+  printReceipt: (data) => ipcRenderer.invoke('pos:print-receipt', data),
+  backupExport: () => ipcRenderer.invoke('pos:backup-export'),
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),
   onUpdateStatus: (callback) => {

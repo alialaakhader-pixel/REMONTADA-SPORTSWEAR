@@ -10,6 +10,8 @@
     "dist:win": "vite build && electron-builder --win nsis portable"
   },
   "dependencies": {
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/share": "^7.0.4",
     "@supabase/supabase-js": "2.57.4",
     "better-sqlite3": "11.8.1",
     "electron-updater": "^6.6.2",

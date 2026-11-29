@@ -1,5 +1,6 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 const { randomBytes, randomUUID, scryptSync, timingSafeEqual } = require('node:crypto');
 const Database = require('better-sqlite3');
 
@@ -51,6 +52,16 @@ function initDb() {
       created_at TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0, last_error TEXT
     );
   `);
+  // ترقيات إضافية آمنة على القاعدة المحلية فقط
+  try { db.exec("ALTER TABLE sales ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''"); } catch {}
+  try { db.exec("ALTER TABLE sales ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''"); } catch {}
+  try { db.exec("ALTER TABLE sales ADD COLUMN coupon_code TEXT NOT NULL DEFAULT ''"); } catch {}
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS customer_payments (
+      payment_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, amount REAL NOT NULL,
+      note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+    );
+  `);
 }
 function snapshot() {
   initDb();
@@ -67,11 +78,12 @@ function snapshot() {
     stock[row.product_id + ':' + row.variant_id] = { quantity: row.quantity, sku: row.sku };
   }
   const pending = db.prepare('SELECT count(*) AS n FROM sync_queue WHERE synced=0').get().n;
-  const sales = db.prepare('SELECT * FROM sales ORDER BY created_at DESC LIMIT 100').all().map(s=>({...s,items:db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(s.sale_id)}));
+  const sales = db.prepare('SELECT * FROM sales ORDER BY created_at DESC LIMIT 300').all().map(s=>({...s,items:db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(s.sale_id)}));
   const returns = db.prepare('SELECT * FROM returns ORDER BY created_at DESC LIMIT 100').all();
   const expenses = db.prepare('SELECT * FROM expenses ORDER BY created_at DESC LIMIT 100').all();
   const movements = db.prepare('SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 200').all();
-  return { products, stock, pending, sales, returns, expenses, movements, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
+  const payments = db.prepare('SELECT * FROM customer_payments ORDER BY created_at DESC LIMIT 300').all();
+  return { products, stock, pending, sales, returns, expenses, movements, payments, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
 }
 ipcMain.handle('pos:init', () => snapshot());
 ipcMain.handle('pos:authorize', () => { initDb(); db.prepare("INSERT INTO settings(key,value) VALUES('offline_authorized','1') ON CONFLICT(key) DO UPDATE SET value='1'").run(); return true; });
@@ -235,11 +247,83 @@ ipcMain.handle('pos:add-expense', (_e,p) => {
     .run(String(p.event_id),'expense',JSON.stringify(payload),createdAt);
   return snapshot();
 });
-ipcMain.handle('pos:pending', () => { initDb(); return db.prepare('SELECT event_id,event_type,payload FROM sync_queue WHERE synced=0 ORDER BY created_at').all().map(x=>({...x,payload:JSON.parse(x.payload)})); });
+ipcMain.handle('pos:pending', () => { initDb(); return db.prepare('SELECT event_id,event_type,payload,created_at,last_error FROM sync_queue WHERE synced=0 ORDER BY created_at').all().map(x=>({...x,payload:JSON.parse(x.payload)})); });
 ipcMain.handle('pos:mark-synced', (_e,eventId) => {
   initDb(); const tx=db.transaction(()=>{db.prepare('UPDATE sync_queue SET synced=1,last_error=NULL WHERE event_id=?').run(eventId); const q=db.prepare('SELECT payload,event_type FROM sync_queue WHERE event_id=?').get(eventId); if(q?.event_type==='sale'){const p=JSON.parse(q.payload);db.prepare('UPDATE sales SET synced=1 WHERE sale_id=?').run(p.sale_id);}}); tx(); return snapshot();
 });
 ipcMain.handle('pos:sync-error', (_e,{eventId,error}) => { initDb(); db.prepare('UPDATE sync_queue SET last_error=? WHERE event_id=?').run(String(error||'تعذر المزامنة').slice(0,500),eventId); });
+// تسديدات الآجل: محلية على الجهاز فقط — لا تدخل قائمة المزامنة (الخادم لا يدعم نوع حركة جديد)
+ipcMain.handle('pos:customer-payment', (_e, payload) => {
+  initDb();
+  const sale = db.prepare('SELECT total FROM sales WHERE sale_id=?').get(String(payload.sale_id));
+  if (!sale) throw new Error('الفاتورة غير موجودة على هذا الجهاز');
+  const paid = db.prepare('SELECT coalesce(sum(amount),0) AS s FROM customer_payments WHERE sale_id=?').get(String(payload.sale_id)).s;
+  const outstanding = Number(sale.total) - Number(paid);
+  if (Number(payload.amount) <= 0 || Number(payload.amount) > outstanding) throw new Error('مبلغ التسديد غير صحيح — المتبقي: ' + outstanding);
+  db.prepare('INSERT INTO customer_payments(payment_id,sale_id,amount,note,created_at) VALUES(?,?,?,?,?)')
+    .run(String(payload.payment_id), String(payload.sale_id), Number(payload.amount), String(payload.note || ''), new Date().toISOString());
+  return snapshot();
+});
+
+ipcMain.handle('pos:list-printers', async () => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (!win) return [];
+  const printers = await win.webContents.getPrintersAsync();
+  return printers.map(p => ({ name: p.name, isDefault: Boolean(p.isDefault) }));
+});
+
+// طباعة حرارية: نافذة خفية بعرض الورق الحراري وطباعة صامتة على الطابعة المختارة
+ipcMain.handle('pos:print-receipt', async (_e, { html, printerName, paperWidthMm }) => {
+  const widthMm = paperWidthMm === 58 ? 58 : 80;
+  const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
+  try {
+    await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html || '')));
+    const options = {
+      silent: Boolean(printerName),
+      deviceName: printerName || undefined,
+      printBackground: true,
+      margins: { marginType: 'none' },
+      pageSize: { width: widthMm * 1000, height: 297000 },
+    };
+    await new Promise((resolve, reject) => {
+      win.webContents.print(options, (success, failureReason) => {
+        if (success) resolve();
+        else reject(new Error(failureReason === 'cancelled' ? 'أُلغيت الطباعة' : 'تعذرت الطباعة: ' + (failureReason || 'خطأ غير معروف')));
+      });
+    });
+    return { ok: true };
+  } finally {
+    win.destroy();
+  }
+});
+
+ipcMain.handle('pos:backup-export', async () => {
+  initDb();
+  const win = BrowserWindow.getAllWindows()[0];
+  const date = new Date().toISOString().slice(0, 10);
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'نسخة احتياطية من بيانات الكاشير',
+    defaultPath: `remontada-pos-backup-${date}.json`,
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (canceled || !filePath) return { canceled: true };
+  const dump = {
+    exported_at: new Date().toISOString(),
+    app: 'REMONTADA POS',
+    products: db.prepare('SELECT * FROM products').all(),
+    variants: db.prepare('SELECT * FROM variants').all(),
+    sales: db.prepare('SELECT * FROM sales').all(),
+    sale_items: db.prepare('SELECT * FROM sale_items').all(),
+    returns: db.prepare('SELECT * FROM returns').all(),
+    expenses: db.prepare('SELECT * FROM expenses').all(),
+    stock_movements: db.prepare('SELECT * FROM stock_movements').all(),
+    customer_payments: db.prepare('SELECT * FROM customer_payments').all(),
+    sync_queue: db.prepare('SELECT * FROM sync_queue').all(),
+  };
+  fs.writeFileSync(filePath, JSON.stringify(dump, null, 2), 'utf-8');
+  return { path: filePath };
+});
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 1050, minHeight: 700,

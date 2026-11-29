@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createWebSupabaseClient } from './webSupabase';
 import { browserDesktop } from './browserDesktop';
-import { ShoppingCart, Package, RefreshCw, LogOut, Plus, Minus, Search, Printer, AlertCircle, CheckCircle2, Boxes, Wifi, WifiOff, CloudUpload } from 'lucide-react';
+import { ShoppingCart, Package, RefreshCw, LogOut, Plus, Minus, Search, Printer, AlertCircle, CheckCircle2, Boxes, Wifi, WifiOff, CloudUpload, Tag, Users, BarChart3, Settings, Share2, Download, Banknote } from 'lucide-react';
 import './pos.css';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
@@ -13,16 +13,65 @@ const desktop = window.remontadaDesktop || browserDesktop;
 const variantLabel = v => [v.size,v.colorName].filter(Boolean).join(' / ') || 'بدون مقاس';
 const variantCode = (p,v) => v.variantCode || v.sku || (p.modelCode ? String(p.modelCode)+(v.size?'-'+v.size:'') : String(v.id));
 const productImageUrl = p => { const image=p?.images?.[0]; return typeof image==='string'?image:(image?.url||''); };
-async function uploadProductImage(file, productId) {
+
+// أقسام المتجر نفسها المعروضة في الموقع — لتجميع المنتجات في الكاشير
+const POS_CATEGORIES=[
+  {id:'all',name:'الكل'},
+  {id:'football-kits',name:'أطقم كرة'},
+  {id:'tshirts',name:'تيشيرتات'},
+  {id:'hoodies',name:'هوديز'},
+  {id:'pants-shorts',name:'بناطيل وشورتات'},
+  {id:'shoes',name:'أحذية'},
+  {id:'accessories',name:'إكسسوارات'},
+  {id:'other',name:'أخرى'},
+];
+const categoryName=cid=>POS_CATEGORIES.find(c=>c.id===cid)?.name||'أخرى';
+const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',deferred:'آجل (على الحساب)',other:'أخرى'};
+const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',product_upsert:'حفظ منتج'};
+const LS={coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
+const lsGet=(k,f)=>{try{const v=localStorage.getItem(k);return v==null?f:JSON.parse(v);}catch{return f;}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+const isNative=()=>typeof window!=='undefined'&&!!window.Capacitor?.isNativePlatform?.();
+const hasDesktopPrint=()=>typeof window!=='undefined'&&!!window.remontadaDesktop?.printReceipt;
+const sameDay=(iso,day)=>{if(!iso)return false;const d=new Date(iso),t=new Date(day);return d.getFullYear()===t.getFullYear()&&d.getMonth()===t.getMonth()&&d.getDate()===t.getDate();};
+const calcDiscount=(c,sub)=>!c?0:(c.discountType==='percentage'?Math.round(sub*Number(c.discountValue||0)/100):Math.min(sub,Number(c.discountValue||0)));
+
+async function uploadProductImage(file, productId, session) {
   if(!file) return null;
   if(!navigator.onLine) throw new Error('رفع صورة المنتج يحتاج اتصالًا بالإنترنت.');
   if(!file.type?.startsWith('image/')) throw new Error('اختر ملف صورة صالحًا.');
   if(file.size>5*1024*1024) throw new Error('حجم الصورة يجب ألا يتجاوز 5 ميجابايت.');
   const ext=(file.name?.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
   const path=String(productId)+'/'+crypto.randomUUID()+'.'+ext;
-  const {data,error}=await supabase.storage.from('product-images').upload(path,file,{contentType:file.type,upsert:false});
-  if(error) throw error;
-  return supabase.storage.from('product-images').getPublicUrl(data.path).data.publicUrl;
+  const token=session?.access_token||SUPABASE_KEY;
+  const r=await fetch(`${SUPABASE_URL}/storage/v1/object/product-images/${path}`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':file.type,'x-upsert':'false'},body:file});
+  if(!r.ok) throw new Error('تعذر رفع الصورة ('+r.status+'). سجّل دخول الإدارة وحاول مجددًا.');
+  return `${SUPABASE_URL}/storage/v1/object/public/product-images/${path}`;
+}
+
+// نص الفاتورة للطابعات الحرارية عبر مشاركة Android (RawBT وغيرها)
+function receiptText(r){
+  const lines=['REMONTADA SPORTSWEAR','فاتورة بيع المحل','--------------------------------',
+    'رقم الفاتورة: '+r.receiptNumber,'التاريخ: '+r.date];
+  if(r.customerName) lines.push('العميل: '+r.customerName+(r.customerPhone?' — '+r.customerPhone:''));
+  lines.push('--------------------------------');
+  for(const it of r.items){lines.push(it.title,it.label+' · '+it.code,'   '+it.qty+' × '+money(it.price)+' = '+money(it.qty*it.price));}
+  lines.push('--------------------------------');
+  if(r.discount>0){lines.push('الإجمالي قبل الخصم: '+money(r.subtotal),'خصم'+(r.couponCode?' ('+r.couponCode+')':'')+': -'+money(r.discount));}
+  lines.push('الإجمالي: '+money(r.total),'طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي'),'','شكراً لزيارتكم');
+  return lines.join('\n');
+}
+
+// صفحة الفاتورة للطباعة الحرارية الصامتة على Windows
+function receiptHtml(r,paperWidthMm){
+  const rows=r.items.map(it=>'<div class="item"><b>'+it.title+'</b><div class="sub">'+it.label+' · '+it.code+'</div><div class="line"><span>'+it.qty+' × '+money(it.price)+'</span><b>'+money(it.qty*it.price)+'</b></div></div>').join('');
+  return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>@page{margin:0}body{font-family:Arial,Tahoma,sans-serif;width:'+paperWidthMm+'mm;margin:0;padding:3mm 2mm;font-size:12px;color:#000}h1{font-size:15px;text-align:center;margin:0 0 2px}p.sub2{text-align:center;margin:0 0 6px;font-size:11px}.meta{font-size:11px;margin:2px 0}hr{border:0;border-top:1px dashed #000;margin:6px 0}.item{margin:4px 0}.sub{font-size:10px;color:#222}.line{display:flex;justify-content:space-between}.tot{font-size:14px;font-weight:900;text-align:center;margin:6px 0}.thanks{text-align:center;margin-top:8px}</style></head><body>'
+    +'<h1>REMONTADA SPORTSWEAR</h1><p class="sub2">فاتورة بيع المحل</p><hr/>'
+    +'<div class="meta">رقم الفاتورة: '+r.receiptNumber+'</div><div class="meta">التاريخ: '+r.date+'</div>'
+    +(r.customerName?'<div class="meta">العميل: '+r.customerName+(r.customerPhone?' — '+r.customerPhone:'')+'</div>':'')
+    +'<hr/>'+rows+'<hr/>'
+    +(r.discount>0?'<div class="line"><span>الإجمالي قبل الخصم</span><span>'+money(r.subtotal)+'</span></div><div class="line"><span>خصم'+(r.couponCode?' ('+r.couponCode+')':'')+'</span><span>-'+money(r.discount)+'</span></div>':'')
+    +'<div class="tot">الإجمالي: '+money(r.total)+'</div><div class="meta">طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي')+'</div><p class="thanks">شكراً لزيارتكم</p></body></html>';
 }
 
 function App() {
@@ -32,25 +81,53 @@ function App() {
   const [cart,setCart]=useState([]), [query,setQuery]=useState(''), [payment,setPayment]=useState('cash'), [tab,setTab]=useState('sale');
   const [lastReceipt,setLastReceipt]=useState(null), [restock,setRestock]=useState({productId:'',variantId:'',qty:'1'}), [pending,setPending]=useState(0);
   const [manageOpen,setManageOpen]=useState(false), [editingId,setEditingId]=useState('');
-  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',variants:'S,أسود,0\nM,أسود,0\nL,أسود,0',imageFile:null});
+  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:'S,أسود,0\nM,أسود,0\nL,أسود,0',imageFile:null});
   const [adjust,setAdjust]=useState({productId:'',variantId:'',delta:'',note:'جرد فعلي'});
   const [returnForm,setReturnForm]=useState({saleId:'',itemIndex:'0',quantity:'1',refund:'',reason:'استرجاع',restock:true});
   const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:''});
-  const [sales,setSales]=useState([]),[returns,setReturns]=useState([]),[expenses,setExpenses]=useState([]);
+  const [sales,setSales]=useState([]),[returns,setReturns]=useState([]),[expenses,setExpenses]=useState([]),[payments,setPayments]=useState([]);
+  // الترقيات الجديدة
+  const [catFilter,setCatFilter]=useState('all');
+  const [couponInput,setCouponInput]=useState(''),[appliedCoupon,setAppliedCoupon]=useState(null);
+  const [coupons,setCoupons]=useState(()=>lsGet(LS.coupons,[]));
+  const [customerName,setCustomerName]=useState(''),[customerPhone,setCustomerPhone]=useState('');
+  const [thresholds,setThresholds]=useState(()=>lsGet(LS.thresholds,{}));
+  const [lowDefault,setLowDefault]=useState(()=>Number(lsGet(LS.lowDefault,3))||3);
+  const [lastSyncAt,setLastSyncAt]=useState(()=>lsGet(LS.lastSync,''));
+  const [pendingEvents,setPendingEvents]=useState([]);
+  const [zDate,setZDate]=useState(()=>new Date().toISOString().slice(0,10));
+  const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
+  const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
+  const [settleDrafts,setSettleDrafts]=useState({});
   const online = typeof navigator !== 'undefined' && navigator.onLine;
   const isAdmin = authorized;
   const cartTotal = useMemo(()=>cart.reduce((n,x)=>n+x.price*x.qty,0),[cart]);
+  const cartDiscount = useMemo(()=>calcDiscount(appliedCoupon,cartTotal),[appliedCoupon,cartTotal]);
+  const cartFinal = Math.max(0,cartTotal-cartDiscount);
   const visibleProducts = useMemo(()=>{
     const q=query.trim().toLowerCase();
-    const active=products.filter(p=>p.isActive!==false);
+    let active=products.filter(p=>p.isActive!==false);
+    if(catFilter!=='all') active=active.filter(p=>(p.categoryId||'other')===catFilter);
     if(!q) return active;
     return active.filter(p => [p.title,p.modelCode,...(p.variants||[]).flatMap(v=>[variantCode(p,v),v.size,v.colorName,v.sku])].some(x=>String(x||'').toLowerCase().includes(q)));
-  },[products,query]);
+  },[products,query,catFilter]);
+  const lowStockItems = useMemo(()=>{
+    const out=[];
+    for(const p of products){ if(p.isActive===false) continue;
+      for(const v of p.variants||[]){ const key=String(p.id)+':'+String(v.id);
+        const qty=Number(stock[key]?.quantity??v.stockQty??0);
+        const th=Number(thresholds[key]??lowDefault);
+        if(th>0&&qty<=th) out.push({product:p,variant:v,qty,th});
+      }
+    }
+    return out;
+  },[products,stock,thresholds,lowDefault]);
 
   function applySnapshot(s) {
     if(!s) return;
-    setProducts(s.products||[]); setStock(s.stock||{}); setPending(s.pending||0); setSales(s.sales||[]);setReturns(s.returns||[]);setExpenses(s.expenses||[]);
+    setProducts(s.products||[]); setStock(s.stock||{}); setPending(s.pending||0); setSales(s.sales||[]);setReturns(s.returns||[]);setExpenses(s.expenses||[]);setPayments(s.payments||[]);
   }
+  async function loadPending(){ try{ setPendingEvents(await desktop?.pending?.()||[]); }catch{ setPendingEvents([]); } }
 
   useEffect(()=>{
     let alive=true;
@@ -87,6 +164,8 @@ function App() {
     window.addEventListener('online',onlineHandler); window.addEventListener('offline',offlineHandler);
     return ()=>{alive=false;window.removeEventListener('online',onlineHandler);window.removeEventListener('offline',offlineHandler);};
   },[]);
+
+  useEffect(()=>{ if(tab==='sync') loadPending(); },[tab,pending]);
 
   async function login(e) {
     e.preventDefault(); setBusy(true); setMessage('');
@@ -140,6 +219,7 @@ function App() {
       }
     }
     const latest=await desktop?.init(); applySnapshot(latest);
+    loadPending();
     return allSynced;
   }
 
@@ -161,6 +241,9 @@ function App() {
       const {data:stateRow,error:stateError}=await supabase.from('store_state').select('public_state').eq('id',1).single();
       if(stateError) throw stateError;
       const list=Array.isArray(stateRow?.public_state?.products)?stateRow.public_state.products:[];
+      // كوبونات الموقع نفسها تُخزن محليًا لتعمل في الكاشير حتى دون إنترنت
+      const freshCoupons=Array.isArray(stateRow?.public_state?.coupons)?stateRow.public_state.coupons:[];
+      setCoupons(freshCoupons); lsSet(LS.coupons,freshCoupons);
       const enriched=[];
       for(const p of list) {
         const variants=[];
@@ -187,10 +270,15 @@ function App() {
       }
       const {data:rows,error}=await supabase.from('inventory_stock').select('*');
       if(error) throw error;
+      // حدود انخفاض المخزون من لوحة الإدارة المركزية
+      const thMap={};
+      for(const r of rows||[]){ const t=Number(r.low_stock_threshold); if(Number.isFinite(t)&&t>0) thMap[r.product_id+':'+r.variant_id]=t; }
+      setThresholds(thMap); lsSet(LS.thresholds,thMap);
       const snap=await desktop.replaceCatalog({products:enriched,stockRows:rows||[]});
       applySnapshot(snap);
       const {error:heartbeatError}=await supabase.rpc('pos_device_heartbeat');
       if(heartbeatError) throw heartbeatError;
+      const nowIso=new Date().toISOString(); setLastSyncAt(nowIso); lsSet(LS.lastSync,nowIso);
       setOfflineMode(false); setMessage('تم تحديث المنتجات والمخزون والمزامنة بنجاح.');
       return true;
     } catch(err) {
@@ -216,11 +304,24 @@ function App() {
     setCart(prev=>prev.map(x=>x.key===key?{...x,qty:Math.max(0,Math.min(x.qty+delta,Number(stock[key]?.quantity||0)))}:x).filter(x=>x.qty>0));
   }
 
+  function applyCoupon() {
+    const code=couponInput.trim().toUpperCase();
+    if(!code){setAppliedCoupon(null);return;}
+    const found=(coupons||[]).find(c=>String(c.code||'').toUpperCase()===code&&c.isActive);
+    if(!found){setAppliedCoupon(null);setMessage('كود الخصم غير صالح أو غير نشط');return;}
+    setAppliedCoupon(found);setMessage('تم تفعيل كود الخصم ('+found.code+') في الكاشير');
+  }
+
   async function completeSale() {
     if(!cart.length)return;
+    if(payment==='deferred'&&(!customerName.trim()||!customerPhone.trim())){
+      setMessage('البيع الآجل يحتاج اسم العميل ورقم موبايله لتسجيل الحساب.');
+      return;
+    }
     setBusy(true);setMessage('');
     const saleId=id(),eventId=id(),receiptNumber='RMT-'+Date.now().toString().slice(-8);
-    const payload={sale_id:saleId,event_id:eventId,receipt_number:receiptNumber,subtotal:cartTotal,discount:0,total:cartTotal,payment_method:payment,cashier_note:null,
+    const payload={sale_id:saleId,event_id:eventId,receipt_number:receiptNumber,subtotal:cartTotal,discount:cartDiscount,total:cartFinal,payment_method:payment,cashier_note:null,
+      discount_code:appliedCoupon?.code||'',customer_name:customerName.trim(),customer_phone:customerPhone.trim(),
       items:cart.map(x=>({product_id:x.productId,variant_id:x.variantId,product_title:x.title,variant_label:x.label,quantity:x.qty,unit_price:x.price}))};
     try {
       let centrallyApplied=false;
@@ -233,12 +334,90 @@ function App() {
       }
       const snap=await desktop.createSale(payload); applySnapshot(snap);
       if(centrallyApplied) { const synced=await desktop.markSynced(eventId); applySnapshot(synced); }
-      setLastReceipt({receiptNumber,items:cart,total:cartTotal,date:new Date().toLocaleString('ar-EG')});setCart([]);
+      setLastReceipt({receiptNumber,items:cart,subtotal:cartTotal,discount:cartDiscount,total:cartFinal,paymentMethod:payment,couponCode:appliedCoupon?.code||'',customerName:customerName.trim(),customerPhone:customerPhone.trim(),date:new Date().toLocaleString('ar-EG')});
+      setCart([]);setAppliedCoupon(null);setCouponInput('');setCustomerName('');setCustomerPhone('');
       if(centrallyApplied) { await refreshData(session); setMessage('تم تسجيل البيع في المخزون المركزي وحفظ الفاتورة محليًا.'); }
       else if(session && navigator.onLine) { await syncPending(session); setMessage('تم حفظ الفاتورة محليًا، وستُرفع عند استقرار الاتصال.'); }
       else setMessage('تم حفظ الفاتورة محليًا دون إنترنت. ستُرفع تلقائيًا عند عودة الاتصال.');
     } catch(err){setMessage(err.message||'تعذر حفظ الفاتورة محليًا');}
     finally{setBusy(false);}
+  }
+
+  // طباعة الفاتورة: صامتة على الطابعة الحرارية في Windows، ومشاركة لتطبيق الطباعة (RawBT) على Android
+  async function printReceiptFlow(receipt) {
+    if(!receipt) return;
+    try {
+      if(hasDesktopPrint()) {
+        await desktop.printReceipt({html:receiptHtml(receipt,paperWidth),printerName:printerName||'',paperWidthMm:paperWidth});
+        setMessage(printerName?'أُرسلت الفاتورة إلى الطابعة: '+printerName:'فتح نافذة الطباعة — اختر الطابعة الحرارية.');
+        return;
+      }
+      if(isNative()) {
+        try {
+          const mod=await import(/* @vite-ignore */ '@capacitor/share');
+          await mod.Share.share({title:'فاتورة '+receipt.receiptNumber,dialogTitle:'طباعة / مشاركة الفاتورة',text:receiptText(receipt)});
+          setMessage('اختر تطبيق الطابعة الحرارية (مثل RawBT) من قائمة المشاركة للطباعة.');
+        } catch(shareErr) {
+          if(String(shareErr?.message||'').match(/cancel/i)) return;
+          setMessage('تعذر فتح المشاركة. ثبّت تطبيق طباعة حرارية مثل RawBT وحاول مجددًا.');
+        }
+        return;
+      }
+      window.print();
+    } catch(err){ setMessage(err.message||'تعذرت الطباعة'); }
+  }
+
+  async function exportTextFile(filename,content,mime) {
+    if(isNative()) {
+      try {
+        const fs=await import(/* @vite-ignore */ '@capacitor/filesystem');
+        const result=await fs.Filesystem.writeFile({path:filename,data:content,directory:fs.Directory.Documents,recursive:true});
+        try{const sh=await import(/* @vite-ignore */ '@capacitor/share');await sh.Share.share({title:filename,url:result.uri});}catch{}
+        setMessage('تم حفظ الملف في مستندات الجهاز: '+filename);
+        return;
+      } catch(err){ setMessage('تعذر حفظ الملف على الجهاز: '+(err.message||'')); return; }
+    }
+    const blob=new Blob([content],{type:mime||'application/json;charset=utf-8'});
+    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
+  }
+
+  async function backupNow() {
+    try {
+      if(hasDesktopPrint()&&window.remontadaDesktop?.backupExport) {
+        const res=await desktop.backupExport();
+        if(res?.canceled) return;
+        setMessage('تم حفظ النسخة الاحتياطية: '+(res?.path||''));
+        return;
+      }
+      const data=await desktop.exportData?await desktop.exportData():null;
+      if(!data) throw new Error('التصدير غير متاح على هذا الجهاز');
+      await exportTextFile('remontada-pos-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({exported_at:new Date().toISOString(),app:'REMONTADA POS',...data},null,2));
+    } catch(err){ setMessage(err.message||'تعذر إنشاء النسخة الاحتياطية'); }
+  }
+
+  async function settleSale(sale) {
+    const draft=settleDrafts[sale.sale_id]||{};
+    const amount=Number(draft.amount);
+    if(!amount||amount<=0){setMessage('اكتب مبلغ التسديد أولاً');return;}
+    try {
+      const snap=await desktop.addCustomerPayment({payment_id:id(),sale_id:sale.sale_id,amount,note:String(draft.note||'')});
+      applySnapshot(snap);
+      setSettleDrafts(prev=>({...prev,[sale.sale_id]:{amount:'',note:''}}));
+      setMessage('تم تسجيل تسديد '+money(amount)+' على فاتورة '+sale.receipt_number);
+    } catch(err){ setMessage(err.message||'تعذر تسجيل التسديد'); }
+  }
+
+  async function loadPrinters() {
+    try {
+      const list=await window.remontadaDesktop?.listPrinters?.()||[];
+      setPrinters(list);
+      if(!list.length) setMessage('لم يتم العثور على طابعات مثبتة على Windows. ثبّت تعريف الطابعة الحرارية أولاً.');
+    } catch(err){ setMessage('تعذر قراءة الطابعات: '+(err.message||'')); }
+  }
+
+  async function testPrint() {
+    const test={receiptNumber:'TEST-'+Date.now().toString().slice(-6),date:new Date().toLocaleString('ar-EG'),items:[{title:'اختبار طباعة',label:'—',code:'—',qty:1,price:0}],subtotal:0,discount:0,total:0,paymentMethod:'other',customerName:'',customerPhone:'',couponCode:''};
+    await printReceiptFlow(test);
   }
 
   async function addStock(e) {
@@ -260,7 +439,7 @@ function App() {
 
   function openProductEditor(p) {
     setEditingId(p?.id||'');
-    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),variants:(p.variants||[]).map(v=>[v.size||'',v.colorName||'',v.stockQty||0].join(',')).join('\n'),imageFile:null}:{title:'',modelCode:'',basePrice:'',variants:'S,أسود,0\nM,أسود,0\nL,أسود,0',imageFile:null});
+    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',variants:(p.variants||[]).map(v=>[v.size||'',v.colorName||'',v.stockQty||0].join(',')).join('\n'),imageFile:null}:{title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:'S,أسود,0\nM,أسود,0\nL,أسود,0',imageFile:null});
     setManageOpen(true);
   }
   async function saveProduct(e) {
@@ -269,9 +448,9 @@ function App() {
     const variants=productForm.variants.split(/\r?\n/).filter(Boolean).map((line,i)=>{const [size='',colorName='',qty='0']=line.split(',').map(x=>x.trim());return {...(p?.variants?.[i]||{}),id:p?.variants?.[i]?.id||id(),size,colorName,stockQty:Math.max(0,Number(qty)||0),variantCode:productForm.modelCode+(size?'-'+size:'')};});
     try {
       const productId=editingId||id();
-      const uploadedImage=productForm.imageFile?await uploadProductImage(productForm.imageFile,productId):null;
+      const uploadedImage=productForm.imageFile?await uploadProductImage(productForm.imageFile,productId,session):null;
       const images=uploadedImage?[uploadedImage,...(p?.images||[]).filter(x=>x!==uploadedImage)]:p?.images||[];
-      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:p?.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,variants};
+      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:p?.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,variants};
       const snap=await desktop.saveProduct(productPayload);
       applySnapshot(snap);setManageOpen(false);
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا، والمزامنة معلقة لحين حل التعارض.');}
@@ -324,6 +503,29 @@ function App() {
     await desktop?.logout();setSession(null);setAuthorized(false);setProducts([]);setStock({});setCart([]);setPending(0);
   }
 
+  // بيانات التقفيلة اليومية — كلها من سجلات الجهاز الحقيقية
+  const zSales=useMemo(()=>sales.filter(s=>sameDay(s.created_at,zDate)),[sales,zDate]);
+  const zReturns=useMemo(()=>returns.filter(r=>sameDay(r.created_at,zDate)),[returns,zDate]);
+  const zExpenses=useMemo(()=>expenses.filter(x=>sameDay(x.created_at,zDate)),[expenses,zDate]);
+  const zGross=zSales.reduce((n,s)=>n+Number(s.total||0),0);
+  const zRefunds=zReturns.reduce((n,r)=>n+Number(r.refund_amount||0),0);
+  const zExpTotal=zExpenses.reduce((n,x)=>n+Number(x.amount||0),0);
+  const zByPayment={}; for(const s of zSales){const k=s.payment_method||'cash';zByPayment[k]=(zByPayment[k]||0)+Number(s.total||0);}
+  const zItems={}; for(const s of zSales) for(const it of s.items||[]){const k=it.product_title;zItems[k]=(zItems[k]||0)+Number(it.quantity||0);}
+  const zTop=Object.entries(zItems).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const deferredSales=sales.filter(s=>s.payment_method==='deferred');
+  const paidFor=saleId=>payments.filter(p=>p.sale_id===saleId).reduce((n,p)=>n+Number(p.amount||0),0);
+  const deferredOutstanding=deferredSales.reduce((n,s)=>n+Math.max(0,Number(s.total||0)-paidFor(s.sale_id)),0);
+
+  function exportZCsv(){
+    const rows=[['التقرير اليومي',zDate],[],['إجمالي المبيعات',zGross],['المرتجعات',zRefunds],['المصروفات',zExpTotal],['الصافي',zGross-zRefunds-zExpTotal],['آجل قائم',deferredOutstanding],[],['طريقة الدفع','الإجمالي']];
+    for(const k of Object.keys(zByPayment)) rows.push([PAYMENT_LABELS[k]||k,zByPayment[k]]);
+    rows.push([],['الفاتورة','الوقت','العميل','طريقة الدفع','الإجمالي']);
+    for(const s of zSales) rows.push([s.receipt_number,new Date(s.created_at).toLocaleTimeString('ar-EG'),s.customer_name||'',PAYMENT_LABELS[s.payment_method]||s.payment_method,s.total]);
+    const csv='﻿'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    exportTextFile('remontada-zreport-'+zDate+'.csv',csv,'text/csv;charset=utf-8');
+  }
+
   if(!isAdmin) return <main className="login-shell"><form className="login-card" onSubmit={login}>
     <div className="brand-mark">R</div><p className="eyebrow">REMONTADA SPORTSWEAR</p><h1>كاشير المحل</h1>
     <p className="muted">أول مرة سجّل بحساب الإدارة والإنترنت متصل. بعد التفعيل يمكنك الدخول بكلمة مرور الإدارة المحفوظة على جهاز المحل والعمل دون إنترنت.</p>
@@ -339,24 +541,43 @@ function App() {
       {!session&&online&&<button className="primary" onClick={()=>setAuthorized(false)}>تسجيل الدخول للمزامنة</button>}
       <button className="ghost" onClick={()=>refreshData()} disabled={busy}><RefreshCw size={16}/> مزامنة</button><button className="ghost" onClick={logout}><LogOut size={16}/> خروج</button></div>
     </header>
-    <div className="tabs"><button className={tab==='sale'?'active':''} onClick={()=>setTab('sale')}><ShoppingCart size={17}/> الكاشير</button><button className={tab==='stock'?'active':''} onClick={()=>setTab('stock')}><Boxes size={17}/> المنتجات والجرد</button><button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button><button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات والتقارير</button></div>
+    <div className="tabs">
+      <button className={tab==='sale'?'active':''} onClick={()=>setTab('sale')}><ShoppingCart size={17}/> الكاشير</button>
+      <button className={tab==='stock'?'active':''} onClick={()=>setTab('stock')}><Boxes size={17}/> المنتجات والجرد</button>
+      <button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button>
+      <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
+      <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
+      <button className={tab==='ledger'?'active':''} onClick={()=>setTab('ledger')}><Users size={17}/> الآجل والعملاء{deferredOutstanding>0?' •':''}</button>
+      <button className={tab==='sync'?'active':''} onClick={()=>setTab('sync')}><CloudUpload size={17}/> المزامنة{pending>0?' ('+pending+')':''}</button>
+      <button className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={17}/> الإعدادات</button>
+    </div>
     {message&&<div className="notice-bar"><AlertCircle size={17}/>{message}<button onClick={()=>setMessage('')}>×</button></div>}
     {tab==='sale'?<div className="workspace">
-      <section className="catalog"><div className="section-head"><div><h2>المنتجات</h2><p>ابحث باسم القطعة أو رقم الموديل أو كود المقاس</p></div><span className="count">{products.length} منتج</span></div>
+      <section className="catalog"><div className="section-head"><div><h2>المنتجات</h2><p>ابحث باسم القطعة أو رقم الموديل أو كود المقاس</p></div><span className="count">{visibleProducts.length} منتج</span></div>
         <div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){const q=query.trim().toLowerCase();const hits=products.flatMap(p=>(p.variants||[]).map(v=>({p,v})).filter(({p,v})=>[variantCode(p,v),p.modelCode,v.sku].some(x=>String(x||'').toLowerCase()===q)));if(hits.length===1){addToCart(hits[0].p,hits[0].v);setQuery('');}else if(hits.length>1)setMessage('الكود يطابق أكثر من اختيار، استخدم كود المقاس الكامل.');else if(q)setMessage('لم يتم العثور على كود مطابق.');}}} placeholder="اسم القطعة أو الكود مثل 102-L"/></div>
-        <div className="product-grid">{visibleProducts.map(p=><article className="product-card" key={p.id}><div className="product-info">{productImageUrl(p)&&<img className="pos-product-image" src={productImageUrl(p)} alt={p.title}/>}<div><b>{p.title}</b><small className="model-code">كود الموديل: {p.modelCode||'حسب اللون / النوع'}</small></div><strong>{money(p.basePrice)}</strong></div>
+        <div className="cat-chips">{POS_CATEGORIES.map(c=><button key={c.id} type="button" className={catFilter===c.id?'chip active':'chip'} onClick={()=>setCatFilter(c.id)}>{c.name}</button>)}</div>
+        {lowStockItems.length>0&&<div className="low-stock-banner"><AlertCircle size={15}/> تنبيه مخزون منخفض: {lowStockItems.length} صنف وصل للحد الأدنى — راجع تبويب المنتجات والجرد.<button type="button" onClick={()=>setTab('stock')}>عرض</button></div>}
+        <div className="product-grid">{visibleProducts.map(p=><article className="product-card" key={p.id}><div className="product-info">{productImageUrl(p)&&<img className="pos-product-image" src={productImageUrl(p)} alt={p.title}/>}<div><b>{p.title}</b><small className="model-code">كود الموديل: {p.modelCode||'حسب اللون / النوع'} · {categoryName(p.categoryId||'other')}</small></div><strong>{money(p.basePrice)}</strong></div>
           {(p.variants||[]).map(v=>{const key=String(p.id)+':'+String(v.id),qty=Number(stock[key]?.quantity??v.stockQty??0),code=variantCode(p,v);return <div className="variant-row" key={v.id}><div><span>{variantLabel(v)}</span><small>الكود: <b>{code}</b> · المتاح: {qty}</small></div><button className="add" disabled={qty<=0||busy} onClick={()=>addToCart(p,v)}><Plus size={16}/> إضافة</button></div>;})}
         </article>)}</div>
-        {!products.length&&<div className="empty"><Package size={32}/><b>لا توجد منتجات محفوظة</b><span>اتصل بالإنترنت واضغط مزامنة لتحميل المنتجات أول مرة.</span></div>}
+        {!visibleProducts.length&&<div className="empty"><Package size={32}/><b>{products.length?'لا توجد منتجات في هذا القسم':'لا توجد منتجات محفوظة'}</b><span>{products.length?'جرّب قسمًا آخر أو امسح البحث.':'اتصل بالإنترنت واضغط مزامنة لتحميل المنتجات أول مرة.'}</span></div>}
       </section>
       <aside className="cart-panel"><div className="section-head"><div><h2>فاتورة البيع</h2><p>{cart.reduce((n,x)=>n+x.qty,0)} قطعة في الفاتورة</p></div><ShoppingCart/></div>
         <div className="cart-lines">{cart.map(x=><div className="cart-line" key={x.key}><div><b>{x.title}</b><small>{x.label} · {x.code}</small><strong>{money(x.price*x.qty)}</strong></div><div className="qty"><button onClick={()=>changeQty(x.key,-1)}><Minus size={14}/></button><span>{x.qty}</span><button onClick={()=>changeQty(x.key,1)}><Plus size={14}/></button></div></div>)}{!cart.length&&<div className="empty compact">الفاتورة فارغة</div>}</div>
-        <div className="checkout"><label>طريقة الدفع<select value={payment} onChange={e=>setPayment(e.target.value)}><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="wallet">محفظة</option><option value="other">أخرى</option></select></label>
-          <div className="total"><span>الإجمالي</span><b>{money(cartTotal)}</b></div><button className="primary wide" disabled={!cart.length||busy} onClick={completeSale}>{busy?'جارٍ الحفظ...':'تأكيد البيع وحفظ الفاتورة'}</button>
-          {lastReceipt&&<button className="ghost wide" onClick={()=>window.print()}><Printer size={16}/> طباعة آخر فاتورة ({lastReceipt.receiptNumber})</button>}
+        <div className="checkout">
+          <label>كود الخصم (كوبونات الموقع نفسها)<div className="coupon-row"><input value={couponInput} onChange={e=>setCouponInput(e.target.value)} placeholder="مثال: SALE10" dir="ltr"/><button type="button" className="ghost" onClick={applyCoupon}><Tag size={15}/> تفعيل</button></div></label>
+          {appliedCoupon&&<div className="coupon-on">كوبون {appliedCoupon.code} مفعّل — خصم {money(cartDiscount)} <button type="button" onClick={()=>{setAppliedCoupon(null);setCouponInput('');}}>إلغاء</button></div>}
+          <label>اسم العميل (اختياري{payment==='deferred'?' — إلزامي للآجل':''})<input value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="اسم العميل"/></label>
+          <label>موبايل العميل (اختياري{payment==='deferred'?' — إلزامي للآجل':''})<input value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="01XXXXXXXXX" dir="ltr" inputMode="tel"/></label>
+          <label>طريقة الدفع<select value={payment} onChange={e=>setPayment(e.target.value)}><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="wallet">محفظة</option><option value="deferred">آجل (على الحساب)</option><option value="other">أخرى</option></select></label>
+          <div className="total"><span>الإجمالي{cartDiscount>0?' بعد الخصم':''}</span><b>{money(cartFinal)}</b></div>
+          {cartDiscount>0&&<div className="total-sub"><span>قبل الخصم: {money(cartTotal)} — خصم: -{money(cartDiscount)}</span></div>}
+          <button className="primary wide" disabled={!cart.length||busy} onClick={completeSale}>{busy?'جارٍ الحفظ...':'تأكيد البيع وحفظ الفاتورة'}</button>
+          {lastReceipt&&<button className="ghost wide" onClick={()=>printReceiptFlow(lastReceipt)}><Printer size={16}/> طباعة آخر فاتورة ({lastReceipt.receiptNumber})</button>}
         </div>
       </aside>
     </div>:tab==='stock'?<section className="stock-page"><div className="section-head"><div><h2>إدارة المنتجات والجرد</h2><p>إضافة وتعديل المنتجات والأسعار والجرد محليًا</p></div><button className="primary" onClick={()=>openProductEditor()}><Plus size={16}/> إضافة منتج</button></div>
+      {lowStockItems.length>0&&<div className="low-stock-box"><b><AlertCircle size={15}/> أصناف وصلت للحد الأدنى ({lowStockItems.length}):</b><div className="low-stock-list">{lowStockItems.map(x=><span key={String(x.product.id)+':'+String(x.variant.id)}>{x.product.title} ({variantLabel(x.variant)}) — متبقي {x.qty} من حد {x.th}</span>)}</div></div>}
       <form className="restock-form" onSubmit={addStock}><label>المنتج<select required value={restock.productId} onChange={e=>{const p=products.find(x=>String(x.id)===e.target.value);setRestock({productId:e.target.value,variantId:String(p?.variants?.[0]?.id||''),qty:'1'});}}><option value="">اختر المنتج</option>{products.map(p=><option key={p.id} value={p.id}>{p.title} · {p.modelCode}</option>)}</select></label>
         <label>المقاس / اللون<select required value={restock.variantId} onChange={e=>setRestock(x=>({...x,variantId:e.target.value}))}><option value="">اختر الاختيار</option>{(products.find(p=>String(p.id)===restock.productId)?.variants||[]).map(v=><option key={v.id} value={v.id}>{variantLabel(v)} · {variantCode(products.find(p=>String(p.id)===restock.productId),v)}</option>)}</select></label>
         <label>الكمية المضافة<input type="number" min="1" step="1" required value={restock.qty} onChange={e=>setRestock(x=>({...x,qty:e.target.value}))}/></label><button className="primary" disabled={busy}><Plus size={16}/> إضافة للمخزون</button></form>
@@ -368,19 +589,108 @@ function App() {
         <button className="primary" disabled={busy}>حفظ تسوية الجرد</button>
       </form>
       <div className="stock-table"><div className="table-row table-head"><span>القطعة</span><span>المقاس / الكود</span><span>الرصيد / تعديل</span></div>
-        {products.flatMap(p=>(p.variants||[]).map(v=><div className="table-row" key={p.id+':'+v.id}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · {variantCode(p,v)}</span><strong className={Number(stock[String(p.id)+':'+String(v.id)]?.quantity||0)<=3?'low':''}>{Number(stock[String(p.id)+':'+String(v.id)]?.quantity||0)} قطعة</strong><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>))}
+        {products.flatMap(p=>(p.variants||[]).map(v=>{const k=String(p.id)+':'+String(v.id);const th=Number(thresholds[k]??lowDefault);return <div className="table-row" key={k}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · {variantCode(p,v)}</span><strong className={Number(stock[k]?.quantity||0)<=th?'low':''}>{Number(stock[k]?.quantity||0)} قطعة</strong><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>;}))}
       </div>
     </section>:null}
-    {tab==='returns'&&<section className="stock-page"><div className="section-head"><div><h2>المرتجعات</h2><p>المرتجع لا يتجاوز الكمية المباعة المتبقية من الفاتورة</p></div></div><form className="restock-form" onSubmit={recordReturn}><label>الفاتورة<select required value={returnForm.saleId} onChange={e=>setReturnForm(x=>({...x,saleId:e.target.value,itemIndex:'0'}))}><option value="">اختر فاتورة</option>{sales.map(s=><option key={s.sale_id} value={s.sale_id}>{s.receipt_number} — {new Date(s.created_at).toLocaleString('ar-EG')}</option>)}</select></label><label>الصنف<select required value={returnForm.itemIndex} onChange={e=>setReturnForm(x=>({...x,itemIndex:e.target.value}))}>{(sales.find(s=>s.sale_id===returnForm.saleId)?.items||[]).map((it,i)=><option key={i} value={i}>{it.product_title} · {it.variant_label} · الكمية {it.quantity}</option>)}</select></label><label>كمية المرتجع<input type="number" min="1" required value={returnForm.quantity} onChange={e=>setReturnForm(x=>({...x,quantity:e.target.value}))}/></label><label>قيمة المبلغ المسترد<input type="number" min="0" step="0.01" value={returnForm.refund} onChange={e=>setReturnForm(x=>({...x,refund:e.target.value}))}/></label><label>السبب<input value={returnForm.reason} onChange={e=>setReturnForm(x=>({...x,reason:e.target.value}))}/></label><label><input type="checkbox" checked={returnForm.restock} onChange={e=>setReturnForm(x=>({...x,restock:e.target.checked}))}/> القطعة صالحة للبيع وإرجاعها للمخزون</label><button className="primary">تسجيل المرتجع</button></form><div className="stock-table">{returns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}</b><span>{r.variant_label} × {r.quantity}</span><strong>{money(r.refund_amount)}</strong></div>)}</div></section>}
-    {tab==='reports'&&<section className="stock-page"><div className="section-head"><div><h2>المصروفات وسجل المبيعات</h2><p>ملخص محفوظ محليًا على جهاز المحل</p></div></div><form className="restock-form" onSubmit={recordExpense}><label>اسم المصروف<input required value={expenseForm.title} onChange={e=>setExpenseForm(x=>({...x,title:e.target.value}))}/></label><label>القيمة بالجنيه<input type="number" min="0.01" step="0.01" required value={expenseForm.amount} onChange={e=>setExpenseForm(x=>({...x,amount:e.target.value}))}/></label><label>التصنيف<input value={expenseForm.category} onChange={e=>setExpenseForm(x=>({...x,category:e.target.value}))}/></label><label>ملاحظة<input value={expenseForm.note} onChange={e=>setExpenseForm(x=>({...x,note:e.target.value}))}/></label><button className="primary">حفظ المصروف</button></form><div className="stock-table"><div className="table-row table-head"><span>المبيعات</span><span>المصروفات</span><span>صافي تقريبي</span></div><div className="table-row"><b>{money(sales.reduce((n,s)=>n+Number(s.total||0),0))}</b><b>{money(expenses.reduce((n,x)=>n+Number(x.amount||0),0))}</b><strong>{money(sales.reduce((n,s)=>n+Number(s.total||0),0)-expenses.reduce((n,x)=>n+Number(x.amount||0),0))}</strong></div>{sales.map(s=><div className="table-row" key={s.sale_id}><b>فاتورة {s.receipt_number}</b><span>{new Date(s.created_at).toLocaleString('ar-EG')}</span><strong>{money(s.total)}</strong></div>)}</div></section>}
-    {manageOpen&&<div className="modal-backdrop"><form className="login-card manage-card" onSubmit={saveProduct}><div className="section-head"><h2>{editingId?'تعديل المنتج':'إضافة منتج جديد'}</h2><button type="button" className="ghost" onClick={()=>setManageOpen(false)}>إغلاق</button></div><label>اسم المنتج<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label><label>كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))}/></label><label>سعر البيع (ج.م)<input type="number" min="0" step="0.01" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label><label>صورة المنتج<input type="file" accept="image/*" onChange={e=>setProductForm(x=>({...x,imageFile:e.target.files?.[0]||null}))}/></label>{productImageUrl(products.find(p=>String(p.id)===String(editingId)))&&<img className="manage-product-preview" src={productImageUrl(products.find(p=>String(p.id)===String(editingId)))} alt="صورة المنتج الحالية"/>}<small className="image-help">صورة واحدة جديدة لكل حفظ · JPG أو PNG أو WebP · حتى 5 ميجابايت. يتطلب الرفع اتصالًا بالإنترنت.</small><label>المقاسات والألوان والكميات — سطر لكل اختيار: مقاس,لون,كمية<textarea rows="5" value={productForm.variants} onChange={e=>setProductForm(x=>({...x,variants:e.target.value}))}/></label><button className="primary wide">حفظ المنتج</button></form></div>}
-    {lastReceipt&&<section className="print-receipt" aria-hidden="true">
-      <h2>REMONTADA SPORTSWEAR</h2><p>فاتورة بيع المحل</p><hr/>
-      <div>رقم الفاتورة: {lastReceipt.receiptNumber}</div><div>التاريخ: {lastReceipt.date}</div><hr/>
-      {lastReceipt.items.map((item,i)=><div className="print-item" key={i}><div><b>{item.title}</b><small>{item.label} · {item.code}</small></div><span>{item.qty} × {money(item.price)}</span><strong>{money(item.qty*item.price)}</strong></div>)}
-      <hr/><h3>الإجمالي: {money(lastReceipt.total)}</h3><p>شكراً لزيارتكم ❤️</p>
-    </section>}
-    <footer><span><CheckCircle2 size={15}/> قاعدة بيانات محلية محفوظة على التابلت</span><span>Android / Tablet · {pending} حركة تنتظر المزامنة</span></footer>
+    {tab==='returns'?<section className="stock-page"><div className="section-head"><div><h2>المرتجعات</h2><p>اختر فاتورة وسجل القطعة المرتجعة</p></div></div>
+      <form className="restock-form" onSubmit={recordReturn}>
+        <label>الفاتورة<select required value={returnForm.saleId} onChange={e=>setReturnForm(x=>({...x,saleId:e.target.value,itemIndex:0}))}><option value="">اختر الفاتورة</option>{sales.map(s=><option key={s.sale_id} value={s.sale_id}>{s.receipt_number} — {money(s.total)}</option>)}</select></label>
+        <label>الصنف المرتجع<select value={returnForm.itemIndex} onChange={e=>setReturnForm(x=>({...x,itemIndex:Number(e.target.value)}))}>{(sales.find(s=>s.sale_id===returnForm.saleId)?.items||[]).map((it,i)=><option key={i} value={i}>{it.product_title} — {it.variant_label} × {it.quantity}</option>)}</select></label>
+        <label>الكمية<input type="number" min="1" step="1" value={returnForm.quantity} onChange={e=>setReturnForm(x=>({...x,quantity:e.target.value}))}/></label>
+        <label>قيمة الاسترداد<input type="number" min="0" step="0.01" value={returnForm.refund} onChange={e=>setReturnForm(x=>({...x,refund:e.target.value}))} placeholder="تلقائي حسب سعر القطعة"/></label>
+        <label>سبب المرتجع<input value={returnForm.reason} onChange={e=>setReturnForm(x=>({...x,reason:e.target.value}))}/></label>
+        <label className="check-line"><input type="checkbox" checked={returnForm.restock} onChange={e=>setReturnForm(x=>({...x,restock:e.target.checked}))}/> إرجاع القطعة للمخزون</label>
+        <button className="primary">تسجيل المرتجع</button>
+      </form>
+      <div className="stock-table"><div className="table-row table-head"><span>المرتجع</span><span>الفاتورة</span><span>الاسترداد</span><span>السبب</span></div>
+        {returns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}</b><span>{r.variant_label} × {r.quantity}</span><strong>{money(r.refund_amount)}</strong><span>{r.reason||'بدون سبب'}</span></div>)}
+        {!returns.length&&<div className="empty compact">لا توجد مرتجعات محفوظة.</div>}
+      </div>
+    </section>:tab==='reports'?<section className="stock-page"><div className="section-head"><div><h2>المصروفات اليومية</h2><p>سجل مصروفات المحل اليومية محليًا وتزامنها مع التقارير المركزية</p></div></div>
+      <form className="restock-form" onSubmit={recordExpense}>
+        <label>اسم المصروف<input required value={expenseForm.title} onChange={e=>setExpenseForm(x=>({...x,title:e.target.value}))}/></label>
+        <label>القيمة<input type="number" min="0.01" step="0.01" required value={expenseForm.amount} onChange={e=>setExpenseForm(x=>({...x,amount:e.target.value}))}/></label>
+        <label>التصنيف<select value={expenseForm.category} onChange={e=>setExpenseForm(x=>({...x,category:e.target.value}))}><option>عام</option><option>أدوات</option><option>تنظيف</option><option>توصيل</option><option>صيانة</option><option>أخرى</option></select></label>
+        <label>ملاحظة<input value={expenseForm.note} onChange={e=>setExpenseForm(x=>({...x,note:e.target.value}))}/></label>
+        <button className="primary">حفظ المصروف</button>
+      </form>
+      <div className="stock-table"><div className="table-row table-head"><span>المصروف</span><span>التصنيف</span><span>القيمة</span></div>
+        {expenses.map(x=><div className="table-row" key={x.expense_id}><b>{x.title}</b><span>{x.category}</span><strong>{money(x.amount)}</strong></div>)}
+        {!expenses.length&&<div className="empty compact">لا توجد مصروفات مسجلة.</div>}
+      </div>
+    </section>:tab==='zreport'?<section className="stock-page"><div className="section-head"><div><h2>تقفيلة اليوم (Z-Report)</h2><p>ملخص حقيقي من سجلات مبيعات ومرتجعات ومصروفات الجهاز</p></div><button className="ghost" onClick={exportZCsv}><Download size={15}/> تصدير CSV</button></div>
+      <div className="z-date"><label>تاريخ التقفيلة<input type="date" value={zDate} onChange={e=>setZDate(e.target.value)}/></label></div>
+      <div className="z-cards">
+        <div className="z-card"><span>إجمالي المبيعات</span><b>{money(zGross)}</b><small>{zSales.length} فاتورة</small></div>
+        <div className="z-card"><span>المرتجعات</span><b>-{money(zRefunds)}</b><small>{zReturns.length} مرتجع</small></div>
+        <div className="z-card"><span>المصروفات</span><b>-{money(zExpTotal)}</b><small>{zExpTotal?zExpenses.length+' مصروف':''}</small></div>
+        <div className="z-card"><span>صافي اليوم</span><b>{money(zGross-zRefunds-zExpTotal)}</b></div>
+        <div className="z-card"><span>آجل قائم (كل الفترات)</span><b>{money(deferredOutstanding)}</b></div>
+      </div>
+      <div className="z-split"><div className="z-panel"><h3>المبيعات حسب طريقة الدفع</h3>{Object.keys(zByPayment).length?Object.entries(zByPayment).map(([k,v])=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات في هذا اليوم.</p>}
+        <h3>الأكثر مبيعًا اليوم</h3>{zTop.length?zTop.map(([name,qty])=><div className="z-line" key={name}><span>{name}</span><b>{qty} قطعة</b></div>):<p className="muted">لا توجد قطع مباعة.</p>}</div>
+        <div className="z-panel"><h3>فواتير اليوم</h3><div className="stock-table"><div className="table-row table-head"><span>الفاتورة</span><span>العميل</span><span>الدفع</span><span>الإجمالي</span></div>
+          {zSales.map(s=><div className="table-row" key={s.sale_id}><b>{s.receipt_number}</b><span>{s.customer_name||'—'}</span><span>{PAYMENT_LABELS[s.payment_method]||s.payment_method}</span><strong>{money(s.total)}</strong></div>)}
+          {!zSales.length&&<div className="empty compact">لا توجد فواتير في هذا التاريخ.</div>}
+        </div></div></div>
+    </section>:tab==='ledger'?<section className="stock-page"><div className="section-head"><div><h2>الآجل وحسابات العملاء</h2><p>فواتير البيع الآجل وسجل التسديدات — كلها على الجهاز ولا تدخل قائمة مزامنة المخزون</p></div><span className="queue-count">القائم: {money(deferredOutstanding)}</span></div>
+      <div className="stock-table"><div className="table-row table-head"><span>الفاتورة / العميل</span><span>الإجمالي / المسدد</span><span>الباقي</span><span>تسجيل تسديد</span></div>
+        {deferredSales.map(s=>{const paid=paidFor(s.sale_id),left=Math.max(0,Number(s.total||0)-paid);const draft=settleDrafts[s.sale_id]||{amount:'',note:''};return <div className="table-row ledger-row" key={s.sale_id}>
+          <b>{s.receipt_number}<small className="model-code">{s.customer_name||'بدون اسم'} · <span dir="ltr">{s.customer_phone||''}</span> · {new Date(s.created_at).toLocaleDateString('ar-EG')}</small></b>
+          <span>{money(s.total)} / <Banknote size={13}/> {money(paid)}</span>
+          <strong className={left>0?'low':'ok'}>{left>0?money(left):'مسددة بالكامل'}</strong>
+          {left>0&&<span className="settle-box"><input type="number" min="0.01" step="0.01" placeholder="المبلغ" value={draft.amount} onChange={e=>setSettleDrafts(prev=>({...prev,[s.sale_id]:{...prev[s.sale_id],amount:e.target.value}}))}/><button className="primary" onClick={()=>settleSale(s)}>تسديد</button></span>}
+        </div>;})}
+        {!deferredSales.length&&<div className="empty compact">لا توجد فواتير آجلة. سجّل بيعًا بطريقة الدفع «آجل» مع اسم العميل وموبايله.</div>}
+      </div>
+    </section>:tab==='sync'?<section className="stock-page"><div className="section-head"><div><h2>صحة المزامنة</h2><p>حالة رفع البيانات من الجهاز إلى الموقع</p></div><button className="primary" onClick={()=>refreshData()} disabled={busy}><RefreshCw size={15}/> مزامنة الآن</button></div>
+      <div className="z-cards">
+        <div className="z-card"><span>الاتصال</span><b>{online?'متصل':'غير متصل'}</b></div>
+        <div className="z-card"><span>آخر مزامنة ناجحة</span><b>{lastSyncAt?new Date(lastSyncAt).toLocaleString('ar-EG'):'لم تتم بعد'}</b></div>
+        <div className="z-card"><span>حركات معلقة</span><b>{pending}</b></div>
+      </div>
+      <div className="stock-table"><div className="table-row table-head"><span>الحركة</span><span>وقت الحفظ</span><span>الحالة / آخر خطأ</span></div>
+        {pendingEvents.map(ev=><div className="table-row" key={ev.event_id}><b>{EVENT_LABELS[ev.event_type]||ev.event_type}</b><span>{ev.created_at?new Date(ev.created_at).toLocaleString('ar-EG'):'—'}</span><span className={ev.last_error?'low':''}>{ev.last_error||'بانتظار الرفع'}</span></div>)}
+        {!pendingEvents.length&&<div className="empty compact">كل الحركات متزامنة.</div>}
+      </div>
+    </section>:tab==='settings'?<section className="stock-page"><div className="section-head"><div><h2>الإعدادات</h2><p>الطابعة الحرارية وتنبيهات المخزون والنسخ الاحتياطي</p></div></div>
+      <div className="z-split">
+        <div className="z-panel"><h3>الطابعة الحرارية</h3>
+          {hasDesktopPrint()?<>
+            <label>الطابعة<div className="coupon-row"><select value={printerName} onChange={e=>{setPrinterName(e.target.value);lsSet(LS_PRINTER,e.target.value);}}><option value="">الطابعة الافتراضية للنظام</option>{printers.map(p=><option key={p.name} value={p.name}>{p.displayName||p.name}</option>)}</select><button type="button" className="ghost" onClick={loadPrinters}><RefreshCw size={14}/> تحديث القائمة</button></div></label>
+            <label>عرض الورق<select value={paperWidth} onChange={e=>{const v=Number(e.target.value);setPaperWidth(v);lsSet(LS_PAPER,v);}}><option value={58}>58 ملم</option><option value={80}>80 ملم</option></select></label>
+            <button className="ghost" onClick={testPrint}><Printer size={15}/> طباعة تجريبية</button>
+            {!printers.length&&<p className="muted">اضغط «تحديث القائمة» بعد تثبيت تعريف الطابعة الحرارية في Windows.</p>}
+          </>:isNative()?<p className="muted">على Android تُطبع الفاتورة من زر «طباعة آخر فاتورة» عبر قائمة المشاركة — ثبّت تطبيقًا مجانيًا مثل RawBT واربطه بطابعتك الحرارية (Bluetooth/USB)، ثم اختره عند المشاركة.</p>
+          :<p className="muted">الطباعة الحرارية المباشرة متاحة على نسخة Windows وAndroid.</p>}
+        </div>
+        <div className="z-panel"><h3>المخزون والنسخ الاحتياطي</h3>
+          <label>حد تنبيه المخزون المنخفض (افتراضي للأصناف بلا حد على الموقع)<input type="number" min="0" step="1" value={lowDefault} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setLowDefault(v);lsSet(LS_LOW,v);}}/></label>
+          <button className="primary" onClick={backupNow}><Download size={15}/> نسخة احتياطية الآن (نسخة كاملة من بيانات الجهاز)</button>
+          <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وحركات المزامنة وسجل التسديدات.</p>
+        </div>
+      </div>
+    </section>:null}
+    {manageOpen?<div className="modal-backdrop"><form className="modal" onSubmit={saveProduct}><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
+      <label>اسم القطعة<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label>
+      <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>
+      <label>القسم<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{POS_CATEGORIES.filter(c=>c.id!=='all').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>السعر<input type="number" min="0" step="0.01" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
+      <label>اختيارات المقاس/اللون (كل سطر: مقاس,لون,رصيد)<textarea required rows="5" value={productForm.variants} onChange={e=>setProductForm(x=>({...x,variants:e.target.value}))}/></label>
+      <label>صورة المنتج من معرض جهازك<input type="file" accept="image/*" onChange={e=>setProductForm(x=>({...x,imageFile:e.target.files?.[0]||null}))}/></label>
+      <div className="modal-actions"><button className="ghost" type="button" onClick={()=>setManageOpen(false)}>إلغاء</button><button className="primary" type="submit">حفظ ومزامنة مع الموقع</button></div>
+    </form></div>:null}
+    <div className="print-receipt">{lastReceipt&&<>
+      <h2>REMONTADA</h2><div>فاتورة {lastReceipt.receiptNumber}</div><div>{lastReceipt.date}</div>
+      {lastReceipt.customerName&&<div>العميل: {lastReceipt.customerName} {lastReceipt.customerPhone}</div>}
+      {lastReceipt.items.map(x=><div className="line" key={x.key}><span>{x.title} {x.label} × {x.qty}</span><span>{money(x.price*x.qty)}</span></div>)}
+      <div className="line"><span>الإجمالي</span><span>{money(lastReceipt.subtotal)}</span></div>
+      {lastReceipt.discount>0&&<div className="line"><span>الخصم{lastReceipt.couponCode?' ('+lastReceipt.couponCode+')':''}</span><span>-{money(lastReceipt.discount)}</span></div>}
+      <div className="line total-line"><span>المطلوب</span><span>{money(lastReceipt.total)}</span></div>
+      <div className="line"><span>الدفع</span><span>{PAYMENT_LABELS[lastReceipt.paymentMethod]||lastReceipt.paymentMethod}</span></div>
+    </>}</div>
+    <footer className="footer-note">المزامنة الحرة التلقائية كل 20 ثانية وتعمل حتى بدون إنترنت.</footer>
   </div>;
 }
+
 export default App;
