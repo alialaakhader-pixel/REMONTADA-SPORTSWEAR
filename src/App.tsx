@@ -1922,6 +1922,73 @@ function ShopView({
 // 8. حاسبة المقاس الذكية المتطورة (ملابس رياضية + أحذية رياضية)
 // ============================================================================
 
+// جدول المقاسات المرجعي (متوافق مع نطاقات حاسبة المقاسات)
+function SizeChartTables() {
+  const apparel = [
+    ['XS', '84 - 89', '69 - 74'],
+    ['S', '90 - 95', '75 - 80'],
+    ['M', '96 - 101', '81 - 86'],
+    ['L', '102 - 108', '87 - 93'],
+    ['XL', '109 - 116', '94 - 101'],
+    ['XXL', '117 - 125', '102 - 110'],
+  ];
+  const footwear = [
+    ['22.5', '36'], ['23.5', '37.5'], ['24.2', '38.5'], ['25.0', '40'], ['25.8', '41'],
+    ['26.5', '42'], ['27.3', '43'], ['28.0', '44'], ['28.8', '45'], ['33.0', '46'],
+  ];
+  return (
+    <div className="mt-5 space-y-5 text-xs">
+      <div>
+        <h3 className="mb-2 flex items-center gap-2 font-black text-[#0066FF]"><Shirt className="h-4 w-4" /> جدول مقاسات الملابس (سم)</h3>
+        <div className="overflow-hidden rounded-xl border border-[#0066FF]/30">
+          <table className="w-full text-center">
+            <thead>
+              <tr className="bg-[#0066FF]/15 font-black text-[#0066FF]">
+                <th className="px-2 py-2">المقاس</th>
+                <th className="px-2 py-2">عرض الصدر</th>
+                <th className="px-2 py-2">محيط الوسط</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apparel.map((r) => (
+                <tr key={r[0]} className="border-t border-[#0066FF]/15 font-bold">
+                  <td className="px-2 py-1.5 font-black text-[#0066FF]">{r[0]}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{r[1]}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{r[2]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3 className="mb-2 flex items-center gap-2 font-black text-[#0066FF]"><Footprints className="h-4 w-4" /> جدول مقاسات الأحذية (EU)</h3>
+        <div className="overflow-hidden rounded-xl border border-[#0066FF]/30">
+          <table className="w-full text-center">
+            <thead>
+              <tr className="bg-[#0066FF]/15 font-black text-[#0066FF]">
+                <th className="px-2 py-2">طول القدم حتى (سم)</th>
+                <th className="px-2 py-2">المقاس الأوروبي</th>
+              </tr>
+            </thead>
+            <tbody>
+              {footwear.map((r) => (
+                <tr key={r[0]} className="border-t border-[#0066FF]/15 font-bold">
+                  <td className="px-2 py-1.5" dir="ltr">{r[0]}</td>
+                  <td className="px-2 py-1.5 font-black text-[#0066FF]">{r[1]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[11px] leading-6 text-[#A0AEC0]">
+          القياسات استرشادية للقصة القياسية — لو بين مقاسين اختار الأكبر للراحة في التدريب.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function SizeFinderModal({ onClose, notify }) {
   const [mode, setMode] = useState('apparel'); // 'apparel' | 'footwear'
   const [height, setHeight] = useState('');
@@ -1951,8 +2018,8 @@ function SizeFinderModal({ onClose, notify }) {
           </button>
         </div>
 
-        {/* التبديل بين الملابس الرياضية والأحذية الرياضية */}
-        <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl border border-[#0066FF]/30 bg-[#0A192F] p-1.5 text-xs font-black">
+        {/* التبديل بين الملابس الرياضية والأحذية الرياضية وجدول المقاسات */}
+        <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-[#0066FF]/30 bg-[#0A192F] p-1.5 text-xs font-black">
           <button
             type="button"
             onClick={() => setMode('apparel')}
@@ -1973,9 +2040,21 @@ function SizeFinderModal({ onClose, notify }) {
             <Footprints className="h-4 w-4" />
             <span>الأحذية الرياضية</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setMode('chart')}
+            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 transition ${
+              mode === 'chart' ? 'bg-[#0066FF] text-[#0A192F]' : 'text-[#A0AEC0] hover:text-white'
+            }`}
+          >
+            <Ruler className="h-4 w-4" />
+            <span>جدول المقاسات</span>
+          </button>
         </div>
 
-        {mode === 'apparel' ? (
+        {mode === 'chart' ? (
+          <SizeChartTables />
+        ) : mode === 'apparel' ? (
           <div className="mt-5 space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -3599,6 +3678,112 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
 // 14. بوابة كلمة مرور الإدارة + لوحة التحكم الكاملة
 // ============================================================================
 
+// رابط واتساب للتواصل مع العميل بخصوص طلبه (تطبيع الرقم المصري إلى الصيغة الدولية)
+function customerWhatsAppLink(ord) {
+  let d = String(ord.customerPhone || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0') && d.length === 11) d = '2' + d;
+  if (!d.startsWith('20') && d.length === 10) d = '20' + d;
+  const msg = `أهلاً ${ord.customerName || ''}، معاك متجر ريمونتادا بخصوص طلبك ${ord.orderNumber} — الحالة الحالية: ${ord.status}.`;
+  return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`;
+}
+
+// لوحة التحليلات: مبيعات آخر 14 يوم + الأكثر مبيعاً — كلها من الطلبات الحقيقية فقط
+function AdminAnalyticsView({ store, isLight }) {
+  const activeOrders = (store.orders || []).filter((o) => o.status !== 'ملغي');
+
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    days.push({ key: d.toDateString(), label: d.toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric' }), total: 0, count: 0 });
+  }
+  for (const o of activeOrders) {
+    if (!o.createdAt) continue;
+    const slot = days.find((d) => d.key === new Date(o.createdAt).toDateString());
+    if (slot) {
+      slot.total += Number(o.total || 0);
+      slot.count += 1;
+    }
+  }
+  const maxDay = Math.max(1, ...days.map((d) => d.total));
+
+  const sellerMap = new Map();
+  for (const o of activeOrders) {
+    for (const it of o.items || []) {
+      const title = it.productTitle || '';
+      if (!title) continue;
+      const cur = sellerMap.get(title) || { qty: 0, revenue: 0 };
+      cur.qty += Number(it.qty || 0);
+      cur.revenue += Number(it.lineTotal || 0);
+      sellerMap.set(title, cur);
+    }
+  }
+  const bestSellers = [...sellerMap.entries()].sort((a, b) => b[1].qty - a[1].qty).slice(0, 10);
+  const maxQty = Math.max(1, ...bestSellers.map(([, v]) => v.qty));
+
+  return (
+    <div className="space-y-6">
+      <div className={`rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
+        <h3 className="mb-1 flex items-center gap-2 text-base font-black text-[#0066FF]">
+          <BarChart2 className="h-5 w-5" />
+          مبيعات آخر 14 يوم (بدون الطلبات الملغاة)
+        </h3>
+        <p className="mb-5 text-[11px] text-[#A0AEC0]">الأرقام من الطلبات الحقيقية المسجلة في المتجر فقط.</p>
+        {activeOrders.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-[#0066FF]/35 p-8 text-center text-xs text-[#A0AEC0]">
+            لا توجد مبيعات بعد — الرسم هيظهر هنا مع أول طلب حقيقي.
+          </p>
+        ) : (
+          <div className="flex items-end gap-1.5 overflow-x-auto pb-1" dir="ltr">
+            {days.map((d) => (
+              <div key={d.key} className="flex min-w-[44px] flex-1 flex-col items-center gap-1.5">
+                <div className="text-[10px] font-black text-[#0066FF]" dir="rtl">{d.total > 0 ? formatEGP(d.total) : ''}</div>
+                <div
+                  title={`${d.label}: ${formatEGP(d.total)} (${d.count} طلب)`}
+                  className={`w-full rounded-t-lg transition-all ${d.total > 0 ? 'bg-gradient-to-t from-[#0066FF]/60 to-[#0066FF]' : isLight ? 'bg-slate-200' : 'bg-[#0066FF]/10'}`}
+                  style={{ height: `${Math.max(6, Math.round((d.total / maxDay) * 140))}px` }}
+                />
+                <div className={`text-center text-[9px] font-bold leading-4 ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`} dir="rtl">{d.label}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className={`rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
+        <h3 className="mb-1 flex items-center gap-2 text-base font-black text-[#0066FF]">
+          <Zap className="h-5 w-5" />
+          الأكثر مبيعاً (من الطلبات الحقيقية)
+        </h3>
+        <p className="mb-5 text-[11px] text-[#A0AEC0]">عدد القطع المباعة وإجمالي الإيراد لكل منتج، بدون الطلبات الملغاة.</p>
+        {bestSellers.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-[#0066FF]/35 p-8 text-center text-xs text-[#A0AEC0]">
+            القائمة فارغة لحد ما تتسجل أول مبيعات حقيقية.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {bestSellers.map(([title, v], idx) => (
+              <div key={title} className="flex items-center gap-3">
+                <span className="w-6 shrink-0 text-center text-xs font-black text-[#0066FF]">{idx + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-extrabold">{title}</span>
+                    <span className="shrink-0 font-black text-[#0066FF]">{v.qty} قطعة — {formatEGP(v.revenue)}</span>
+                  </div>
+                  <div className={`mt-1 h-2 overflow-hidden rounded-full ${isLight ? 'bg-slate-200' : 'bg-[#0066FF]/10'}`}>
+                    <div className="h-full rounded-full bg-gradient-to-l from-[#0066FF]/60 to-[#0066FF]" style={{ width: `${Math.round((v.qty / maxQty) * 100)}%` }} />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AdminGateAndDashboard({
   store,
   setStore,
@@ -3708,6 +3893,7 @@ function AdminGateAndDashboard({
             { id: 'stock', label: 'تعديل الكميات', icon: Package },
             { id: 'promotions', label: 'العروض الخاصة', icon: Percent },
             { id: 'orders', label: 'الطلبات وإثبات التوصيل', icon: BarChart3 },
+            { id: 'analytics', label: 'التحليلات', icon: BarChart2 },
             { id: 'agents', label: 'مناديب التوصيل', icon: UserCheck },
             { id: 'shipping', label: 'الشحن والهوية والنسخ', icon: Settings },
             { id: 'security', label: 'كلمة المرور', icon: KeyRound },
@@ -3831,6 +4017,9 @@ function AdminGateAndDashboard({
 
       {adminTab === 'orders' && (
         <AdminOrdersList store={store} setStore={setStore} isLight={isLight} onViewReceipt={onViewReceipt} notify={notify} />
+      )}
+      {adminTab === 'analytics' && (
+        <AdminAnalyticsView store={store} isLight={isLight} />
       )}
 
       {adminTab === 'agents' && (
@@ -5061,6 +5250,18 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                   <Printer className="h-3.5 w-3.5" />
                   <span>الفاتورة</span>
                 </button>
+
+                {ord.customerPhone && (
+                  <a
+                    href={customerWhatsAppLink(ord)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-400 hover:bg-emerald-500/20"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>واتساب العميل</span>
+                  </a>
+                )}
               </div>
             </div>
 
