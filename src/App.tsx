@@ -8,7 +8,8 @@ import {
   SlidersHorizontal, Image as ImageIcon, Upload, Sparkles,
   CheckCircle2, Sun, Moon, User, Scale, Eye, Ruler, Star,
   Lock, KeyRound, Camera, CheckSquare, Copy, Download,
-  AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp
+  AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
+  RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2
 } from 'lucide-react';
 import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, readCustomerSession, signInCustomerWithGoogle, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
 import { IMG } from './lib/img';
@@ -775,6 +776,39 @@ export default function App() {
     notify(`تمت إضافة "${product.title}" إلى السلة`);
   };
 
+  // إعادة طلب منتجات طلب سابق: يطابق بالمعرف ثم بالاسم، ويتخطى غير المتوفر
+  const handleBuyAgain = (items) => {
+    const added = [];
+    const skipped = [];
+    for (const it of items || []) {
+      const title = it.productTitle || it.t || '';
+      const product = store.products.find((p) => p.id === (it.productId || it.pi))
+        || store.products.find((p) => p.title === title);
+      if (!product || product.isActive === false) { if (title) skipped.push(title); continue; }
+      const variant = product.variants.find((v) => v.id === (it.variantId || it.vi))
+        || product.variants.find((v) => String(v.size) === String(it.size || it.s) && Number(v.stockQty) > 0)
+        || product.variants.find((v) => Number(v.stockQty) > 0);
+      if (!variant || Number(variant.stockQty) <= 0) { skipped.push(product.title); continue; }
+      const qty = Math.max(1, Math.min(Number(it.qty ?? it.q) || 1, Number(variant.stockQty)));
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => i.productId === product.id && i.variantId === variant.id);
+        if (idx > -1) {
+          const updated = [...prev];
+          updated[idx] = { ...updated[idx], qty: Math.min(Number(variant.stockQty), updated[idx].qty + qty) };
+          return updated;
+        }
+        return [...prev, { productId: product.id, variantId: variant.id, qty }];
+      });
+      added.push(product.title);
+    }
+    if (added.length > 0) {
+      notify(`رجّعنا ${added.length} منتج للسلة — راجع السلة وأكمل طلبك`);
+      setIsCartOpen(true);
+    }
+    if (skipped.length > 0) notify(`غير متوفر حالياً: ${skipped.join('، ')}`);
+    if (added.length === 0 && skipped.length === 0) notify('لا توجد منتجات في هذا الطلب');
+  };
+
   const toggleWishlist = (productId) => {
     setWishlist((prev) =>
       prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
@@ -911,6 +945,7 @@ export default function App() {
               { id: 'category-pants-shorts', label: 'ترنجات' },
               { id: 'category-offers', label: 'عروض' },
               { id: 'shop', label: 'تسوق الآن' },
+              { id: 'track', label: 'تتبع طلبك' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -1042,6 +1077,9 @@ export default function App() {
           <button onClick={() => setActivePage('account')} className={activePage === 'account' ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
             طلباتي وتقييمي
           </button>
+          <button onClick={() => setActivePage('track')} className={activePage === 'track' ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
+            تتبع طلبك
+          </button>
           <button onClick={() => setActivePage('courier')} className={activePage === 'courier' ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
             عامل التوصيل
           </button>
@@ -1137,6 +1175,23 @@ export default function App() {
             customerAuthLoading={customerAuthLoading}
             onGoogleSignIn={handleCustomerGoogleLogin}
             onCustomerSignOut={handleCustomerLogout}
+            onBuyAgain={handleBuyAgain}
+          />
+        )}
+
+        {activePage === 'track' && (
+          <TrackOrderView
+            isLight={isLight}
+            onBuyAgain={handleBuyAgain}
+            onGoShop={() => setActivePage('shop')}
+          />
+        )}
+
+        {activePage === 'support' && (
+          <SupportView
+            isLight={isLight}
+            onGoTrack={() => setActivePage('track')}
+            onGoShop={() => setActivePage('shop')}
           />
         )}
 
@@ -1184,6 +1239,10 @@ export default function App() {
           <div className="flex items-center gap-2 rounded-xl border border-[#0066FF]/30 bg-[#0A192F]/50 px-4 py-2 text-xs text-[#0066FF]">
             <Truck className="h-4 w-4" />
             <span>التوصيل مدفوع لجميع المحافظات المصرية — الأسعار بالجنيه المصري (ج.م)</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-bold">
+            <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">تتبع طلبك</button>
+            <button onClick={() => setActivePage('support')} className="text-[#0066FF] hover:underline">الأسئلة الشائعة والسياسات</button>
           </div>
           <div className={`text-xs ${isLight ? 'text-[#475F84]' : 'text-[#A0AEC0]'}`}>
             © {new Date().getFullYear()} REMONTADA SPORTSWEAR
@@ -1255,7 +1314,7 @@ export default function App() {
 
       {/* إيصال تأكيد الطلب */}
       {receiptOrder && (
-        <OrderReceiptModal order={receiptOrder} onClose={() => setReceiptOrder(null)} />
+        <OrderReceiptModal order={receiptOrder} onClose={() => setReceiptOrder(null)} showTrackHint={String(receiptOrder.status || '') === 'جديد'} />
       )}
     </div>
   );
@@ -2770,7 +2829,7 @@ function CartDrawer({
 
 const ORDER_STEPS = ['جديد', 'قيد التجهيز', 'تم الشحن', 'تم التسليم'];
 
-function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify, customerUser, customerAuthLoading, onGoogleSignIn, onCustomerSignOut }) {
+function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify, customerUser, customerAuthLoading, onGoogleSignIn, onCustomerSignOut, onBuyAgain }) {
   const [ratingDrafts, setRatingDrafts] = useState({});
 
   const handleConfirmReceipt = (orderId) => {
@@ -2901,6 +2960,14 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                         <span>تم تأكيد الاستلام</span>
                       </span>
                     )}
+
+                    <button
+                      onClick={() => onBuyAgain(ord.items)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/40 px-3.5 py-2 text-xs font-bold text-[#0066FF]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>اطلب تاني</span>
+                    </button>
 
                     <button
                       onClick={() => onViewReceipt(ord)}
@@ -3034,6 +3101,278 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
 // 13. واجهة عامل التوصيل (تصفية حسب المندوب + تصوير عند التوصيل + تأكيد أخذ المال)
 // ============================================================================
 
+// صفحة تتبع الطلب للعميل: رقم الطلب + رقم الموبايل، بيانات حقيقية من مرآة الطلبات
+function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
+  const [orderNumber, setOrderNumber] = useState('');
+  const [phone, setPhone] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  const handleTrack = async (e) => {
+    e.preventDefault();
+    setError('');
+    setResult(null);
+    if (!orderNumber.trim() || !phone.trim()) {
+      setError('اكتب رقم الطلب ورقم الموبايل المستخدم في الطلب');
+      return;
+    }
+    setLoading(true);
+    try {
+      const r = await fetch(`/api/track-order?number=${encodeURIComponent(orderNumber.trim())}&phone=${encodeURIComponent(phone.trim())}`);
+      if (r.status === 404 || r.status === 400) {
+        setError('لم نجد طلباً بهذا الرقم مع رقم الموبايل — تأكد من البيانات وحاول تاني');
+        return;
+      }
+      if (!r.ok) throw new Error('fail');
+      const d = await r.json();
+      if (!d?.order) {
+        setError('لم نجد طلباً بهذا الرقم مع رقم الموبايل — تأكد من البيانات وحاول تاني');
+        return;
+      }
+      setResult(d.order);
+    } catch {
+      setError('حدث خطأ أثناء البحث — حاول مرة أخرى بعد قليل');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const stepIndex = result ? ORDER_STEPS.indexOf(result.status) : -1;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-8 px-4 py-10">
+      <div className="text-center">
+        <span className="text-xs font-extrabold text-[#0066FF]">تتبع طلبك لحظة بلحظة</span>
+        <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="mt-1 text-3xl font-black">
+          فين طلبي؟
+        </h1>
+        <p className={`mt-2 text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>
+          اكتب رقم الطلب (مثال: RMT-123456) ورقم الموبايل الذي استخدمته في الطلب.
+        </p>
+      </div>
+
+      <form onSubmit={handleTrack} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">رقم الطلب</label>
+            <input
+              value={orderNumber}
+              onChange={(e) => setOrderNumber(e.target.value)}
+              placeholder="RMT-000000"
+              dir="ltr"
+              className={`w-full rounded-xl border border-[#0066FF]/40 px-4 py-3 text-sm font-bold outline-none focus:border-[#0066FF] ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">رقم الموبايل</label>
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="01XXXXXXXXX"
+              dir="ltr"
+              inputMode="tel"
+              className={`w-full rounded-xl border border-[#0066FF]/40 px-4 py-3 text-sm font-bold outline-none focus:border-[#0066FF] ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}
+            />
+          </div>
+        </div>
+        {error && <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs font-bold text-red-400">{error}</div>}
+        <button
+          type="submit"
+          disabled={loading}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0066FF] px-5 py-3.5 text-sm font-black text-[#0A192F] shadow-[0_0_25px_rgba(0,212,255,0.45)] transition hover:brightness-110 disabled:opacity-60"
+        >
+          <PackageSearch className="h-5 w-5" />
+          {loading ? 'جاري البحث عن طلبك...' : 'تتبع الطلب'}
+        </button>
+      </form>
+
+      {result && (
+        <div className={`space-y-5 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-gradient-to-br from-[#0A192F]/80 to-[#0A192F]'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#0066FF]/20 pb-4">
+            <div>
+              <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-base font-black text-[#0066FF]">
+                طلب #{result.orderNumber}
+              </div>
+              <div className="mt-1 text-xs text-[#A0AEC0]">
+                {result.customerFirstName ? `أهلاً ${result.customerFirstName} — ` : ''}تاريخ الطلب: {formatDateTime(result.createdAt)} | {result.governorate}{result.city ? `، ${result.city}` : ''}
+              </div>
+            </div>
+            <span className={`rounded-xl px-4 py-2 text-xs font-black ${result.status === 'ملغي' ? 'border border-red-500/50 bg-red-500/15 text-red-400' : 'border border-[#0066FF]/50 bg-[#0066FF]/15 text-[#0066FF]'}`}>
+              {result.status}
+            </span>
+          </div>
+
+          {result.status === 'ملغي' ? (
+            <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs font-bold text-red-400">
+              هذا الطلب تم إلغاؤه — لو عندك استفسار كلمنا على واتساب.
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {ORDER_STEPS.map((st, idx) => (
+                <div
+                  key={st}
+                  className={`rounded-xl border px-2 py-2.5 text-center text-[11px] font-extrabold transition ${
+                    stepIndex >= idx
+                      ? 'border-[#0066FF] bg-[#0066FF]/20 text-[#0066FF]'
+                      : isLight ? 'border-slate-200 bg-slate-50 text-slate-400' : 'border-[#0066FF]/15 bg-[#0A192F]/40 text-[#A0AEC0]'
+                  }`}
+                >
+                  {idx + 1}. {st}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className={`space-y-2 rounded-2xl border border-[#0066FF]/20 p-4 text-xs ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/50'}`}>
+            {(result.items || []).map((it, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-2">
+                <span className="font-bold">{it.t || it.productTitle}{(it.s || it.size) ? ` — مقاس ${it.s || it.size}` : ''} × {it.q || it.qty}</span>
+                <span className="font-black text-[#0066FF]">{formatEGP(Number(it.p ?? it.lineTotal) || 0)}</span>
+              </div>
+            ))}
+            <div className="flex justify-between border-t border-[#0066FF]/15 pt-2 text-[#A0AEC0]">
+              <span>الشحن (مدفوع):</span>
+              <span>{formatEGP(result.shippingFee)}</span>
+            </div>
+            {result.discount > 0 && (
+              <div className="flex justify-between font-bold text-[#0066FF]">
+                <span>الخصم:</span>
+                <span>- {formatEGP(result.discount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-sm font-black">
+              <span>الإجمالي:</span>
+              <span className="text-[#0066FF]">{formatEGP(result.total)}</span>
+            </div>
+            {result.paymentMethod && <div className="text-[11px] text-[#A0AEC0]">طريقة الدفع: {result.paymentMethod}</div>}
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={() => onBuyAgain(result.items)}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0066FF] px-5 py-3 text-xs font-black text-[#0A192F] shadow-[0_0_20px_rgba(0,212,255,0.45)] transition hover:brightness-110"
+            >
+              <RotateCcw className="h-4 w-4" />
+              اطلب نفس المنتجات تاني
+            </button>
+            <button
+              onClick={onGoShop}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#0066FF]/40 px-5 py-3 text-xs font-bold text-[#0066FF]"
+            >
+              تسوق منتجات جديدة
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// صفحة الأسئلة الشائعة وسياسات المتجر (محتوى ثابت، بدون بيانات وهمية)
+const FAQ_ITEMS = [
+  {
+    q: 'إزاي أطلب من المتجر؟',
+    a: 'اختار المنتج والمقاس واللون، ضيفه للسلة، ثم اضغط «إتمام الطلب» واكتب بياناتك وحدد موقع التوصيل على الخريطة. بعد تأكيد الطلب هيتم التواصل معاك على رقم موبايلك قبل الشحن.',
+  },
+  {
+    q: 'إيه طرق الدفع المتاحة؟',
+    a: 'الدفع كاش عند الاستلام (COD) — تدفع لمندوب التوصيل بعد ما يوصلك الطلب.',
+  },
+  {
+    q: 'إزاي أتابع حالة طلبي؟',
+    a: 'من صفحة «تتبع طلبك» اكتب رقم الطلب اللي ظهر لك في الإيصال (يبدأ بـ RMT-) ورقم موبايلك، وهتشوف مرحلة الطلب الحالية: جديد، قيد التجهيز، تم الشحن، تم التسليم.',
+  },
+  {
+    q: 'هل الشحن متاح لمحافظتي؟ وبتكلفة قد إيه؟',
+    a: 'التوصيل متاح لكل محافظات مصر برسوم شحن مدفوعة بتختلف حسب المحافظة — الرسوم بتظهر لك بوضوح في صفحة إتمام الطلب بعد ما تختار المحافظة وقبل ما تؤكد الطلب.',
+  },
+  {
+    q: 'إزاي أعرف مقاسي الصح؟',
+    a: 'استخدم «حاسبة المقاسات» من الصفحة الرئيسية أو من صفحة المنتج: للملابس اكتب طولك ووزنك والقصة المفضلة، وللأحذية اكتب طول قدمك بالسنتيمتر. تجد كمان جدول المقاسات التفصيلي داخل الحاسبة.',
+  },
+  {
+    q: 'هل في طباعة اسم على التيشيرت؟',
+    a: 'بعض المنتجات بتدعم طباعة الاسم برسوم إضافية. لو المنتج بيدعم الطباعة هتلاقي الاختيار داخل صفحة المنتج مع سعر الطباعة قبل ما تضيف للسلة.',
+  },
+  {
+    q: 'إزاي أستخدم كود الخصم؟',
+    a: 'في سلة المشتريات هتلاقي خانة «كود الخصم» — اكتب الكود واضغط تفعيل، والخصم هيظهر في الإجمالي قبل تأكيد الطلب. أكواد الخصم بتتنشر في عروض المتجر.',
+  },
+];
+
+function SupportView({ isLight, onGoTrack, onGoShop }) {
+  const [openIdx, setOpenIdx] = useState(0);
+  return (
+    <div className="mx-auto max-w-3xl space-y-10 px-4 py-10">
+      <div className="text-center">
+        <span className="text-xs font-extrabold text-[#0066FF]">مساعدة ودعم</span>
+        <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="mt-1 text-3xl font-black">
+          الأسئلة الشائعة والسياسات
+        </h1>
+      </div>
+
+      <section className="space-y-3">
+        <h2 className="flex items-center gap-2 text-lg font-black">
+          <HelpCircle className="h-5 w-5 text-[#0066FF]" />
+          الأسئلة الشائعة
+        </h2>
+        {FAQ_ITEMS.map((item, idx) => (
+          <div key={idx} className={`overflow-hidden rounded-2xl border border-[#0066FF]/30 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
+            <button
+              onClick={() => setOpenIdx(openIdx === idx ? -1 : idx)}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-right text-sm font-extrabold"
+            >
+              <span>{item.q}</span>
+              <ChevronLeft className={`h-4 w-4 shrink-0 text-[#0066FF] transition-transform ${openIdx === idx ? '-rotate-90' : ''}`} />
+            </button>
+            {openIdx === idx && (
+              <p className={`border-t border-[#0066FF]/15 px-5 py-4 text-xs leading-7 ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>
+                {item.a}
+              </p>
+            )}
+          </div>
+        ))}
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="flex items-center gap-2 text-lg font-black">
+          <Shield className="h-5 w-5 text-[#0066FF]" />
+          سياسات المتجر
+        </h2>
+        <div className={`space-y-5 rounded-3xl border border-[#0066FF]/30 p-6 text-xs leading-7 ${isLight ? 'bg-white text-[#3B5278]' : 'bg-[#0A192F]/70 text-[#A0AEC0]'}`}>
+          <div>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الشحن والتوصيل</h3>
+            <p>التوصيل متاح لجميع محافظات مصر برسوم شحن مدفوعة تظهر قبل تأكيد الطلب. بعد تأكيد طلبك بيتم تجهيزه والتواصل معاك على رقم موبايلك، وتقدر تتابع كل مرحلة من صفحة «تتبع طلبك». عند إتمام الطلب بنطلب تحديد موقعك على الخريطة عشان المندوب يوصل لعنوانك بسهولة.</p>
+          </div>
+          <div>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الدفع</h3>
+            <p>الدفع كاش عند الاستلام. المندوب بيسلّمك الطلب وبتدفع الإجمالي الظاهر في الإيصال (المنتجات + رسوم الشحن بعد أي خصم).</p>
+          </div>
+          <div>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الاستبدال والاسترجاع</h3>
+            <p>راجع طلبك مع المندوب عند الاستلام. لو وصلك منتج مختلف عن طلبك أو فيه عيب واضح، تواصل معانا على واتساب المتجر خلال 48 ساعة من الاستلام مع رقم الطلب، وهنراجع الأمر معاك ونوصل لحل مناسب. المنتجات المطبوعة باسم مخصص بتكون مصنوعة خصيصًا لك، فمراجعة بيانات الطباعة قبل تأكيد الطلب مسؤوليتك.</p>
+          </div>
+          <div>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الخصوصية</h3>
+            <p>بياناتك (الاسم، الموبايل، العنوان، موقع التوصيل) بتُستخدم فقط لتجهيز طلبك وتوصيله والتواصل معاك بخصوصه، ولا تُباع ولا تُشارك مع أي طرف خارجي خارج هذا الغرض.</p>
+          </div>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap justify-center gap-3">
+        <button onClick={onGoTrack} className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-[#0A192F] shadow-[0_0_20px_rgba(0,212,255,0.45)]">
+          <PackageSearch className="h-4 w-4" />
+          تتبع طلبك
+        </button>
+        <button onClick={onGoShop} className="rounded-xl border border-[#0066FF]/40 px-6 py-3 text-xs font-bold text-[#0066FF]">
+          تسوق الآن
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function DeliveryAgentView({ store, setStore, isLight, notify }) {
   const cameraInputRef = useRef({});
   const [selectedAgentId, setSelectedAgentId] = useState('all');
@@ -3091,6 +3430,15 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
     }));
 
     notify(`تم تأكيد التوصيل وتحصيل ${formatEGP(ord.total)} للطلب #${ord.orderNumber}`);
+    // مزامنة الحالة لمرآة التقارير (صفحة تتبع العميل) إن كانت جلسة الإدارة متاحة على هذا الجهاز
+    const agentTok = readAdminSession()?.access_token;
+    if (agentTok) {
+      fetch('/api/order-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agentTok}` },
+        body: JSON.stringify({ orderNumber: ord.orderNumber, status: 'تم التسليم' }),
+      }).catch(() => {});
+    }
   };
 
   return (
@@ -4686,6 +5034,15 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                       } : {}),
                     }));
                     notify(next === 'ملغي' ? 'تم إلغاء الطلب وإعادة الكمية للمخزون إن كان محجوزًا' : `تم تحديث حالة الطلب إلى ${next}`);
+                    // مزامنة الحالة لمرآة التقارير حتى تظهر للعميل في صفحة «تتبع طلبك»
+                    const syncTok = readAdminSession()?.access_token;
+                    if (syncTok) {
+                      fetch('/api/order-status', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${syncTok}` },
+                        body: JSON.stringify({ orderNumber: ord.orderNumber, status: next }),
+                      }).catch(() => {});
+                    }
                   }}
                   disabled={ord.status === 'ملغي' || ord.status === 'تم الشحن' || ord.status === 'تم التسليم' || ord.cashCollected}
                   className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs font-bold outline-none disabled:opacity-50 ${
@@ -4984,7 +5341,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
 // 21. إيصال تأكيد الطلب (OrderReceiptModal)
 // ============================================================================
 
-function OrderReceiptModal({ order, onClose }) {
+function OrderReceiptModal({ order, onClose, showTrackHint = false }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
       <div className="w-full max-w-xl rounded-3xl border border-[#0066FF]/50 bg-[#0A192F] p-6 text-white shadow-[0_0_50px_rgba(0,212,255,0.4)]">
@@ -5000,6 +5357,12 @@ function OrderReceiptModal({ order, onClose }) {
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {showTrackHint && (
+          <div className="mt-4 rounded-xl border border-[#0066FF]/40 bg-[#0066FF]/10 px-4 py-3 text-[11px] font-bold leading-6 text-[#0066FF]">
+            احتفظ برقم الطلب — تقدر تتابع حالة طلبك في أي وقت من صفحة «تتبع طلبك» برقم الطلب ورقم موبايلك.
+          </div>
+        )}
 
         <div className="my-4 space-y-2 text-xs">
           <div>العميل: <span className="font-bold">{order.customerName}</span> ({order.customerPhone})</div>
