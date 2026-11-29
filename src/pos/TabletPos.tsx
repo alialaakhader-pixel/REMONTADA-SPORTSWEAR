@@ -26,7 +26,7 @@ const POS_CATEGORIES=[
   {id:'other',name:'أخرى'},
 ];
 const categoryName=cid=>POS_CATEGORIES.find(c=>c.id===cid)?.name||'أخرى';
-const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',deferred:'آجل (على الحساب)',other:'أخرى'};
+const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',other:'أخرى'};
 const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',product_upsert:'حفظ منتج'};
 const LS={coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
 const lsGet=(k,f)=>{try{const v=localStorage.getItem(k);return v==null?f:JSON.parse(v);}catch{return f;}};
@@ -98,7 +98,6 @@ function App() {
   const [zDate,setZDate]=useState(()=>new Date().toISOString().slice(0,10));
   const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
   const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
-  const [settleDrafts,setSettleDrafts]=useState({});
   const [mMonth,setMMonth]=useState(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});
   const online = typeof navigator !== 'undefined' && navigator.onLine;
   const isAdmin = authorized;
@@ -315,10 +314,6 @@ function App() {
 
   async function completeSale() {
     if(!cart.length)return;
-    if(payment==='deferred'&&(!customerName.trim()||!customerPhone.trim())){
-      setMessage('البيع الآجل يحتاج اسم العميل ورقم موبايله لتسجيل الحساب.');
-      return;
-    }
     setBusy(true);setMessage('');
     const saleId=id(),eventId=id(),receiptNumber='RMT-'+Date.now().toString().slice(-8);
     const payload={sale_id:saleId,event_id:eventId,receipt_number:receiptNumber,subtotal:cartTotal,discount:cartDiscount,total:cartFinal,payment_method:payment,cashier_note:null,
@@ -394,18 +389,6 @@ function App() {
       if(!data) throw new Error('التصدير غير متاح على هذا الجهاز');
       await exportTextFile('remontada-pos-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({exported_at:new Date().toISOString(),app:'REMONTADA POS',...data},null,2));
     } catch(err){ setMessage(err.message||'تعذر إنشاء النسخة الاحتياطية'); }
-  }
-
-  async function settleSale(sale) {
-    const draft=settleDrafts[sale.sale_id]||{};
-    const amount=Number(draft.amount);
-    if(!amount||amount<=0){setMessage('اكتب مبلغ التسديد أولاً');return;}
-    try {
-      const snap=await desktop.addCustomerPayment({payment_id:id(),sale_id:sale.sale_id,amount,note:String(draft.note||'')});
-      applySnapshot(snap);
-      setSettleDrafts(prev=>({...prev,[sale.sale_id]:{amount:'',note:''}}));
-      setMessage('تم تسجيل تسديد '+money(amount)+' على فاتورة '+sale.receipt_number);
-    } catch(err){ setMessage(err.message||'تعذر تسجيل التسديد'); }
   }
 
   async function loadPrinters() {
@@ -514,12 +497,9 @@ function App() {
   const zByPayment={}; for(const s of zSales){const k=s.payment_method||'cash';zByPayment[k]=(zByPayment[k]||0)+Number(s.total||0);}
   const zItems={}; for(const s of zSales) for(const it of s.items||[]){const k=it.product_title;zItems[k]=(zItems[k]||0)+Number(it.quantity||0);}
   const zTop=Object.entries(zItems).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  const deferredSales=sales.filter(s=>s.payment_method==='deferred');
-  const paidFor=saleId=>payments.filter(p=>p.sale_id===saleId).reduce((n,p)=>n+Number(p.amount||0),0);
-  const deferredOutstanding=deferredSales.reduce((n,s)=>n+Math.max(0,Number(s.total||0)-paidFor(s.sale_id)),0);
 
   function exportZCsv(){
-    const rows=[['التقرير اليومي',zDate],[],['إجمالي المبيعات',zGross],['المرتجعات',zRefunds],['المصروفات',zExpTotal],['الصافي',zGross-zRefunds-zExpTotal],['آجل قائم',deferredOutstanding],[],['طريقة الدفع','الإجمالي']];
+    const rows=[['التقرير اليومي',zDate],[],['إجمالي المبيعات',zGross],['المرتجعات',zRefunds],['المصروفات',zExpTotal],['الصافي',zGross-zRefunds-zExpTotal],[],['طريقة الدفع','الإجمالي']];
     for(const k of Object.keys(zByPayment)) rows.push([PAYMENT_LABELS[k]||k,zByPayment[k]]);
     rows.push([],['الفاتورة','الوقت','العميل','طريقة الدفع','الإجمالي']);
     for(const s of zSales) rows.push([s.receipt_number,new Date(s.created_at).toLocaleTimeString('ar-EG'),s.customer_name||'',PAYMENT_LABELS[s.payment_method]||s.payment_method,s.total]);
@@ -532,19 +512,15 @@ function App() {
   const mSales=sales.filter(s=>monthOf(s.created_at)===mMonth);
   const mReturns=returns.filter(r=>monthOf(r.created_at)===mMonth);
   const mExpenses=expenses.filter(x=>monthOf(x.created_at)===mMonth);
-  const mDeferred=mSales.filter(s=>s.payment_method==='deferred');
   const mGross=mSales.reduce((n,s)=>n+Number(s.total||0),0);
   const mRefunds=mReturns.reduce((n,r)=>n+Number(r.refund_amount||0),0);
   const mExpTotal=mExpenses.reduce((n,x)=>n+Number(x.amount||0),0);
-  const mDeferredTotal=mDeferred.reduce((n,s)=>n+Number(s.total||0),0);
-  const mCollected=payments.filter(x=>monthOf(x.created_at)===mMonth).reduce((n,x)=>n+Number(x.amount||0),0);
   const fmtDate=v=>{const d=new Date(v);return isNaN(d)?'':d.toLocaleDateString('ar-EG')+' '+d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});};
   function exportMonthCsv(){
-    const rows=[['التقفيل الشهري',mMonth],[],['إجمالي المبيعات',mGross],['المرتجعات',mRefunds],['المصروفات',mExpTotal],['الصافي',mGross-mRefunds-mExpTotal],['مبيعات آجلة هذا الشهر',mDeferredTotal],['تسديدات مستلمة هذا الشهر',mCollected],['آجل قائم (كل الفترات)',deferredOutstanding],[],['فواتير الآجل'],['الفاتورة','التاريخ','اسم العميل','الموبايل','الإجمالي','المسدد','الباقي']];
-    for(const s of mDeferred){const paid=paidFor(s.sale_id);rows.push([s.receipt_number,fmtDate(s.created_at),s.customer_name||'',s.customer_phone||'',s.total,paid,Math.max(0,Number(s.total||0)-paid)]);}
+    const rows=[['التقفيل الشهري',mMonth],[],['إجمالي المبيعات',mGross],['المرتجعات',mRefunds],['المصروفات',mExpTotal],['الصافي',mGross-mRefunds-mExpTotal],[]];
     rows.push([],['المرتجعات'],['التاريخ','الصنف','الكمية','قيمة الاسترداد','السبب']);
     for(const r of mReturns) rows.push([fmtDate(r.created_at),r.product_title+' '+(r.variant_label||''),r.quantity,r.refund_amount,r.reason||'']);
-    rows.push([],['كل فواتير الشهر'],['الفاتورة','التاريخ','العميل','الموبايل','طريقة الدفع','الإجمالي']);
+    rows.push([],['فواتير الشهر'],['الفاتورة','التاريخ','اسم العميل','الموبايل','طريقة الدفع','الإجمالي']);
     for(const s of mSales) rows.push([s.receipt_number,fmtDate(s.created_at),s.customer_name||'',s.customer_phone||'',PAYMENT_LABELS[s.payment_method]||s.payment_method,s.total]);
     const csv='\ufeff'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
     exportTextFile('remontada-monthly-'+mMonth+'.csv',csv,'text/csv;charset=utf-8');
@@ -572,7 +548,6 @@ function App() {
       <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
       <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
       <button className={tab==='monthly'?'active':''} onClick={()=>setTab('monthly')}><BarChart3 size={17}/> التقفيل الشهري</button>
-      <button className={tab==='ledger'?'active':''} onClick={()=>setTab('ledger')}><Users size={17}/> الآجل والعملاء{deferredOutstanding>0?' •':''}</button>
       <button className={tab==='sync'?'active':''} onClick={()=>setTab('sync')}><CloudUpload size={17}/> المزامنة{pending>0?' ('+pending+')':''}</button>
       <button className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={17}/> الإعدادات</button>
     </div>
@@ -592,9 +567,9 @@ function App() {
         <div className="checkout">
           <label>كود الخصم (كوبونات الموقع نفسها)<div className="coupon-row"><input value={couponInput} onChange={e=>setCouponInput(e.target.value)} placeholder="مثال: SALE10" dir="ltr"/><button type="button" className="ghost" onClick={applyCoupon}><Tag size={15}/> تفعيل</button></div></label>
           {appliedCoupon&&<div className="coupon-on">كوبون {appliedCoupon.code} مفعّل — خصم {money(cartDiscount)} <button type="button" onClick={()=>{setAppliedCoupon(null);setCouponInput('');}}>إلغاء</button></div>}
-          <label>اسم العميل (اختياري{payment==='deferred'?' — إلزامي للآجل':''})<input value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="اسم العميل"/></label>
-          <label>موبايل العميل (اختياري{payment==='deferred'?' — إلزامي للآجل':''})<input value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="01XXXXXXXXX" dir="ltr" inputMode="tel"/></label>
-          <label>طريقة الدفع<select value={payment} onChange={e=>setPayment(e.target.value)}><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="wallet">محفظة</option><option value="deferred">آجل (على الحساب)</option><option value="other">أخرى</option></select></label>
+          <label>اسم العميل<input value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="اسم العميل"/></label>
+          <label>موبايل العميل<input value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="01XXXXXXXXX" dir="ltr" inputMode="tel"/></label>
+          <label>طريقة الدفع<select value={payment} onChange={e=>setPayment(e.target.value)}><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="wallet">محفظة</option><option value="other">أخرى</option></select></label>
           <div className="total"><span>الإجمالي{cartDiscount>0?' بعد الخصم':''}</span><b>{money(cartFinal)}</b></div>
           {cartDiscount>0&&<div className="total-sub"><span>قبل الخصم: {money(cartTotal)} — خصم: -{money(cartDiscount)}</span></div>}
           <button className="primary wide" disabled={!cart.length||busy} onClick={completeSale}>{busy?'جارٍ الحفظ...':'تأكيد البيع وحفظ الفاتورة'}</button>
@@ -650,7 +625,6 @@ function App() {
         <div className="z-card"><span>المرتجعات</span><b>-{money(zRefunds)}</b><small>{zReturns.length} مرتجع</small></div>
         <div className="z-card"><span>المصروفات</span><b>-{money(zExpTotal)}</b><small>{zExpTotal?zExpenses.length+' مصروف':''}</small></div>
         <div className="z-card"><span>صافي اليوم</span><b>{money(zGross-zRefunds-zExpTotal)}</b></div>
-        <div className="z-card"><span>آجل قائم (كل الفترات)</span><b>{money(deferredOutstanding)}</b></div>
       </div>
       <div className="z-split"><div className="z-panel"><h3>المبيعات حسب طريقة الدفع</h3>{Object.keys(zByPayment).length?Object.entries(zByPayment).map(([k,v])=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات في هذا اليوم.</p>}
         <h3>الأكثر مبيعًا اليوم</h3>{zTop.length?zTop.map(([name,qty])=><div className="z-line" key={name}><span>{name}</span><b>{qty} قطعة</b></div>):<p className="muted">لا توجد قطع مباعة.</p>}</div>
@@ -658,34 +632,21 @@ function App() {
           {zSales.map(s=><div className="table-row" key={s.sale_id}><b>{s.receipt_number}</b><span>{s.customer_name||'—'}</span><span>{PAYMENT_LABELS[s.payment_method]||s.payment_method}</span><strong>{money(s.total)}</strong></div>)}
           {!zSales.length&&<div className="empty compact">لا توجد فواتير في هذا التاريخ.</div>}
         </div></div></div>
-    </section>:tab==='monthly'?<section className="stock-page"><div className="section-head"><div><h2>التقفيل الشهري</h2><p>مبيعات الشهر والآجل والمرتجعات — كل فاتورة آجل مسجل عليها اسم العميل وموبايله وتاريخها</p></div><button className="ghost" onClick={exportMonthCsv}><Download size={15}/> تصدير CSV</button></div>
+    </section>:tab==='monthly'?<section className="stock-page"><div className="section-head"><div><h2>التقفيل الشهري</h2><p>مبيعات الشهر ومرتجعاته ومصروفاته — كل فاتورة عليها اسم العميل وموبايله وتاريخها</p></div><button className="ghost" onClick={exportMonthCsv}><Download size={15}/> تصدير CSV</button></div>
       <div className="z-date"><label>الشهر<input type="month" value={mMonth} onChange={e=>setMMonth(e.target.value)}/></label></div>
       <div className="z-cards">
         <div className="z-card"><span>إجمالي المبيعات</span><b>{money(mGross)}</b><small>{mSales.length} فاتورة</small></div>
-        <div className="z-card"><span>مبيعات آجلة</span><b>{money(mDeferredTotal)}</b><small>{mDeferred.length} فاتورة</small></div>
-        <div className="z-card"><span>تسديدات مستلمة</span><b>{money(mCollected)}</b></div>
         <div className="z-card"><span>المرتجعات</span><b>-{money(mRefunds)}</b><small>{mReturns.length} مرتجع</small></div>
         <div className="z-card"><span>المصروفات</span><b>-{money(mExpTotal)}</b></div>
         <div className="z-card"><span>صافي الشهر</span><b>{money(mGross-mRefunds-mExpTotal)}</b></div>
-        <div className="z-card"><span>آجل قائم (كل الفترات)</span><b>{money(deferredOutstanding)}</b></div>
       </div>
       <div className="z-split">
-        <div className="z-panel"><h3>فواتير الآجل في الشهر</h3><div className="stock-table"><div className="table-row table-head"><span>الفاتورة / التاريخ</span><span>العميل / الموبايل</span><span>الإجمالي</span><span>الباقي</span></div>
-          {mDeferred.map(s=>{const left=Math.max(0,Number(s.total||0)-paidFor(s.sale_id));return <div className="table-row" key={s.sale_id}><b>{s.receipt_number}<small className="model-code">{fmtDate(s.created_at)}</small></b><span>{s.customer_name||'—'}<small className="model-code" dir="ltr">{s.customer_phone||''}</small></span><strong>{money(s.total)}</strong><strong className={left>0?'low':'ok'}>{left>0?money(left):'مسددة'}</strong></div>;})}
-          {!mDeferred.length&&<div className="empty compact">لا توجد مبيعات آجلة في هذا الشهر.</div>}</div></div>
+        <div className="z-panel"><h3>فواتير الشهر</h3><div className="stock-table"><div className="table-row table-head"><span>الفاتورة / التاريخ</span><span>العميل / الموبايل</span><span>الدفع</span><span>الإجمالي</span></div>
+          {mSales.map(s=><div className="table-row" key={s.sale_id}><b>{s.receipt_number}<small className="model-code">{fmtDate(s.created_at)}</small></b><span>{s.customer_name||'—'}<small className="model-code" dir="ltr">{s.customer_phone||''}</small></span><span>{PAYMENT_LABELS[s.payment_method]||s.payment_method}</span><strong>{money(s.total)}</strong></div>)}
+          {!mSales.length&&<div className="empty compact">لا توجد فواتير في هذا الشهر.</div>}</div></div>
         <div className="z-panel"><h3>مرتجعات الشهر</h3><div className="stock-table"><div className="table-row table-head"><span>الصنف</span><span>التاريخ</span><span>الاسترداد</span></div>
           {mReturns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}<small className="model-code">{r.variant_label} × {r.quantity}</small></b><span>{fmtDate(r.created_at)}</span><strong>{money(r.refund_amount)}</strong></div>)}
           {!mReturns.length&&<div className="empty compact">لا توجد مرتجعات في هذا الشهر.</div>}</div></div>
-      </div>
-    </section>:tab==='ledger'?<section className="stock-page"><div className="section-head"><div><h2>الآجل وحسابات العملاء</h2><p>فواتير البيع الآجل وسجل التسديدات — كلها على الجهاز ولا تدخل قائمة مزامنة المخزون</p></div><span className="queue-count">القائم: {money(deferredOutstanding)}</span></div>
-      <div className="stock-table"><div className="table-row table-head"><span>الفاتورة / العميل</span><span>الإجمالي / المسدد</span><span>الباقي</span><span>تسجيل تسديد</span></div>
-        {deferredSales.map(s=>{const paid=paidFor(s.sale_id),left=Math.max(0,Number(s.total||0)-paid);const draft=settleDrafts[s.sale_id]||{amount:'',note:''};return <div className="table-row ledger-row" key={s.sale_id}>
-          <b>{s.receipt_number}<small className="model-code">{s.customer_name||'بدون اسم'} · <span dir="ltr">{s.customer_phone||''}</span> · {new Date(s.created_at).toLocaleDateString('ar-EG')}</small></b>
-          <span>{money(s.total)} / <Banknote size={13}/> {money(paid)}</span>
-          <strong className={left>0?'low':'ok'}>{left>0?money(left):'مسددة بالكامل'}</strong>
-          {left>0&&<span className="settle-box"><input type="number" min="0.01" step="0.01" placeholder="المبلغ" value={draft.amount} onChange={e=>setSettleDrafts(prev=>({...prev,[s.sale_id]:{...prev[s.sale_id],amount:e.target.value}}))}/><button className="primary" onClick={()=>settleSale(s)}>تسديد</button></span>}
-        </div>;})}
-        {!deferredSales.length&&<div className="empty compact">لا توجد فواتير آجلة. سجّل بيعًا بطريقة الدفع «آجل» مع اسم العميل وموبايله.</div>}
       </div>
     </section>:tab==='sync'?<section className="stock-page"><div className="section-head"><div><h2>صحة المزامنة</h2><p>حالة رفع البيانات من الجهاز إلى الموقع</p></div><button className="primary" onClick={()=>refreshData()} disabled={busy}><RefreshCw size={15}/> مزامنة الآن</button></div>
       <div className="z-cards">
@@ -711,7 +672,7 @@ function App() {
         <div className="z-panel"><h3>المخزون والنسخ الاحتياطي</h3>
           <label>حد تنبيه المخزون المنخفض (افتراضي للأصناف بلا حد على الموقع)<input type="number" min="0" step="1" value={lowDefault} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setLowDefault(v);lsSet(LS_LOW,v);}}/></label>
           <button className="primary" onClick={backupNow}><Download size={15}/> نسخة احتياطية الآن (نسخة كاملة من بيانات الجهاز)</button>
-          <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وحركات المزامنة وسجل التسديدات.</p>
+          <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وحركات المزامنة.</p>
         </div>
       </div>
     </section>:null}
