@@ -1161,6 +1161,11 @@ export default function App() {
               setActivePage('admin');
             }}
                       bestsellerTitles={bestsellerTitles}
+            filtersActive={Boolean(searchQuery.trim()) || filterSport !== 'all' || filterGender !== 'all' || filterSize !== 'all' || Boolean(minPrice) || Boolean(maxPrice) || (filterDiscountOnly && filterCategory !== 'all')}
+            onClearFilters={() => {
+              setSearchQuery(''); setFilterSport('all'); setFilterGender('all'); setFilterSize('all'); setMinPrice(''); setMaxPrice('');
+              if (filterCategory !== 'all') setFilterDiscountOnly(false);
+            }}
           />
         )}
 
@@ -1762,6 +1767,8 @@ function ShopView({
   onToggleCompare,
   onGoAdmin,
   bestsellerTitles,
+  filtersActive,
+  onClearFilters,
 }) {
   const availableSizes = [...new Set(store.products.filter((product) => product.isActive && (filterCategory === 'all' || product.categoryId === filterCategory)).flatMap((product) => (product.variants || []).map((variant) => variant.size).filter(Boolean)))].sort();
   return (
@@ -1896,7 +1903,24 @@ function ShopView({
         </aside>
 
         <div className="lg:col-span-9">
-          {products.length === 0 ? (
+          {products.length === 0 && filtersActive ? (
+            <div
+              data-testid="no-results"
+              className={`rounded-3xl border border-dashed border-[#0066FF]/35 p-10 text-center ${
+                isLight ? 'bg-white' : 'bg-[#0A192F]/35'
+              }`}
+            >
+              <Search className="mx-auto mb-3 h-12 w-12 text-[#0066FF]" />
+              <h3 className="text-lg font-black">لا توجد نتائج مطابقة لبحثك</h3>
+              <p className="mt-2 text-xs opacity-70">جرّب تغيير الفلاتر أو كلمات البحث.</p>
+              <button
+                onClick={onClearFilters}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-white"
+              >
+                <span>مسح الفلاتر وعرض كل المنتجات</span>
+              </button>
+            </div>
+          ) : products.length === 0 ? (
             <div
               className={`rounded-3xl border border-dashed border-[#0066FF]/35 p-14 text-center ${
                 isLight ? 'bg-white' : 'bg-[#0A192F]/35'
