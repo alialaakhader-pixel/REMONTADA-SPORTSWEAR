@@ -81,7 +81,7 @@ function App() {
   const [cart,setCart]=useState([]), [query,setQuery]=useState(''), [payment,setPayment]=useState('cash'), [tab,setTab]=useState('sale');
   const [lastReceipt,setLastReceipt]=useState(null), [restock,setRestock]=useState({productId:'',variantId:'',qty:'1'}), [pending,setPending]=useState(0);
   const [manageOpen,setManageOpen]=useState(false), [editingId,setEditingId]=useState('');
-  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:'S,أسود,0\nM,أسود,0\nL,أسود,0',imageFile:null});
+  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:[],imageFile:null});
   const [adjust,setAdjust]=useState({productId:'',variantId:'',delta:'',note:'جرد فعلي'});
   const [returnForm,setReturnForm]=useState({saleId:'',itemIndex:'0',quantity:'1',refund:'',reason:'استرجاع',restock:true});
   const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:''});
@@ -437,19 +437,21 @@ function App() {
 
   function openProductEditor(p) {
     setEditingId(p?.id||'');
-    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',variants:(p.variants||[]).map(v=>[v.size||'',v.colorName||'',v.stockQty||0].join(',')).join('\n'),imageFile:null}:{title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:'S,أسود,0\nM,أسود,0\nL,أسود,0',imageFile:null});
+    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageFile:null}:{title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:['S','M','L'].map(z=>({id:id(),size:z,colorName:'أسود',qty:'0',orig:0,isNew:true})),imageFile:null});
     setManageOpen(true);
   }
   async function saveProduct(e) {
     e.preventDefault();
     const p=products.find(x=>x.id===editingId);
-    const variants=productForm.variants.split(/\r?\n/).filter(Boolean).map((line,i)=>{const [size='',colorName='',qty='0']=line.split(',').map(x=>x.trim());return {...(p?.variants?.[i]||{}),id:p?.variants?.[i]?.id||id(),size,colorName,stockQty:Math.max(0,Number(qty)||0),variantCode:productForm.modelCode+(size?'-'+size:'')};});
+    const rows=productForm.variants.filter(r=>String(r.size).trim()||String(r.colorName).trim());
+    const variants=rows.map(r=>{const size=String(r.size).trim(),colorName=String(r.colorName).trim();const old=p?.variants?.find(x=>String(x.id)===String(r.id));return {...(old||{}),id:r.id,size,colorName,stockQty:Math.max(0,Math.floor(Number(r.qty)||0)),variantCode:productForm.modelCode+(size?'-'+size:'')+(colorName&&rows.filter(z=>String(z.size).trim()===size).length>1?'-'+colorName:'')};});
     try {
       const productId=editingId||id();
       const uploadedImage=productForm.imageFile?await uploadProductImage(productForm.imageFile,productId,session):null;
       const images=uploadedImage?[uploadedImage,...(p?.images||[]).filter(x=>x!==uploadedImage)]:p?.images||[];
       const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:p?.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,variants};
-      const snap=await desktop.saveProduct(productPayload);
+      let snap=await desktop.saveProduct(productPayload);
+      for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(Number(r.qty)||0));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
       applySnapshot(snap);setManageOpen(false);
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا، والمزامنة معلقة لحين حل التعارض.');}
       else setMessage('تم حفظ المنتج محليًا وسيظهر على الموقع بعد عودة الإنترنت والمزامنة.');
@@ -809,7 +811,12 @@ function App() {
       <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>
       <label>القسم<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{POS_CATEGORIES.filter(c=>c.id!=='all').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>السعر<input type="number" min="0" step="0.01" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
-      <label>اختيارات المقاس/اللون (كل سطر: مقاس,لون,رصيد)<textarea required rows="5" value={productForm.variants} onChange={e=>setProductForm(x=>({...x,variants:e.target.value}))}/></label>
+      <div className="var-editor"><b>المقاسات والألوان والكميات</b>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
+        <input placeholder="المقاس" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
+        <input placeholder="اللون" value={r.colorName} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:e.target.value}:z)}))}/>
+        <input type="number" min="0" step="1" placeholder="الكمية" value={r.qty} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,qty:e.target.value}:z)}))}/>
+        {r.isNew?<button type="button" className="ghost danger" onClick={()=>setProductForm(x=>({...x,variants:x.variants.filter((z,j)=>j!==i)}))}>حذف</button>:<span className="muted">محفوظ</span>}</div>)}
+        <button type="button" className="ghost" onClick={()=>setProductForm(x=>({...x,variants:[...x.variants,{id:id(),size:'',colorName:'',qty:'0',orig:0,isNew:true}]}))}><Plus size={14}/> إضافة مقاس / لون</button></div>
       <label>صورة المنتج من معرض جهازك<input type="file" accept="image/*" onChange={e=>setProductForm(x=>({...x,imageFile:e.target.files?.[0]||null}))}/></label>
       <div className="modal-actions"><button className="ghost" type="button" onClick={()=>setManageOpen(false)}>إلغاء</button><button className="primary" type="submit">حفظ ومزامنة مع الموقع</button></div>
     </form></div>:null}
