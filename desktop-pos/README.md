@@ -36,3 +36,4 @@ The build produces an NSIS installer and a portable EXE under `release/`.
 UI contrast fix build 2026-11-29
 Removed credit feature 2026-11-29-2135
 Mandatory customer fields 2139
+Optional customer fields 2139
