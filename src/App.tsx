@@ -2899,6 +2899,13 @@ function CartDrawer({
                   })}
                 {paymentMethod === 'wallet' && (
                   <div className="space-y-2 rounded-xl border border-[#0066FF]/40 bg-[#0A192F]/70 p-3">
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-400/60 bg-amber-400/10 p-3 text-[12px] font-bold leading-relaxed text-amber-200">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <div>
+                        <div className="font-black">مهم قبل ما تكمل الطلب:</div>
+                        <div>لازم ترفع <span className="underline">صورة (سكرين شوت) التحويل</span> وتكتب <span className="underline">رقم الموبايل اللي حولت منه</span>، الاتنين إجباريين. رقم عملية التحويل اختياري.</div>
+                      </div>
+                    </div>
                     <div className="font-bold">حوّل المبلغ ({formatEGP(grandTotal)}) على إنستاباي أو محفظة اتصالات كاش للرقم:</div>
                     <div dir="ltr" className="text-base font-black text-[#0066FF]">{store.settings.walletNumber}</div>
                     <input type="tel" dir="ltr" required value={payerPhone} onChange={(e) => setPayerPhone(e.target.value)} placeholder="رقم الموبايل اللي حولت منه *" className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
