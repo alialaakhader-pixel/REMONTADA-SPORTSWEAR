@@ -53,6 +53,7 @@ const INITIAL_STATE = {
     codEnabled: true,
     cardEnabled: false,
     walletEnabled: false,
+    walletNumber: '01151013904',
     metaPixelId: '',
     gaMeasurementId: '',
     namePrintingFee: 0,
@@ -112,7 +113,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
     ...INITIAL_STATE,
     ...source,
     theme: source.theme === 'light' ? 'light' : 'dark',
-    settings: { ...INITIAL_STATE.settings, ...sourceSettings },
+    settings: { ...INITIAL_STATE.settings, ...sourceSettings, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber },
     sports: objectArray(source.sports).length
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
@@ -2555,6 +2556,8 @@ function CartDrawer({
   const [pin, setPin] = useState(null);
   const [showMap, setShowMap] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('cod');
+  const [paymentRef, setPaymentRef] = useState('');
+  const [paymentProof, setPaymentProof] = useState('');
   const [printOptions, setPrintOptions] = useState({});
   const namePrintingFee = Math.max(0, Number(store.settings?.namePrintingFee || 0));
   const getPrintOption = (item) => printOptions[`${item.productId}-${item.variantId}`] || { enabled: false, names: Array.from({ length: item.qty }, () => '') };
@@ -2593,6 +2596,7 @@ function CartDrawer({
       notify('يرجى إدخال جميع بيانات التوصيل');
       return;
     }
+    if (paymentMethod === 'wallet' && !paymentRef.trim() && !paymentProof) { notify('اكتب رقم عملية التحويل أو ارفع صورة التحويل'); return; }
     if (!pin) { setShowMap(true); notify('حدد موقع التوصيل على الخريطة أولاً (اضغط على الخريطة أو "استخدم موقعي الحالي")'); return; }
     if (printingTotal > 0 && namePrintingFee <= 0) { notify('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
     const missingPrintName = cartDetails.some((item) => {
@@ -2615,6 +2619,9 @@ function CartDrawer({
       address: address.trim(),
       location: pin ? { lat: pin.lat, lng: pin.lng } : null,
       paymentMethod,
+      paymentRef: paymentMethod === 'wallet' ? paymentRef.trim() : '',
+      paymentProof: paymentMethod === 'wallet' ? paymentProof : '',
+      paymentStatus: paymentMethod === 'wallet' ? 'بانتظار التأكيد' : '',
       assignedAgentId: '',
       assignedAgentName: '',
       cashCollected: false,
@@ -2861,7 +2868,7 @@ function CartDrawer({
                 {[
                   store.settings.codEnabled && { id: 'cod', label: 'الدفع عند الاستلام (COD)', icon: Banknote },
                   store.settings.cardEnabled && { id: 'card', label: 'بطاقة بنكية (Paymob / Visa / Meeza)', icon: CreditCard },
-                  store.settings.walletEnabled && { id: 'wallet', label: 'محفظة إلكترونية (Vodafone Cash / InstaPay)', icon: Wallet },
+                  store.settings.walletEnabled && { id: 'wallet', label: 'إنستاباي / محفظة اتصالات كاش (تحويل)', icon: Wallet },
                 ]
                   .filter(Boolean)
                   .map((m) => {
@@ -2885,6 +2892,18 @@ function CartDrawer({
                       </label>
                     );
                   })}
+                {paymentMethod === 'wallet' && (
+                  <div className="space-y-2 rounded-xl border border-[#0066FF]/40 bg-[#0A192F]/70 p-3">
+                    <div className="font-bold">حوّل المبلغ ({formatEGP(grandTotal)}) على إنستاباي أو محفظة اتصالات كاش للرقم:</div>
+                    <div dir="ltr" className="text-base font-black text-[#0066FF]">{store.settings.walletNumber}</div>
+                    <input type="text" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder="رقم عملية التحويل (Reference)" className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
+                    <label className="block text-[11px] text-[#A0AEC0]">أو ارفع صورة (سكرين شوت) التحويل:
+                      <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setPaymentProof(await compressImageFile(f, 800, 0.6)); notify('تم رفع صورة التحويل'); } catch { notify('تعذر قراءة الصورة'); } }} className="mt-1 block w-full text-[11px]" />
+                    </label>
+                    {paymentProof && <span className="text-[11px] font-bold text-emerald-300">تم إرفاق الصورة ✓</span>}
+                    <p className="text-[10px] text-[#A0AEC0]">الطلب بيتأكد بعد ما الإدارة تتأكد إن التحويل وصل.</p>
+                  </div>
+                )}
               </div>
             </form>
           )}
@@ -5180,6 +5199,16 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                 <div className="text-[11px] text-[#A0AEC0]">
                   {ord.governorate}، {ord.city} | الإجمالي: {formatEGP(ord.total)} (شامل شحن {formatEGP(ord.shippingFee)}) | التحصيل: {ord.cashCollected ? 'تم أخذ المال ✓' : 'لم يُحصّل بعد'}
                 </div>
+                {ord.paymentMethod === 'wallet' && (
+                  <div className="mt-1 space-y-1 rounded-xl border border-[#0066FF]/30 p-2 text-[11px]">
+                    <div className="font-black">دفع بتحويل — الحالة: {ord.paymentStatus === 'تم التأكيد' ? 'تم التأكيد ✓' : 'بانتظار التأكيد'}</div>
+                    {ord.paymentRef && <div>رقم العملية: <span dir="ltr" className="font-bold">{ord.paymentRef}</span></div>}
+                    {ord.paymentProof && <a href={ord.paymentProof} target="_blank" rel="noreferrer"><img src={ord.paymentProof} alt="صورة التحويل" className="h-20 rounded-lg border border-[#0066FF]/40" /></a>}
+                    {ord.paymentStatus !== 'تم التأكيد' && (
+                      <button type="button" onClick={() => { setStore((prev) => ({ ...prev, orders: prev.orders.map((x) => x.id === ord.id ? { ...x, paymentStatus: 'تم التأكيد', paymentConfirmedAt: new Date().toISOString() } : x) })); notify('تم تأكيد استلام الدفع للطلب ' + ord.orderNumber); }} className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-white">تم الدفع ✓ (أكدت وصول الفلوس)</button>
+                    )}
+                  </div>
+                )}
                 {(ord.createdAt || mirror[ord.orderNumber]?.created_at) && (
                   <div className="text-[11px] font-bold text-[#A0AEC0]">التاريخ والوقت: {formatDateTime(ord.createdAt || mirror[ord.orderNumber]?.created_at)}</div>
                 )}
@@ -5527,8 +5556,12 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             <span>الدفع عند الاستلام (COD)</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold">
-            <input type="checkbox" checked={!!store.settings.walletEnabled} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, walletEnabled: e.target.checked } }))} className="accent-[#0066FF]" />
-            <span>محفظة إلكترونية (Vodafone Cash / InstaPay)</span>
+            <input type="checkbox" checked={!!store.settings.walletEnabled} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, walletEnabled: e.target.checked, walletConfigured: true } }))} className="accent-[#0066FF]" />
+            <span>إنستاباي / محفظة اتصالات كاش</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <span>رقم التحويل:</span>
+            <input type="text" dir="ltr" value={store.settings.walletNumber || ''} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, walletNumber: e.target.value } }))} className={`w-40 rounded-xl border border-[#0066FF]/35 px-3 py-1.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
           </label>
         </div>
       </div>
