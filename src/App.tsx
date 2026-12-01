@@ -2558,6 +2558,7 @@ function CartDrawer({
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [paymentRef, setPaymentRef] = useState('');
   const [paymentProof, setPaymentProof] = useState('');
+  const [payerPhone, setPayerPhone] = useState('');
   const [printOptions, setPrintOptions] = useState({});
   const namePrintingFee = Math.max(0, Number(store.settings?.namePrintingFee || 0));
   const getPrintOption = (item) => printOptions[`${item.productId}-${item.variantId}`] || { enabled: false, names: Array.from({ length: item.qty }, () => '') };
@@ -2596,7 +2597,10 @@ function CartDrawer({
       notify('يرجى إدخال جميع بيانات التوصيل');
       return;
     }
-    if (paymentMethod === 'wallet' && !paymentRef.trim() && !paymentProof) { notify('اكتب رقم عملية التحويل أو ارفع صورة التحويل'); return; }
+    if (paymentMethod === 'wallet') {
+      if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { notify('اكتب رقم الموبايل اللي حولت منه (11 رقم)'); return; }
+      if (!paymentProof) { notify('ارفع صورة (سكرين شوت) التحويل'); return; }
+    }
     if (!pin) { setShowMap(true); notify('حدد موقع التوصيل على الخريطة أولاً (اضغط على الخريطة أو "استخدم موقعي الحالي")'); return; }
     if (printingTotal > 0 && namePrintingFee <= 0) { notify('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
     const missingPrintName = cartDetails.some((item) => {
@@ -2620,6 +2624,7 @@ function CartDrawer({
       location: pin ? { lat: pin.lat, lng: pin.lng } : null,
       paymentMethod,
       paymentRef: paymentMethod === 'wallet' ? paymentRef.trim() : '',
+      payerPhone: paymentMethod === 'wallet' ? payerPhone.trim() : '',
       paymentProof: paymentMethod === 'wallet' ? paymentProof : '',
       paymentStatus: paymentMethod === 'wallet' ? 'بانتظار التأكيد' : '',
       assignedAgentId: '',
@@ -2896,8 +2901,9 @@ function CartDrawer({
                   <div className="space-y-2 rounded-xl border border-[#0066FF]/40 bg-[#0A192F]/70 p-3">
                     <div className="font-bold">حوّل المبلغ ({formatEGP(grandTotal)}) على إنستاباي أو محفظة اتصالات كاش للرقم:</div>
                     <div dir="ltr" className="text-base font-black text-[#0066FF]">{store.settings.walletNumber}</div>
-                    <input type="text" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder="رقم عملية التحويل (Reference)" className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
-                    <label className="block text-[11px] text-[#A0AEC0]">أو ارفع صورة (سكرين شوت) التحويل:
+                    <input type="tel" dir="ltr" required value={payerPhone} onChange={(e) => setPayerPhone(e.target.value)} placeholder="رقم الموبايل اللي حولت منه *" className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
+                    <input type="text" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder="رقم عملية التحويل (اختياري)" className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
+                    <label className="block text-[11px] text-[#A0AEC0]">ارفع صورة (سكرين شوت) التحويل *:
                       <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setPaymentProof(await compressImageFile(f, 800, 0.6)); notify('تم رفع صورة التحويل'); } catch { notify('تعذر قراءة الصورة'); } }} className="mt-1 block w-full text-[11px]" />
                     </label>
                     {paymentProof && <span className="text-[11px] font-bold text-emerald-300">تم إرفاق الصورة ✓</span>}
@@ -5202,6 +5208,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                 {ord.paymentMethod === 'wallet' && (
                   <div className="mt-1 space-y-1 rounded-xl border border-[#0066FF]/30 p-2 text-[11px]">
                     <div className="font-black">دفع بتحويل — الحالة: {ord.paymentStatus === 'تم التأكيد' ? 'تم التأكيد ✓' : 'بانتظار التأكيد'}</div>
+                    {ord.payerPhone && <div>رقم المُحوِّل: <span dir="ltr" className="font-bold">{ord.payerPhone}</span></div>}
                     {ord.paymentRef && <div>رقم العملية: <span dir="ltr" className="font-bold">{ord.paymentRef}</span></div>}
                     {ord.paymentProof && <a href={ord.paymentProof} target="_blank" rel="noreferrer"><img src={ord.paymentProof} alt="صورة التحويل" className="h-20 rounded-lg border border-[#0066FF]/40" /></a>}
                     {ord.paymentStatus !== 'تم التأكيد' && (
