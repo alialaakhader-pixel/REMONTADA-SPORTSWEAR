@@ -2371,7 +2371,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                         setSelectedVariantId(v.id);
                         setQty(1);
                       }}
-                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${
+                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${Number(v.stockQty) <= 0 ? 'opacity-60' : ''} ${
                         isSel
                           ? 'border-[#0066FF] bg-[#0066FF]/20 font-black text-white'
                           : 'border-[#0066FF]/25 text-[#A0AEC0]'
@@ -2384,7 +2384,11 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                         />
                         <span>{v.size} - {v.colorName}</span>
                       </span>
-                      <span className="text-[10px] text-[#0066FF]">({v.stockQty})</span>
+                      {Number(v.stockQty) <= 0
+                        ? <span className="text-[10px] font-black text-red-400">نفد</span>
+                        : Number(v.stockQty) <= Number(v.lowStockThreshold ?? 3)
+                          ? <span className="text-[10px] font-black text-amber-400">باقي {v.stockQty} فقط</span>
+                          : <span className="text-[10px] text-[#0066FF]">({v.stockQty})</span>}
                     </button>
                   );
                 })}
