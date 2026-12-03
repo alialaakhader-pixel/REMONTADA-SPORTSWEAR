@@ -1465,7 +1465,7 @@ function HomeView({
             <div className="flex gap-3 overflow-x-auto pb-2">
               {recentProducts.map((p) => (
                 <button key={p.id} onClick={() => onOpenProduct(p)} className={`w-36 shrink-0 overflow-hidden rounded-2xl border border-[#0066FF]/30 text-right transition hover:border-[#0066FF] ${isLight ? 'bg-white' : 'bg-[#0A192F]/85'}`}>
-                  {p.images?.[0] ? <img src={p.images[0]} alt={p.title} className="h-28 w-full object-cover" /> : <div className="flex h-28 w-full items-center justify-center text-[#0066FF]/40"><ImageIcon className="h-6 w-6" /></div>}
+                  {p.images?.[0] ? <img loading="lazy" decoding="async" src={p.images[0]} alt={p.title} className="h-28 w-full object-cover" /> : <div className="flex h-28 w-full items-center justify-center text-[#0066FF]/40"><ImageIcon className="h-6 w-6" /></div>}
                   <div className="p-2.5"><div className="truncate text-[11px] font-extrabold">{p.title}</div><div className="mt-0.5 text-[11px] font-black text-[#0066FF]">{formatEGP(p.basePrice)}</div></div>
                 </button>
               ))}
@@ -2310,7 +2310,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                       activeImg === i ? 'border-[#0066FF]' : 'border-transparent opacity-60'
                     }`}
                   >
-                    <img src={img} alt="" className="h-full w-full object-cover" />
+                    <img loading="lazy" decoding="async" src={img} alt="" className="h-full w-full object-cover" />
                   </button>
                 ))}
               </div>
@@ -2500,7 +2500,7 @@ function CompareModal({ products, promotions, reviews, onRemove, onAddToCart, on
             return (
               <div key={p.id} className="space-y-3 rounded-2xl border border-[#0066FF]/30 bg-[#0A192F]/60 p-4">
                 <div className="aspect-square overflow-hidden rounded-xl bg-[#0A192F]">
-                  {p.images?.[0] && <img src={p.images[0]} alt="" className="h-full w-full object-cover" />}
+                  {p.images?.[0] && <img loading="lazy" decoding="async" src={p.images[0]} alt="" className="h-full w-full object-cover" />}
                 </div>
                 <div className="text-sm font-black">{p.title}</div>
                 <div className="text-xs text-[#A0AEC0]">الماركة: {p.brand || 'REMONTADA'}</div>
@@ -2722,7 +2722,7 @@ function CartDrawer({
                   <div className="flex items-center gap-3">
                     <div className="h-14 w-14 overflow-hidden rounded-xl bg-[#0A192F]">
                       {item.product.images?.[0] && (
-                        <img src={item.product.images[0]} alt="" className="h-full w-full object-cover" />
+                        <img loading="lazy" decoding="async" src={item.product.images[0]} alt="" className="h-full w-full object-cover" />
                       )}
                     </div>
                     <div>
@@ -4702,7 +4702,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                 >
                   <div className="flex items-center gap-3">
                     <div className="h-12 w-12 overflow-hidden rounded-xl bg-[#0A192F]">
-                      {p.images?.[0] && <img src={p.images[0]} alt="" className="h-full w-full object-cover" />}
+                      {p.images?.[0] && <img loading="lazy" decoding="async" src={p.images[0]} alt="" className="h-full w-full object-cover" />}
                     </div>
                     <div>
                       <div className="text-sm font-extrabold">{p.title}</div>
