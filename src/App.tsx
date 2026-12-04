@@ -1393,12 +1393,12 @@ function HomeView({
               </h1>
             )}
             {activeSlide.subtitle && <p className="mt-4 max-w-xl text-base font-bold leading-8 text-white/90 sm:text-xl">{activeSlide.subtitle}</p>}
-            <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.cta === 'SHOP NOW' ? 'absolute bottom-16 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/70 bg-[#061026]/65 px-5 py-2 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:scale-105 hover:bg-[#087cf0]/90 sm:bottom-20' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
+            <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.cta === 'SHOP NOW' ? 'absolute bottom-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/70 bg-[#061026]/65 px-4 py-1.5 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:scale-105 hover:bg-[#087cf0]/90 sm:bottom-16' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
               <ShoppingBag className={activeSlide.cta === 'SHOP NOW' ? 'h-3.5 w-3.5' : 'h-5 w-5'} /> {activeSlide.cta} <span aria-hidden="true">←</span>
             </button>
           </div>
         </div>
-        <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2">
+        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-2 sm:bottom-5">
           {heroSlides.map((slide, index) => (
             <button key={slide.title} aria-label={`الشريحة ${index + 1}`} onClick={() => setHeroIndex(index)} className={`h-2.5 rounded-full transition-all ${heroIndex === index ? 'w-9 bg-sky-400' : 'w-2.5 bg-white/60'}`} />
           ))}
