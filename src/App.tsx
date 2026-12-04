@@ -20,6 +20,9 @@ import { IMG } from './lib/img';
 
 const STORAGE_KEY = 'remontada_sportswear_pro_v6';
 
+const ADMIN_MODE = import.meta.env.VITE_APP_MODE === 'admin';
+const API_BASE = ADMIN_MODE ? 'https://remontada-sportswear.vercel.app' : '';
+const HIDE_PUBLIC_ADMIN = false;
 const DEFAULT_CATEGORIES = [
   { id: 'tracksuits', name: 'ترنجات', description: '', icon: '🧥', image: '' },
   { id: 'football-kits', name: 'تيشرتات أندية ومنتخبات', description: '', icon: '⚽', image: '' },
@@ -510,6 +513,7 @@ export default function App() {
 
   // الصفحات: 'home' | 'shop' | 'account' | 'courier' | 'admin'
   const [activePage, setActivePage] = useState(() => {
+    if (ADMIN_MODE) return 'admin';
     try {
       return sessionStorage.getItem('remontada_auth_return_page') || 'home';
     } catch {
@@ -642,6 +646,16 @@ export default function App() {
     } catch { /* ignore */ }
   }, [selectedProductModal]);
   // يفتح المنتج ويحدّث الرابط ليكون قابلاً للمشاركة (#/p/<id>)
+  useEffect(() => {
+    if (ADMIN_MODE) {
+      document.body.classList.add('admin-mode');
+      document.title = 'لوحة إدارة ريمونتادا';
+    }
+  }, []);
+  useEffect(() => {
+    if (ADMIN_MODE && activePage !== 'admin') setActivePage('admin');
+    if (!ADMIN_MODE && HIDE_PUBLIC_ADMIN && activePage === 'admin') setActivePage('home');
+  }, [activePage]);
   const pageRef = useRef(activePage);
   pageRef.current = activePage;
   const productsRef = useRef(store.products);
@@ -692,7 +706,7 @@ export default function App() {
   // رابط الإدارة المخفي: /#/admin  وعامل التوصيل: /#/courier
   useEffect(() => {
     const route = () => {
-      if (window.location.hash === '#/admin') setActivePage('admin');
+      if (window.location.hash === '#/admin' && (ADMIN_MODE || !HIDE_PUBLIC_ADMIN)) setActivePage('admin');
       else if (window.location.hash === '#/courier') setActivePage('courier');
     };
     route();
@@ -984,7 +998,7 @@ export default function App() {
         )
       )}
 
-      <div className="bg-[#0A192F] px-4 py-2 text-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-[11px] font-bold sm:text-xs"><span>توصيل سريع لجميع أنحاء مصر　|　جودة أصلية 100%　|　دعم فني متواصل</span><div className="flex items-center gap-3 text-white/80">
+      <div data-rm-topbar className="bg-[#0A192F] px-4 py-2 text-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-[11px] font-bold sm:text-xs"><span>توصيل سريع لجميع أنحاء مصر　|　جودة أصلية 100%　|　دعم فني متواصل</span><div className="flex items-center gap-3 text-white/80">
             <a href="https://www.instagram.com/" target="_blank" rel="noreferrer" aria-label="إنستغرام" className="hover:text-[#0066FF]"><span className="text-sm font-black">◎</span></a>
             <a href="https://www.tiktok.com/" target="_blank" rel="noreferrer" aria-label="تيك توك" className="text-[10px] font-black hover:text-[#0066FF]">TikTok</a>
             <a href="https://www.facebook.com/" target="_blank" rel="noreferrer" aria-label="فيسبوك" className="hover:text-[#0066FF]"><span className="text-sm font-black">f</span></a>
@@ -1064,7 +1078,7 @@ export default function App() {
               <button onClick={() => { setIsCompareOpen(true); setMenuOpen(false); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">مقارنة المنتجات ({compareIds.length})</button>
             )}
             <button onClick={() => { toggleTheme(); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">{isLight ? 'الوضع الليلي' : 'الوضع النهاري'}</button>
-            {(adminSession?.access_token || activePage === 'admin') && (
+            {!HIDE_PUBLIC_ADMIN && (adminSession?.access_token || activePage === 'admin') && (
               <button onClick={() => { setActivePage('admin'); setMenuOpen(false); }} className="mt-1 flex items-center gap-2 rounded-xl bg-[#0066FF] px-3 py-3 text-right text-sm font-black text-white">
                 <Shield className="h-4 w-4" /> الإدارة{lowStockAlerts.length > 0 ? ` (${lowStockAlerts.length})` : ''}
               </button>
@@ -1076,6 +1090,12 @@ export default function App() {
       {/* ====================================================================
           محتوى الصفحات
       ==================================================================== */}
+      {ADMIN_MODE && (
+        <div dir="rtl" className="sticky top-0 z-40 flex items-center justify-between border-b border-white/10 bg-[#0A192F] px-4 py-3 text-white">
+          <span className="text-sm font-black text-[#0066FF]">لوحة إدارة ريمونتادا</span>
+          <a href="https://remontada-sportswear.vercel.app" className="text-xs font-bold text-[#A0AEC0]">فتح المتجر ←</a>
+        </div>
+      )}
       <main>
         {activePage === 'home' && (
           <HomeView
@@ -1196,7 +1216,7 @@ export default function App() {
           />
         )}
 
-        {activePage === 'admin' && (
+        {activePage === 'admin' && (ADMIN_MODE || !HIDE_PUBLIC_ADMIN) && (
           <AdminGateAndDashboard
             store={store}
             setStore={setStore}
@@ -3583,7 +3603,7 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
     // مزامنة الحالة لمرآة التقارير (صفحة تتبع العميل) إن كانت جلسة الإدارة متاحة على هذا الجهاز
     const agentTok = readAdminSession()?.access_token;
     if (agentTok) {
-      fetch('/api/order-status', {
+      fetch(`${API_BASE}/api/order-status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agentTok}` },
         body: JSON.stringify({ orderNumber: ord.orderNumber, status: 'تم التسليم' }),
@@ -5262,7 +5282,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
   useEffect(() => {
     const tok = readAdminSession()?.access_token;
     if (!tok) return;
-    fetch('/api/admin-orders', { headers: { Authorization: `Bearer ${tok}` } })
+    fetch(`${API_BASE}/api/admin-orders`, { headers: { Authorization: `Bearer ${tok}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d?.orders) setMirror(Object.fromEntries(d.orders.map((x) => [x.order_number, x]))); })
       .catch(() => {});
@@ -5413,7 +5433,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                     // مزامنة الحالة لمرآة التقارير حتى تظهر للعميل في صفحة «تتبع طلبك»
                     const syncTok = readAdminSession()?.access_token;
                     if (syncTok) {
-                      fetch('/api/order-status', {
+                      fetch(`${API_BASE}/api/order-status`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${syncTok}` },
                         body: JSON.stringify({ orderNumber: ord.orderNumber, status: next }),

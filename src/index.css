@@ -296,3 +296,9 @@ header {
     animation: none;
   }
 }
+
+body.admin-mode header,
+body.admin-mode footer,
+body.admin-mode [data-rm-topbar] {
+  display: none !important;
+}
