@@ -1379,10 +1379,10 @@ function HomeView({
 
   return (
     <div dir="rtl" className={`min-h-screen overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
-      <section className="relative isolate min-h-[390px] overflow-hidden sm:min-h-[470px] lg:min-h-[520px]">
-        <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className="absolute inset-0 -z-20 h-full w-full object-cover object-center brightness-110 saturate-110 contrast-110 transition-opacity duration-700" />
+      <section className={`relative isolate overflow-hidden ${activeSlide.cta === 'SHOP NOW' ? '' : 'min-h-[390px] sm:min-h-[470px] lg:min-h-[520px]'}`}>
+        <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'absolute inset-0 -z-20 h-full w-full object-cover object-center'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
         <div className="absolute inset-0 -z-10 bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent" />
-        <div className="mx-auto flex min-h-[390px] max-w-7xl items-center px-5 py-14 sm:min-h-[470px] lg:min-h-[520px]">
+        <div className={`mx-auto flex max-w-7xl items-center px-5 ${activeSlide.cta === 'SHOP NOW' ? 'absolute inset-0' : 'min-h-[390px] py-14 sm:min-h-[470px] lg:min-h-[520px]'}`}>
           <div className="max-w-2xl">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur">
               <Sparkles className="h-4 w-4" /> REMONTADA SPORTSWEAR
