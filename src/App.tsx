@@ -650,7 +650,7 @@ export default function App() {
   const keyCounter = useRef(0);
   const curKey = useRef(0);
   const scrollMap = useRef({});
-  const nextKey = () => { keyCounter.current += 1; curKey.current = keyCounter.current; return keyCounter.current; };
+  const nextKey = () => { keyCounter.current += 1; curKey.current = keyCounter.current; scrollMap.current[curKey.current] = window.scrollY; return keyCounter.current; };
   useEffect(() => {
     const onScroll = () => { scrollMap.current[curKey.current] = window.scrollY; };
     window.addEventListener('scroll', onScroll, { passive: true });
