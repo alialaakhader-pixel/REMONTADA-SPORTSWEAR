@@ -878,7 +878,7 @@ export default function App() {
     >
       {/* إشعار عائم بالأزرق الكهربائي النيوني فقط */}
       {toast && (
-        <div className="fixed bottom-5 left-5 z-50 flex items-center gap-2.5 rounded-2xl border border-[#0066FF] bg-[#0A192F] px-5 py-3.5 text-xs font-extrabold text-white shadow-[0_0_28px_rgba(0,212,255,0.55)]">
+        <div className="fixed bottom-5 left-1/2 z-[300] flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[#0066FF] bg-[#0A192F] px-5 py-3.5 text-xs font-extrabold text-white shadow-[0_0_28px_rgba(0,212,255,0.55)]">
           <Zap className="h-4 w-4 text-[#0066FF]" />
           <span>{toast}</span>
         </div>
@@ -2558,6 +2558,7 @@ function CartDrawer({
   const [city, setCity] = useState(store.customerProfile?.city || '');
   const [address, setAddress] = useState(store.customerProfile?.address || '');
   const [pin, setPin] = useState(null);
+  const [formError, setFormError] = useState('');
   const [showMap, setShowMap] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [paymentRef, setPaymentRef] = useState('');
@@ -2597,22 +2598,24 @@ function CartDrawer({
 
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
+    setFormError('');
+    const fail = (m) => { setFormError(m); notify(m); };
     if (!customerName.trim() || !customerPhone.trim() || !city.trim() || !address.trim()) {
-      notify('يرجى إدخال جميع بيانات التوصيل');
+      fail('يرجى إدخال جميع بيانات التوصيل');
       return;
     }
     if (paymentMethod === 'wallet') {
-      if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { notify('اكتب رقم الموبايل اللي حولت منه (11 رقم)'); return; }
-      if (!paymentProof) { notify('ارفع صورة (سكرين شوت) التحويل'); return; }
+      if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { fail('اكتب رقم الموبايل اللي حولت منه (11 رقم)'); return; }
+      if (!paymentProof) { fail('ارفع صورة (سكرين شوت) التحويل'); return; }
     }
-    if (!pin) { setShowMap(true); notify('حدد موقع التوصيل على الخريطة أولاً (اضغط على الخريطة أو "استخدم موقعي الحالي")'); return; }
-    if (printingTotal > 0 && namePrintingFee <= 0) { notify('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
+    if (!pin) { setShowMap(true); fail('حدد موقع التوصيل على الخريطة أولاً (اضغط على الخريطة أو "استخدم موقعي الحالي")'); return; }
+    if (printingTotal > 0 && namePrintingFee <= 0) { fail('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
     const missingPrintName = cartDetails.some((item) => {
       const option = getPrintOption(item);
       return item.product.supportsNamePrinting && option.enabled && Array.from({ length: item.qty }, (_, i) => String(option.names?.[i] || '').trim()).some((name) => !name);
     });
     if (missingPrintName) {
-      notify('اكتب الاسم المطلوب طباعته لكل قطعة اخترت لها الطباعة');
+      fail('اكتب الاسم المطلوب طباعته لكل قطعة اخترت لها الطباعة');
       return;
     }
 
@@ -2660,7 +2663,9 @@ function CartDrawer({
         qty: d.qty,
       })), newOrder);
     } catch (error) {
-      notify(error?.message || 'تعذر تأكيد الكمية من المخزون المركزي. حاول مرة أخرى.');
+      const m = error?.message || 'تعذر تأكيد الكمية من المخزون المركزي. حاول مرة أخرى.';
+      setFormError(m);
+      notify(m);
       return;
     }
 
@@ -2958,7 +2963,11 @@ function CartDrawer({
                 المتابعة للدفع
               </button>
             ) : (
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2">
+              {formError && (
+                <div role="alert" className="mb-2 rounded-xl border border-red-400/70 bg-red-950/60 px-3 py-2 text-xs font-extrabold text-red-200">{formError}</div>
+              )}
+              <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setStep('cart')}
@@ -2973,6 +2982,7 @@ function CartDrawer({
                 >
                   تأكيد الطلب ({formatEGP(grandTotal)})
                 </button>
+              </div>
               </div>
             )}
           </div>
