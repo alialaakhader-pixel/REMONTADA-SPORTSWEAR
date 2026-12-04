@@ -2566,6 +2566,14 @@ function CartDrawer({
   const [pin, setPin] = useState(null);
   const [formError, setFormError] = useState('');
   const [showMap, setShowMap] = useState(true);
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setPin((cur) => cur || { lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }),
+      () => {},
+      { timeout: 10000, maximumAge: 60000 }
+    );
+  }, []);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [paymentRef, setPaymentRef] = useState('');
   const [paymentProof, setPaymentProof] = useState('');
@@ -2614,7 +2622,6 @@ function CartDrawer({
       if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { fail('اكتب رقم الموبايل اللي حولت منه (11 رقم)'); return; }
       if (!paymentProof) { fail('ارفع صورة (سكرين شوت) التحويل'); return; }
     }
-    if (!pin) { setShowMap(true); fail('حدد موقع التوصيل على الخريطة أولاً (اضغط على الخريطة أو "استخدم موقعي الحالي")'); return; }
     if (printingTotal > 0 && namePrintingFee <= 0) { fail('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
     const missingPrintName = cartDetails.some((item) => {
       const option = getPrintOption(item);
@@ -2855,7 +2862,7 @@ function CartDrawer({
                     onClick={() => setShowMap((v) => !v)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
                   >
-                    {showMap ? 'إخفاء الخريطة' : 'حدد موقعك على الخريطة (مطلوب) *'}
+                    {showMap ? 'إخفاء الخريطة' : 'حدد موقعك على الخريطة (اختياري)'}
                   </button>
                   <button
                     type="button"
@@ -5716,8 +5723,15 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
 
 function OrderReceiptModal({ order, onClose, showTrackHint = false }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
+    <div className="fixed inset-0 z-[250] flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md">
       <div className="w-full max-w-xl rounded-3xl border border-[#0066FF]/50 bg-[#0A192F] p-6 text-white shadow-[0_0_50px_rgba(0,212,255,0.4)]">
+        {showTrackHint && (
+          <div className="mb-4 rounded-2xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-4 text-center">
+            <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
+            <div className="mt-2 text-base font-black text-emerald-300">تم تأكيد طلبك بنجاح ✓</div>
+            <div className="mt-1 text-[12px] font-bold text-white">رقم الطلب: {order.orderNumber}</div>
+          </div>
+        )}
         <div className="flex items-center justify-between border-b border-[#0066FF]/25 pb-4">
           <div className="flex items-center gap-2 text-[#0066FF]">
             <CheckCircle2 className="h-6 w-6" />
