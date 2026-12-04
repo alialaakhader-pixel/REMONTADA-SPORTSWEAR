@@ -27,6 +27,12 @@ const DEFAULT_CATEGORIES = [
   { id: 'pants-shorts', name: 'بناطيل وشورتات', description: 'بناطيل وشورتات رياضية' },
   { id: 'shoes', name: 'أحذية رياضية', description: 'أحذية التدريب والجري' },
   { id: 'accessories', name: 'إكسسوارات', description: 'شنط وجوارب وإكسسوارات رياضية' },
+  { id: 'tracksuits', name: 'ترنجات', description: 'ترنجات وبدل رياضية كاملة' },
+  { id: 'jackets', name: 'جاكيتات', description: 'جاكيتات وسترات رياضية' },
+  { id: 'kids', name: 'ملابس أطفال', description: 'ملابس رياضية للأطفال' },
+  { id: 'bags', name: 'شنط', description: 'شنط رياضية وحقائب ظهر' },
+  { id: 'socks', name: 'جوارب', description: 'جوارب رياضية' },
+  { id: 'equipment', name: 'معدات رياضية', description: 'كور ومعدات تدريب' },
 ];
 
 const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
@@ -1361,12 +1367,25 @@ function HomeView({
   ];
   const activeSlide = heroSlides[heroIndex];
   // كل صورة هنا مرتبطة مباشرة بالقسم الذي تصفه، دون صور جيم أو جري عشوائية.
-  const categoryTiles = [
+  const baseTiles = [
     { id: 'football-kits', title: 'أطقم كرة القدم', subtitle: 'تيشيرتات وأطقم الأندية والمنتخبات', image: IMG.catJersey, icon: '⚽', tint: 'from-blue-950/95 via-blue-900/35', glow: 'bg-sky-400/25' },
     { id: 'hoodies', title: 'هوديز وسويت شيرت', subtitle: 'قطع مريحة للتمرين والخروج', image: IMG.catHoodie, icon: '♟', tint: 'from-indigo-950/95 via-indigo-900/35', glow: 'bg-violet-400/25' },
     { id: 'shoes', title: 'أحذية رياضية', subtitle: 'أحذية للجري والتدريب والحركة', image: IMG.catShoe, icon: '👟', tint: 'from-cyan-950/95 via-cyan-900/35', glow: 'bg-cyan-300/25' },
     { id: 'accessories', title: 'شنط وإكسسوارات', subtitle: 'شنط رياضية ومستلزمات يومك', image: IMG.catBag, icon: '🎒', tint: 'from-slate-950/95 via-slate-800/40', glow: 'bg-blue-400/25' },
   ];
+  const categoryTiles = (store.categories || []).map((c) => {
+    const base = baseTiles.find((t) => t.id === c.id);
+    const icons = { tshirts: '👕', 'pants-shorts': '🩳', tracksuits: '🧥', jackets: '🧥', kids: '🧒', bags: '🎒', socks: '🧦', equipment: '🥅' };
+    return {
+      id: c.id,
+      title: c.name,
+      subtitle: c.description || base?.subtitle || '',
+      image: base?.image || '',
+      icon: base?.icon || icons[c.id] || '🏷️',
+      tint: base?.tint || 'from-blue-950/95 via-blue-900/55',
+      glow: base?.glow || 'bg-sky-400/25',
+    };
+  });
   const featureItems = [
     { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },
     { icon: <CheckCircle2 className="h-7 w-7" />, title: 'استبدال سهل', detail: 'خدمة ما بعد البيع' },
@@ -1430,7 +1449,7 @@ function HomeView({
               : visibleProducts.filter((p) => p.categoryId === tile.id).length;
             return (
               <button key={tile.id} onClick={() => goCategory(tile.id)} className="group relative min-h-[205px] overflow-hidden rounded-2xl border border-white/10 bg-[#07162d] text-right shadow-xl shadow-black/25 transition duration-300 hover:-translate-y-1 hover:border-sky-300/50 hover:shadow-sky-950/40 sm:min-h-[250px]">
-                <img src={tile.image} alt={tile.title} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-110 group-hover:saturate-125" />
+                {tile.image ? <img src={tile.image} alt={tile.title} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-110 group-hover:saturate-125" /> : <div className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
                 <div className={`absolute inset-0 bg-gradient-to-t ${tile.tint} to-transparent opacity-95`} />
                 <div className={`absolute -right-8 -top-8 h-36 w-36 rounded-full blur-3xl ${tile.glow}`} />
                 <div className="absolute left-3 top-3 origin-top-left scale-[0.48] opacity-90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] transition duration-300 group-hover:scale-[0.52]">
@@ -4154,6 +4173,22 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   const [description, setDescription] = useState('');
   const categories = store.categories || DEFAULT_CATEGORIES;
   const countFor = (id) => store.products.filter((p) => p.categoryId === id).length;
+  const [editId, setEditId] = useState('');
+  const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditDesc(cat.description || ''); };
+  const saveEdit = () => {
+    const clean = editName.trim();
+    if (!clean) { notify('اسم القسم مطلوب'); return; }
+    if (categories.some((c) => c.id !== editId && c.name.trim() === clean)) { notify('القسم موجود بالفعل'); return; }
+    setStore((prev) => ({ ...prev, categories: (prev.categories || DEFAULT_CATEGORIES).map((c) => c.id === editId ? { ...c, name: clean, description: editDesc.trim() } : c) }));
+    setEditId('');
+    notify('تم تعديل القسم');
+  };
+  const moveProduct = (productId, categoryId) => {
+    setStore((prev) => ({ ...prev, products: prev.products.map((p) => p.id === productId ? { ...p, categoryId } : p) }));
+    notify('تم نقل المنتج للقسم الجديد');
+  };
   const inputCls = `rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`;
 
   const addCategory = (e) => {
@@ -4191,13 +4226,41 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
         <h3 className="text-sm font-black">أقسام المتجر ({categories.length})</h3>
         {categories.map((cat) => (
           <div key={cat.id} className={`flex items-center justify-between rounded-2xl border border-[#0066FF]/25 p-4 text-xs ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/70'}`}>
+            {editId === cat.id ? (
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+                <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className={`${inputCls} min-w-0 flex-1`} />
+                <input type="text" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="وصف" className={`${inputCls} min-w-0 flex-1`} />
+                <div className="flex gap-2">
+                  <button type="button" onClick={saveEdit} className="rounded-lg bg-[#0066FF] px-3 py-2 text-xs font-black text-white">حفظ</button>
+                  <button type="button" onClick={() => setEditId('')} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-xs font-black text-[#A0AEC0]">إلغاء</button>
+                </div>
+              </div>
+            ) : (
+            <>
             <div>
               <div className="font-black text-[#0066FF]">{cat.name}</div>
               <div className="text-[#A0AEC0]">{countFor(cat.id)} منتج{cat.description ? ` — ${cat.description}` : ''}</div>
             </div>
+            <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => startEdit(cat)} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">تعديل</button>
             <button type="button" aria-label={`حذف ${cat.name}`} onClick={() => deleteCategory(cat)} className="rounded-lg border border-[#0066FF]/40 p-2 text-[#A0AEC0] hover:text-[#0066FF]">
               <Trash2 className="h-4 w-4" />
             </button>
+            </div>
+            </>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
+        <h3 className="text-sm font-black">توزيع المنتجات على الأقسام ({store.products.length})</h3>
+        {store.products.map((p) => (
+          <div key={p.id} className={`flex flex-col gap-2 rounded-2xl border border-[#0066FF]/25 p-3 text-xs sm:flex-row sm:items-center sm:justify-between ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/70'}`}>
+            <span className="min-w-0 break-words font-black">{p.title}</span>
+            <select value={categories.some((c) => c.id === p.categoryId) ? p.categoryId : ''} onChange={(e) => moveProduct(p.id, e.target.value)} className={`${inputCls} sm:w-56`}>
+              {!categories.some((c) => c.id === p.categoryId) && <option value="">بدون قسم - اختر قسماً</option>}
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
           </div>
         ))}
       </div>
