@@ -246,6 +246,7 @@ export async function saveStoreState(store, session) {
     theme: store.theme,
     settings: store.settings,
     sports: store.sports,
+    categories: store.categories,
     governorates: store.governorates,
     products: store.products,
     promotions: store.promotions,

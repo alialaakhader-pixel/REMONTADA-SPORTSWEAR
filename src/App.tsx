@@ -20,7 +20,7 @@ import { IMG } from './lib/img';
 
 const STORAGE_KEY = 'remontada_sportswear_pro_v6';
 
-const PRODUCT_CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   { id: 'hoodies', name: 'هوديز', description: 'هوديز وسويت شيرت' },
   { id: 'tshirts', name: 'تيشيرتات', description: 'تيشيرتات رياضية وكاجوال' },
   { id: 'football-kits', name: 'أطقم كرة القدم', description: 'أطقم الأندية والمنتخبات' },
@@ -28,6 +28,8 @@ const PRODUCT_CATEGORIES = [
   { id: 'shoes', name: 'أحذية رياضية', description: 'أحذية التدريب والجري' },
   { id: 'accessories', name: 'إكسسوارات', description: 'شنط وجوارب وإكسسوارات رياضية' },
 ];
+
+const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
 
 const DEFAULT_SPORTS = [
   { id: 'sport-football', name: 'كرة القدم', visible: true },
@@ -69,6 +71,7 @@ const INITIAL_STATE = {
     { id: 'gov-upper', name: 'محافظات الصعيد', fee: 105, active: true },
   ],
   sports: DEFAULT_SPORTS,
+  categories: DEFAULT_CATEGORIES,
   // تبدأ فارغة تماماً بدون أي منتجات أو عروض أو تقييمات أو طلبات أو مناديب وهميين
   products: [],
   promotions: [],
@@ -117,6 +120,9 @@ function normalizeStoreState(candidate, includePrivate = false) {
     sports: objectArray(source.sports).length
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
+    categories: objectArray(source.categories).length
+      ? objectArray(source.categories).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? ''), description: String(item.description ?? '') })).filter((item) => item.id && item.name)
+      : DEFAULT_CATEGORIES,
     governorates: objectArray(source.governorates).length
       ? objectArray(source.governorates).map((item) => ({
           ...item, id: String(item.id ?? ''), name: String(item.name ?? ''),
@@ -1777,7 +1783,7 @@ function ShopView({
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-3xl font-black">
-            {filterDiscountOnly ? 'العروض والخصومات' : (filterCategory === 'all' ? 'كل المنتجات' : (PRODUCT_CATEGORIES.find((c) => c.id === filterCategory)?.name || 'القسم'))}
+            {filterDiscountOnly ? 'العروض والخصومات' : (filterCategory === 'all' ? 'كل المنتجات' : ((store.categories || PRODUCT_CATEGORIES).find((c) => c.id === filterCategory)?.name || 'القسم'))}
           </h1>
         </div>
 
@@ -1809,7 +1815,7 @@ function ShopView({
         <div className="mb-3 text-sm font-black text-[#0066FF]">تصفح أقسام المتجر</div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => onSelectCategory('all')} className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${filterCategory === 'all' ? 'bg-[#0066FF] text-[#0A192F]' : 'border border-[#0066FF]/30'}`}>كل المنتجات</button>
-          {PRODUCT_CATEGORIES.map((category) => (
+          {(store.categories || PRODUCT_CATEGORIES).map((category) => (
             <button key={category.id} onClick={() => onSelectCategory(category.id)} className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${filterCategory === category.id ? 'bg-[#0066FF] text-[#0A192F]' : 'border border-[#0066FF]/30'}`}>
               {category.name}
             </button>
@@ -1838,7 +1844,7 @@ function ShopView({
               }`}
             >
               <option value="all">كل الأقسام</option>
-              {PRODUCT_CATEGORIES.map((category) => (
+              {(store.categories || PRODUCT_CATEGORIES).map((category) => (
                 <option key={category.id} value={category.id}>{category.name}</option>
               ))}
             </select>
@@ -3981,6 +3987,7 @@ function AdminGateAndDashboard({
           {[
             { id: 'products', label: 'المنتجات والمخزون', icon: Package },
             { id: 'stock', label: 'تعديل الكميات', icon: Package },
+            { id: 'categories', label: 'الأقسام', icon: SlidersHorizontal },
             { id: 'promotions', label: 'العروض الخاصة', icon: Percent },
             { id: 'orders', label: 'الطلبات وإثبات التوصيل', icon: BarChart3 },
             { id: 'analytics', label: 'التحليلات', icon: BarChart2 },
@@ -4101,6 +4108,10 @@ function AdminGateAndDashboard({
         <AdminStockManager store={store} setStore={setStore} isLight={isLight} notify={notify} />
       )}
 
+      {adminTab === 'categories' && (
+        <AdminCategoriesManager store={store} setStore={setStore} isLight={isLight} notify={notify} />
+      )}
+
       {adminTab === 'promotions' && (
         <AdminPromotionsEngine store={store} setStore={setStore} isLight={isLight} notify={notify} />
       )}
@@ -4130,6 +4141,62 @@ function AdminGateAndDashboard({
 // ============================================================================
 // 15. إدارة مناديب التوصيل (إضافة وحذف مناديب لتخصيص الطلبات لهم)
 // ============================================================================
+
+function AdminCategoriesManager({ store, setStore, isLight, notify }) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const categories = store.categories || DEFAULT_CATEGORIES;
+  const countFor = (id) => store.products.filter((p) => p.categoryId === id).length;
+  const inputCls = `rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`;
+
+  const addCategory = (e) => {
+    e.preventDefault();
+    const clean = name.trim();
+    if (!clean) return;
+    if (categories.some((c) => c.name.trim() === clean)) { notify('القسم موجود بالفعل'); return; }
+    const created = { id: `cat-${Date.now()}`, name: clean, description: description.trim() };
+    setStore((prev) => ({ ...prev, categories: [...(prev.categories || DEFAULT_CATEGORIES), created] }));
+    setName('');
+    setDescription('');
+    notify(`تمت إضافة القسم "${clean}"`);
+  };
+
+  const deleteCategory = (cat) => {
+    const used = countFor(cat.id);
+    if (used > 0) { notify(`لا يمكن حذف "${cat.name}" لأن فيه ${used} منتج. انقل المنتجات لقسم آخر أولاً.`); return; }
+    if (categories.length <= 1) { notify('لازم يفضل قسم واحد على الأقل'); return; }
+    if (!window.confirm(`حذف القسم "${cat.name}"؟`)) return;
+    setStore((prev) => ({ ...prev, categories: (prev.categories || DEFAULT_CATEGORIES).filter((c) => c.id !== cat.id) }));
+    notify(`تم حذف القسم "${cat.name}"`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <form onSubmit={addCategory} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
+        <h3 className="text-base font-black text-[#0066FF]">إضافة قسم جديد</h3>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <input type="text" required placeholder="اسم القسم *" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+          <input type="text" placeholder="وصف مختصر (اختياري)" value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} />
+          <button type="submit" className="rounded-xl bg-[#0066FF] px-5 py-2.5 text-xs font-black text-[#0A192F]">+ إضافة القسم</button>
+        </div>
+      </form>
+      <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
+        <h3 className="text-sm font-black">أقسام المتجر ({categories.length})</h3>
+        {categories.map((cat) => (
+          <div key={cat.id} className={`flex items-center justify-between rounded-2xl border border-[#0066FF]/25 p-4 text-xs ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/70'}`}>
+            <div>
+              <div className="font-black text-[#0066FF]">{cat.name}</div>
+              <div className="text-[#A0AEC0]">{countFor(cat.id)} منتج{cat.description ? ` — ${cat.description}` : ''}</div>
+            </div>
+            <button type="button" aria-label={`حذف ${cat.name}`} onClick={() => deleteCategory(cat)} className="rounded-lg border border-[#0066FF]/40 p-2 text-[#A0AEC0] hover:text-[#0066FF]">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function AdminDeliveryAgentsManager({ store, setStore, isLight, notify }) {
   const [name, setName] = useState('');
@@ -4310,7 +4377,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
   const [title, setTitle] = useState('');
   const [brand, setBrand] = useState('REMONTADA');
   const [sportId, setSportId] = useState(store.sports[0]?.id || '');
-  const [categoryId, setCategoryId] = useState('hoodies');
+  const [categoryId, setCategoryId] = useState((store.categories || PRODUCT_CATEGORIES)[0]?.id || 'hoodies');
   const [gender, setGender] = useState('unisex');
   const [basePrice, setBasePrice] = useState('');
   const [description, setDescription] = useState('');
@@ -4467,7 +4534,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           >
-            {PRODUCT_CATEGORIES.map((category) => (
+            {(store.categories || PRODUCT_CATEGORIES).map((category) => (
               <option key={category.id} value={category.id}>{category.name}</option>
             ))}
           </select>
