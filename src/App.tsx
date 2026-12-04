@@ -647,27 +647,39 @@ export default function App() {
   const productsRef = useRef(store.products);
   productsRef.current = store.products;
   const histInit = useRef(false);
+  const keyCounter = useRef(0);
+  const curKey = useRef(0);
+  const scrollMap = useRef({});
+  const nextKey = () => { keyCounter.current += 1; curKey.current = keyCounter.current; return keyCounter.current; };
+  useEffect(() => {
+    const onScroll = () => { scrollMap.current[curKey.current] = window.scrollY; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   // زر الرجوع: كل صفحة/منتج/سلة تضيف خطوة في سجل المتصفح فيرجع المستخدم خطوة داخل الموقع بدل الخروج
   useEffect(() => {
     try {
       if (!histInit.current) {
         histInit.current = true;
-        history.replaceState({ ...(history.state || {}), page: activePage }, '');
+        history.replaceState({ ...(history.state || {}), page: activePage, k: nextKey() }, '');
         return;
       }
       if (history.state?.page === activePage) return;
-      history.pushState({ page: activePage }, '', window.location.pathname + window.location.search);
+      history.pushState({ page: activePage, k: nextKey() }, '', window.location.pathname + window.location.search);
     } catch { /* ignore */ }
   }, [activePage]);
   useEffect(() => {
     try {
-      if (isCartOpen && !history.state?.cart) history.pushState({ page: pageRef.current, cart: true }, '');
+      if (isCartOpen && !history.state?.cart) history.pushState({ page: pageRef.current, cart: true, k: nextKey() }, '');
     } catch { /* ignore */ }
   }, [isCartOpen]);
   useEffect(() => {
     const onPop = (e) => {
       const st = e.state || {};
       const page = st.page || 'home';
+      if (st.k) curKey.current = st.k;
+      const y = scrollMap.current[st.k] || 0;
+      [30, 150, 400].forEach((ms) => setTimeout(() => window.scrollTo(0, y), ms));
       setActivePage(page);
       setIsCartOpen(!!st.cart);
       setMenuOpen(false);
@@ -690,8 +702,8 @@ export default function App() {
   const setSelectedProductModal = (p) => {
     setSelectedProductModalState(p);
     try {
-      if (p) history.pushState({ page: pageRef.current, p: p.id }, '', `#/p/${p.id}`);
-      else if (window.location.hash.startsWith('#/p/')) history.replaceState({ page: pageRef.current }, '', window.location.pathname + window.location.search);
+      if (p) history.pushState({ page: pageRef.current, p: p.id, k: nextKey() }, '', `#/p/${p.id}`);
+      else if (window.location.hash.startsWith('#/p/')) history.replaceState({ page: pageRef.current, k: curKey.current }, '', window.location.pathname + window.location.search);
     } catch { /* ignore */ }
   };
   // فتح منتج مباشرة من رابط مشاركة
@@ -2502,6 +2514,14 @@ function CartDrawer({
   notify,
 }) {
   const [step, setStep] = useState('cart');
+  useEffect(() => {
+    try { if (step === 'checkout' && !history.state?.co) history.pushState({ ...(history.state || {}), co: true }, ''); } catch { /* ignore */ }
+  }, [step]);
+  useEffect(() => {
+    const onPop = (e) => { if (!e.state?.co) setStep('cart'); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
 
