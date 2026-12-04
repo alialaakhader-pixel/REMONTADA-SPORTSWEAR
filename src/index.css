@@ -280,6 +280,11 @@ header {
     width: 34px;
     height: 36px;
   }
+  header > div.mx-auto > div > button:last-child {
+    width: auto;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
 }
 @media (max-width: 340px) {
   header > div.mx-auto > div > button[aria-label="المفضلة"] {
