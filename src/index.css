@@ -262,7 +262,9 @@ header {
 }
 @media (max-width: 380px) {
   header > div.mx-auto {
-    height: 62px;
+    min-height: 62px;
+    height: auto;
+    row-gap: 6px;
     gap: 5px;
     padding-inline: 9px;
   }
