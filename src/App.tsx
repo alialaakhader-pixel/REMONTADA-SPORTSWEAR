@@ -9,7 +9,7 @@ import {
   CheckCircle2, Sun, Moon, User, Scale, Eye, Ruler, Star,
   Lock, KeyRound, Camera, CheckSquare, Copy, Download,
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
-  RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2
+  RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu
 } from 'lucide-react';
 import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, readCustomerSession, signInCustomerWithGoogle, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
 import { IMG } from './lib/img';
@@ -21,19 +21,14 @@ import { IMG } from './lib/img';
 const STORAGE_KEY = 'remontada_sportswear_pro_v6';
 
 const DEFAULT_CATEGORIES = [
-  { id: 'hoodies', name: 'هوديز', description: 'هوديز وسويت شيرت' },
-  { id: 'tshirts', name: 'تيشيرتات', description: 'تيشيرتات رياضية وكاجوال' },
-  { id: 'football-kits', name: 'أطقم كرة القدم', description: 'أطقم الأندية والمنتخبات' },
-  { id: 'pants-shorts', name: 'بناطيل وشورتات', description: 'بناطيل وشورتات رياضية' },
-  { id: 'shoes', name: 'أحذية رياضية', description: 'أحذية التدريب والجري' },
-  { id: 'accessories', name: 'إكسسوارات', description: 'شنط وجوارب وإكسسوارات رياضية' },
-  { id: 'tracksuits', name: 'ترنجات', description: 'ترنجات وبدل رياضية كاملة' },
-  { id: 'jackets', name: 'جاكيتات', description: 'جاكيتات وسترات رياضية' },
-  { id: 'kids', name: 'ملابس أطفال', description: 'ملابس رياضية للأطفال' },
-  { id: 'bags', name: 'شنط', description: 'شنط رياضية وحقائب ظهر' },
-  { id: 'socks', name: 'جوارب', description: 'جوارب رياضية' },
-  { id: 'equipment', name: 'معدات رياضية', description: 'كور ومعدات تدريب' },
+  { id: 'tracksuits', name: 'ترنجات', description: '', icon: '🧥', image: '' },
+  { id: 'football-kits', name: 'تيشرتات أندية ومنتخبات', description: '', icon: '⚽', image: '' },
+  { id: 'tracks', name: 'تراكات', description: '', icon: '👖', image: '' },
+  { id: 'shoes', name: 'أحذية رياضية', description: '', icon: '👟', image: '' },
+  { id: 'equipment', name: 'أدوات رياضية', description: '', icon: '🥅', image: '' },
 ];
+const LEGACY_CATEGORY_MAP = { hoodies: 'tracksuits', tshirts: 'football-kits', 'pants-shorts': 'tracks', accessories: 'equipment', bags: 'equipment', socks: 'equipment', jackets: 'tracksuits', kids: 'tracksuits' };
+
 
 const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
 
@@ -113,6 +108,10 @@ function normalizeStoreState(candidate, includePrivate = false) {
       lowStockThreshold: Number.isFinite(Number(variant.lowStockThreshold)) ? Number(variant.lowStockThreshold) : 3,
     })),
   }));
+  {
+    const knownCats = objectArray(source.categories).length ? objectArray(source.categories).map((c) => String(c.id ?? '')) : DEFAULT_CATEGORIES.map((c) => c.id);
+    products.forEach((pr) => { if (pr.categoryId && !knownCats.includes(pr.categoryId) && LEGACY_CATEGORY_MAP[pr.categoryId] && knownCats.includes(LEGACY_CATEGORY_MAP[pr.categoryId])) pr.categoryId = LEGACY_CATEGORY_MAP[pr.categoryId]; });
+  }
   const sourceSettings = source.settings && typeof source.settings === 'object' && !Array.isArray(source.settings)
     ? source.settings : {};
   const customer = source.customerProfile && typeof source.customerProfile === 'object' && !Array.isArray(source.customerProfile)
@@ -127,7 +126,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
     categories: objectArray(source.categories).length
-      ? objectArray(source.categories).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? ''), description: String(item.description ?? '') })).filter((item) => item.id && item.name)
+      ? objectArray(source.categories).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? ''), description: String(item.description ?? ''), icon: String(item.icon ?? ''), image: String(item.image ?? '') })).filter((item) => item.id && item.name)
       : DEFAULT_CATEGORIES,
     governorates: objectArray(source.governorates).length
       ? objectArray(source.governorates).map((item) => ({
@@ -609,6 +608,8 @@ export default function App() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [isSizeFinderOpen, setIsSizeFinderOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [selectedProductModal, setSelectedProductModalState] = useState(null);
   const [recentIds, setRecentIds] = useState(() => { try { return JSON.parse(localStorage.getItem('remontada_recent') || '[]'); } catch { return []; } });
   const [bestsellerTitles, setBestsellerTitles] = useState([]);
@@ -641,11 +642,56 @@ export default function App() {
     } catch { /* ignore */ }
   }, [selectedProductModal]);
   // يفتح المنتج ويحدّث الرابط ليكون قابلاً للمشاركة (#/p/<id>)
+  const pageRef = useRef(activePage);
+  pageRef.current = activePage;
+  const productsRef = useRef(store.products);
+  productsRef.current = store.products;
+  const histInit = useRef(false);
+  // زر الرجوع: كل صفحة/منتج/سلة تضيف خطوة في سجل المتصفح فيرجع المستخدم خطوة داخل الموقع بدل الخروج
+  useEffect(() => {
+    try {
+      if (!histInit.current) {
+        histInit.current = true;
+        history.replaceState({ ...(history.state || {}), page: activePage }, '');
+        return;
+      }
+      if (history.state?.page === activePage) return;
+      history.pushState({ page: activePage }, '', window.location.pathname + window.location.search);
+    } catch { /* ignore */ }
+  }, [activePage]);
+  useEffect(() => {
+    try {
+      if (isCartOpen && !history.state?.cart) history.pushState({ page: pageRef.current, cart: true }, '');
+    } catch { /* ignore */ }
+  }, [isCartOpen]);
+  useEffect(() => {
+    const onPop = (e) => {
+      const st = e.state || {};
+      const page = st.page || 'home';
+      setActivePage(page);
+      setIsCartOpen(!!st.cart);
+      setMenuOpen(false);
+      const prod = st.p ? (productsRef.current || []).find((x) => String(x.id) === String(st.p)) : null;
+      setSelectedProductModalState(prod || null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  // رابط الإدارة المخفي: /#/admin  وعامل التوصيل: /#/courier
+  useEffect(() => {
+    const route = () => {
+      if (window.location.hash === '#/admin') setActivePage('admin');
+      else if (window.location.hash === '#/courier') setActivePage('courier');
+    };
+    route();
+    window.addEventListener('hashchange', route);
+    return () => window.removeEventListener('hashchange', route);
+  }, []);
   const setSelectedProductModal = (p) => {
     setSelectedProductModalState(p);
     try {
-      if (p) window.location.hash = `#/p/${p.id}`;
-      else if (window.location.hash.startsWith('#/p/')) history.replaceState(null, '', window.location.pathname);
+      if (p) history.pushState({ page: pageRef.current, p: p.id }, '', `#/p/${p.id}`);
+      else if (window.location.hash.startsWith('#/p/')) history.replaceState({ page: pageRef.current }, '', window.location.pathname + window.location.search);
     } catch { /* ignore */ }
   };
   // فتح منتج مباشرة من رابط مشاركة
@@ -936,168 +982,84 @@ export default function App() {
 
       {/* الهيدر الثابت */}
       <header
-        className={`sticky top-0 z-40 border-b border-white/10 backdrop-blur-xl ${
-          isLight ? 'bg-[#F3F8FF]/90' : 'bg-[#0A192F]/90'
-        }`}
+        className={`sticky top-0 z-40 border-b border-white/10 backdrop-blur-xl ${isLight ? 'bg-[#F3F8FF]/95' : 'bg-[#0A192F]/95'}`}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <button onClick={() => setActivePage('home')} className="text-right focus:outline-none">
-            <RemontadaOfficialLogo
-              variant="header"
-              customImage={store.settings.customHeroImage}
-              isLight={isLight}
-            />
+        <div dir="ltr" className="flex h-14 w-full items-center justify-between gap-2 px-3" style={{ maxWidth: '80rem', margin: '0 auto' }}>
+          <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#0066FF]">
+            <Menu className="h-6 w-6" />
           </button>
-
-          <nav className="hidden items-center gap-1.5 lg:flex">
-            {[
-              { id: 'home', label: 'الرئيسية' },
-              { id: 'category-tshirts', label: 'ملابس رجالي' },
-              { id: 'category-hoodies', label: 'هوديز' },
-              { id: 'category-football-kits', label: 'أطقم كرة القدم' },
-              { id: 'category-pants-shorts', label: 'ترنجات' },
-              { id: 'category-offers', label: 'عروض' },
-              { id: 'shop', label: 'تسوق الآن' },
-              { id: 'track', label: 'تتبع طلبك' },
-            ].map((item) => (
-              <button
-                key={item.id}
-                onClick={() => {
-                  if (item.id === 'shop') { setFilterCategory('all'); setFilterDiscountOnly(false); }
-                  if (item.id === 'category-offers') { setFilterCategory('all'); setFilterDiscountOnly(true); }
-                  else if (item.id.startsWith('category-')) { setFilterCategory(item.id.slice('category-'.length)); setFilterDiscountOnly(false); }
-                  setActivePage(item.id);
-                }}
-                className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
-                  activePage === item.id
-                    ? 'bg-[#0066FF] text-[#0A192F] shadow-[0_0_20px_rgba(0,212,255,0.5)]'
-                    : isLight
-                    ? 'text-[#3B5278] hover:bg-[#0066FF]/15 hover:text-[#0A192F]'
-                    : 'text-[#A0AEC0] hover:bg-[#0A192F] hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          {/* شريط البحث الذكي */}
-          <div className="relative order-3 w-full sm:order-none sm:w-52 xl:w-64">
-            <Search className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-[#0066FF]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (activePage === 'home' && e.target.value.trim()) setActivePage('shop');
-              }}
-              placeholder="ابحث عن منتجك المفضل..."
-              className={`w-full rounded-xl border border-[#0066FF]/35 py-2 pr-10 pl-4 text-xs outline-none transition focus:border-[#0066FF] ${
-                isLight
-                  ? 'bg-white text-[#0A192F] placeholder-[#5A7194]'
-                  : 'bg-[#0A192F]/55 text-white placeholder-[#A0AEC0]'
-              }`}
-            />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsSizeFinderOpen(true)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/40 px-3 py-2 text-xs font-extrabold text-[#0066FF] transition hover:border-[#0066FF] ${
-                isLight ? 'bg-white' : 'bg-[#0A192F]/70'
-              }`}
-              title="حاسبة المقاس (ملابس وأحذية)"
-            >
-              <Ruler className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">حاسبة المقاس</span>
+          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex min-w-0 flex-1 items-center justify-center focus:outline-none">
+            <span className="block origin-center scale-[.8] sm:scale-100">
+              <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
+            </span>
+          </button>
+          <div className="flex shrink-0 items-center">
+            <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF]">
+              <Search className="h-5 w-5" />
             </button>
+            <button onClick={() => setIsCartOpen(true)} aria-label="سلة المشتريات" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF]">
+              <ShoppingBag className="h-5 w-5" />
+              {totalCartCount > 0 && (
+                <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0066FF] px-1 text-[10px] font-black text-white">{totalCartCount}</span>
+              )}
+            </button>
+          </div>
+        </div>
+        {(searchOpen || searchQuery) && (
+          <div className="px-3 pb-2.5">
+            <div className="relative mx-auto max-w-xl">
+              <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#0066FF]" />
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (activePage === 'home' && e.target.value.trim()) setActivePage('shop');
+                }}
+                placeholder="ابحث عن منتج..."
+                className={`h-9 w-full rounded-xl border border-[#0066FF]/35 pr-9 pl-9 text-xs outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F] placeholder-[#5A7194]' : 'bg-[#0A192F]/70 text-white placeholder-[#A0AEC0]'}`}
+              />
+              <button onClick={() => { setSearchQuery(''); setSearchOpen(false); }} aria-label="إغلاق البحث" className="absolute top-1/2 left-2 -translate-y-1/2 p-1 text-[#A0AEC0]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
 
+      {menuOpen && (
+        <div className="fixed inset-0 z-[180]" dir="rtl">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setMenuOpen(false)} />
+          <nav className={`absolute right-0 top-0 flex h-full w-72 max-w-[85vw] flex-col gap-1 overflow-y-auto border-l border-[#0066FF]/30 p-4 ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-black text-[#0066FF]">القائمة</span>
+              <button onClick={() => setMenuOpen(false)} aria-label="إغلاق" className="rounded-lg p-2 text-[#0066FF]"><X className="h-5 w-5" /></button>
+            </div>
+            {[
+              { label: 'الرئيسية', go: () => setActivePage('home') },
+              { label: 'المتجر', go: () => { setFilterCategory('all'); setFilterDiscountOnly(false); setActivePage('shop'); } },
+              { label: 'طلباتي وتقييمي', go: () => setActivePage('account') },
+            ].map((it) => (
+              <button key={it.label} onClick={() => { it.go(); setMenuOpen(false); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">{it.label}</button>
+            ))}
+            <div className="mt-2 px-3 text-[11px] font-black text-[#A0AEC0]">الأقسام</div>
+            {(store.categories || []).map((c) => (
+              <button key={c.id} onClick={() => { setFilterSport('all'); setSearchQuery(''); setFilterCategory(c.id); setFilterDiscountOnly(false); setActivePage('category-' + c.id); setMenuOpen(false); }} className="rounded-xl px-3 py-2.5 text-right text-sm font-bold hover:bg-[#0066FF]/15">{c.name}</button>
+            ))}
+            <div className="mt-2 border-t border-[#0066FF]/20 pt-2" />
             {compareIds.length > 0 && (
-              <button
-                onClick={() => setIsCompareOpen(true)}
-                className="relative rounded-xl border border-[#0066FF]/45 bg-[#0A192F] p-2.5 text-[#0066FF]"
-                title="مقارنة المنتجات"
-              >
-                <Scale className="h-4 w-4" />
-                <span className="absolute -top-1.5 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0066FF] text-[10px] font-black text-[#0A192F]">
-                  {compareIds.length}
-                </span>
+              <button onClick={() => { setIsCompareOpen(true); setMenuOpen(false); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">مقارنة المنتجات ({compareIds.length})</button>
+            )}
+            <button onClick={() => { toggleTheme(); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">{isLight ? 'الوضع الليلي' : 'الوضع النهاري'}</button>
+            {(adminSession?.access_token || activePage === 'admin') && (
+              <button onClick={() => { setActivePage('admin'); setMenuOpen(false); }} className="mt-1 flex items-center gap-2 rounded-xl bg-[#0066FF] px-3 py-3 text-right text-sm font-black text-white">
+                <Shield className="h-4 w-4" /> الإدارة{lowStockAlerts.length > 0 ? ` (${lowStockAlerts.length})` : ''}
               </button>
             )}
-
-            <button
-              onClick={toggleTheme}
-              className={`rounded-xl border border-[#0066FF]/35 p-2.5 text-[#0066FF] transition hover:border-[#0066FF] ${
-                isLight ? 'bg-white' : 'bg-[#0A192F]/60'
-              }`}
-              title={isLight ? 'الوضع الليلي' : 'الوضع النهاري'}
-            >
-              {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            </button>
-
-            <button
-              onClick={() => setActivePage('account')}
-              className={`rounded-xl border border-[#0066FF]/35 p-2.5 text-[#0066FF] transition hover:border-[#0066FF] ${
-                isLight ? 'bg-white' : 'bg-[#0A192F]/60'
-              }`}
-              title="طلباتي وتأكيد الاستلام"
-            >
-              <User className="h-4 w-4" />
-            </button>
-
-            <button
-              onClick={() => setIsCartOpen(true)}
-              className={`relative rounded-xl border border-[#0066FF]/35 p-2.5 text-[#0066FF] transition hover:border-[#0066FF] ${
-                isLight ? 'bg-white' : 'bg-[#0A192F]/60'
-              }`}
-              title="سلة المشتريات"
-            >
-              <ShoppingBag className="h-4 w-4" />
-              {totalCartCount > 0 && (
-                <span className="absolute -top-1.5 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0066FF] text-[10px] font-black text-[#0A192F]">
-                  {totalCartCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActivePage('admin')}
-              className={`relative inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black transition ${
-                activePage === 'admin'
-                  ? 'bg-white text-[#0A192F] shadow-[0_0_24px_rgba(255,255,255,0.6)]'
-                  : 'bg-[#0066FF] text-[#0A192F] shadow-[0_0_22px_rgba(0,212,255,0.55)] hover:bg-[#0066FF]'
-              }`}
-            >
-              <Shield className="h-4 w-4" />
-              <span>الإدارة</span>
-              {lowStockAlerts.length > 0 && (
-                <span className="absolute -top-1.5 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#0A192F] bg-[#0066FF] text-[10px] font-black text-[#0A192F]">
-                  {lowStockAlerts.length}
-                </span>
-              )}
-            </button>
-          </div>
+          </nav>
         </div>
-
-        {/* شريط تنقل سريع للموبايل */}
-        <div className="flex items-center justify-around border-t border-[#0066FF]/15 px-2 py-2 lg:hidden text-[11px] font-bold">
-          <button onClick={() => setActivePage('home')} className={activePage === 'home' ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
-            الرئيسية
-          </button>
-          <button onClick={() => { setFilterCategory('all'); setActivePage('shop'); }} className={activePage === 'shop' || activePage.startsWith('category-') ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
-            المتجر
-          </button>
-          <button onClick={() => setActivePage('account')} className={activePage === 'account' ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
-            طلباتي وتقييمي
-          </button>
-          <button onClick={() => setActivePage('track')} className={activePage === 'track' ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
-            تتبع طلبك
-          </button>
-          <button onClick={() => setActivePage('courier')} className={activePage === 'courier' ? 'text-[#0066FF]' : 'text-[#A0AEC0]'}>
-            عامل التوصيل
-          </button>
-        </div>
-      </header>
+      )}
 
       {/* ====================================================================
           محتوى الصفحات
@@ -1362,30 +1324,17 @@ function HomeView({
   const visibleProducts = (store.products || []).filter((p) => p.isActive);
   const heroSlides = [
     { title: '', subtitle: '', image: 'https://raw.githubusercontent.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/main/456515738_1795534317548662.jpg', cta: 'SHOP NOW', category: 'all' },
-    { title: 'YOUR GAME. YOUR STYLE.', subtitle: 'اختار التيشيرت الرياضي المناسب ليومك', image: IMG.jersey, cta: 'اكتشف التيشيرتات', category: 'tshirts' },
-    { title: 'BUILT FOR EVERY MOVE', subtitle: 'هوديز مريحة لإطلالة رياضية متكاملة', image: IMG.hoodie, cta: 'اكتشف الهوديز', category: 'hoodies' },
+    { title: 'YOUR GAME. YOUR STYLE.', subtitle: 'اختار التيشيرت الرياضي المناسب ليومك', image: IMG.jersey, cta: 'اكتشف التيشيرتات', category: 'football-kits' },
+    { title: 'BUILT FOR EVERY MOVE', subtitle: 'هوديز مريحة لإطلالة رياضية متكاملة', image: IMG.hoodie, cta: 'اكتشف الهوديز', category: 'tracksuits' },
   ];
   const activeSlide = heroSlides[heroIndex];
   // كل صورة هنا مرتبطة مباشرة بالقسم الذي تصفه، دون صور جيم أو جري عشوائية.
-  const baseTiles = [
-    { id: 'football-kits', title: 'أطقم كرة القدم', subtitle: 'تيشيرتات وأطقم الأندية والمنتخبات', image: IMG.catJersey, icon: '⚽', tint: 'from-blue-950/95 via-blue-900/35', glow: 'bg-sky-400/25' },
-    { id: 'hoodies', title: 'هوديز وسويت شيرت', subtitle: 'قطع مريحة للتمرين والخروج', image: IMG.catHoodie, icon: '♟', tint: 'from-indigo-950/95 via-indigo-900/35', glow: 'bg-violet-400/25' },
-    { id: 'shoes', title: 'أحذية رياضية', subtitle: 'أحذية للجري والتدريب والحركة', image: IMG.catShoe, icon: '👟', tint: 'from-cyan-950/95 via-cyan-900/35', glow: 'bg-cyan-300/25' },
-    { id: 'accessories', title: 'شنط وإكسسوارات', subtitle: 'شنط رياضية ومستلزمات يومك', image: IMG.catBag, icon: '🎒', tint: 'from-slate-950/95 via-slate-800/40', glow: 'bg-blue-400/25' },
-  ];
-  const categoryTiles = (store.categories || []).map((c) => {
-    const base = baseTiles.find((t) => t.id === c.id);
-    const icons = { tshirts: '👕', 'pants-shorts': '🩳', tracksuits: '🧥', jackets: '🧥', kids: '🧒', bags: '🎒', socks: '🧦', equipment: '🥅' };
-    return {
-      id: c.id,
-      title: c.name,
-      subtitle: c.description || base?.subtitle || '',
-      image: base?.image || '',
-      icon: base?.icon || icons[c.id] || '🏷️',
-      tint: base?.tint || 'from-blue-950/95 via-blue-900/55',
-      glow: base?.glow || 'bg-sky-400/25',
-    };
-  });
+  const categoryTiles = (store.categories || []).map((c) => ({
+    id: c.id,
+    title: c.name,
+    image: c.image || '',
+    icon: c.icon || '🏷️',
+  }));
   const featureItems = [
     { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },
     { icon: <CheckCircle2 className="h-7 w-7" />, title: 'استبدال سهل', detail: 'خدمة ما بعد البيع' },
@@ -1426,49 +1375,7 @@ function HomeView({
         <button aria-label="الشريحة التالية" onClick={() => setHeroIndex((heroIndex + 1) % heroSlides.length)} className="absolute right-3 top-1/2 flex items-center gap-2 rounded-full border border-white/25 bg-[#061026]/75 px-3 py-2.5 text-xs font-black text-white shadow-xl backdrop-blur-md transition hover:translate-x-1 hover:border-sky-300 hover:bg-blue-700 sm:right-6 sm:px-4"><span className="hidden sm:inline">التالي</span><span className="text-xl leading-none">›</span></button>
       </section>
 
-      <section className={`border-b ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#f8fafc] text-[#101a2c]'}`}>
-        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
-          {featureItems.map((item) => (
-            <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
-              <span className="text-[#087cf0]">{item.icon}</span>
-              <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className="mt-1 block text-[10px] text-slate-500 sm:text-xs">{item.detail}</small></span>
-            </div>
-          ))}
-        </div>
-      </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-10 sm:py-14">
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div><p className="text-xs font-black uppercase tracking-[.22em] text-sky-500">SHOP BY CATEGORY</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">تسوق حسب القسم</h2><p className={`mt-1 text-sm ${mutedClass}`}>اختار القسم وشوف المنتجات المتاحة فيه</p></div>
-          <button onClick={() => onNavigate('shop')} className="shrink-0 text-xs font-black text-sky-500 hover:text-sky-300">كل المنتجات ←</button>
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {categoryTiles.map((tile) => {
-            const count = tile.id === 'offers'
-              ? visibleProducts.filter((p) => getEffectivePrice(p.basePrice, p.id, p.sportId, store.promotions).hasDiscount).length
-              : visibleProducts.filter((p) => p.categoryId === tile.id).length;
-            return (
-              <button key={tile.id} onClick={() => goCategory(tile.id)} className="group relative min-h-[205px] overflow-hidden rounded-2xl border border-white/10 bg-[#07162d] text-right shadow-xl shadow-black/25 transition duration-300 hover:-translate-y-1 hover:border-sky-300/50 hover:shadow-sky-950/40 sm:min-h-[250px]">
-                {tile.image ? <img src={tile.image} alt={tile.title} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-110 group-hover:saturate-125" /> : <div className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
-                <div className={`absolute inset-0 bg-gradient-to-t ${tile.tint} to-transparent opacity-95`} />
-                <div className={`absolute -right-8 -top-8 h-36 w-36 rounded-full blur-3xl ${tile.glow}`} />
-                <div className="absolute left-3 top-3 origin-top-left scale-[0.48] opacity-90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] transition duration-300 group-hover:scale-[0.52]">
-                  <RemontadaOfficialLogo variant="header" />
-                </div>
-                <span className="absolute right-3 top-3 rounded-xl border border-white/25 bg-[#061026]/65 px-3 py-2 text-sm text-white shadow-lg backdrop-blur-md">{tile.icon}</span>
-                <span className="absolute inset-x-3 bottom-3 text-white">
-                  <strong className="block text-base font-black sm:text-lg">{tile.title}</strong>
-                  <small className="mt-1 block text-[10px] text-white/80 sm:text-xs">{tile.subtitle}</small>
-                  <span className="mt-3 flex items-center justify-between gap-2 text-[10px] font-bold text-sky-200">
-                    <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-1.5 backdrop-blur-sm">{count} منتج متاح</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-500 px-3 py-2 font-black text-white shadow-lg shadow-sky-950/40 transition duration-300 group-hover:-translate-x-1 group-hover:bg-blue-400">اكتشف القسم <span aria-hidden="true">←</span></span>
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
 
       {activePromotions.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-10">
@@ -1536,10 +1443,32 @@ function HomeView({
         )}
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 pb-16">
-        <div className="relative overflow-hidden rounded-3xl bg-[#0c2c59] p-7 sm:p-10">
-          <img src={IMG.shoe} alt="" loading="lazy" className="absolute inset-y-0 left-0 h-full w-1/2 object-cover opacity-35" />
-          <div className="relative max-w-xl"><p className="text-xs font-black tracking-widest text-sky-300">FIND YOUR FIT</p><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">اختار المقاس المناسب بثقة</h2><p className="mt-2 text-sm leading-7 text-white/80">استخدم حاسبة المقاسات للملابس والأحذية قبل ما تضيف المنتج للسلة.</p><button onClick={onOpenSizeFinder} className="mt-5 rounded-xl bg-white px-5 py-3 text-xs font-black text-[#0c2c59] transition hover:bg-sky-100">افتح حاسبة المقاس</button></div>
+      <section aria-label="الأقسام" className={`${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-3 pb-4`}>
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {categoryTiles.map((tile, i) => (
+            <button
+              key={tile.id}
+              onClick={() => goCategory(tile.id)}
+              className={`relative flex h-24 items-end overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition hover:-translate-y-0.5 hover:border-sky-300/60 sm:h-28 ${i === categoryTiles.length - 1 && categoryTiles.length % 2 === 1 ? 'col-span-2 sm:col-span-1' : ''}`}
+            >
+              {tile.image
+                ? <img src={tile.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                : <span className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
+              <span className="absolute inset-0 bg-gradient-to-t from-[#061026]/90 via-[#061026]/35 to-transparent" />
+              <span className="absolute right-2.5 top-2 text-2xl drop-shadow">{tile.icon}</span>
+              <strong className="relative z-10 block w-full px-3 pb-2.5 text-sm font-black leading-tight text-white drop-shadow sm:text-base">{tile.title}</strong>
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className={`border-b ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#f8fafc] text-[#101a2c]'}`}>
+        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
+          {featureItems.map((item) => (
+            <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
+              <span className="text-[#087cf0]">{item.icon}</span>
+              <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className="mt-1 block text-[10px] text-slate-500 sm:text-xs">{item.detail}</small></span>
+            </div>
+          ))}
         </div>
       </section>
     </div>
@@ -4447,7 +4376,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
   const [title, setTitle] = useState('');
   const [brand, setBrand] = useState('REMONTADA');
   const [sportId, setSportId] = useState(store.sports[0]?.id || '');
-  const [categoryId, setCategoryId] = useState((store.categories || PRODUCT_CATEGORIES)[0]?.id || 'hoodies');
+  const [categoryId, setCategoryId] = useState((store.categories || PRODUCT_CATEGORIES)[0]?.id || 'tracksuits');
   const [gender, setGender] = useState('unisex');
   const [basePrice, setBasePrice] = useState('');
   const [description, setDescription] = useState('');
@@ -4875,7 +4804,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                         setTitle(p.title);
                         setBrand(p.brand || '');
                         setSportId(p.sportId || '');
-                        setCategoryId(p.categoryId || 'hoodies');
+                        setCategoryId(p.categoryId || 'tracksuits');
                         setGender(p.gender || 'unisex');
                         setBasePrice(String(p.basePrice));
                         setDescription(p.description || '');
