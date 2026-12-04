@@ -11,6 +11,8 @@ export default async function handler(req, res) {
   try {
     const u = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SB_KEY, Authorization: auth } });
     if (!u.ok) return res.status(401).json({ error: 'unauthorized' });
+    const user = await u.json().catch(() => null);
+    if (user?.app_metadata?.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
     const sql = neon(process.env.DATABASE_URL);
     await sql`alter table remontada_orders add column if not exists lat double precision`;
     await sql`alter table remontada_orders add column if not exists lng double precision`;
