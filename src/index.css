@@ -302,3 +302,37 @@ body.admin-mode footer,
 body.admin-mode [data-rm-topbar] {
   display: none !important;
 }
+
+
+/* ===== حركة خفيفة بدون مكتبات (Motion, no libraries) ===== */
+@keyframes rmFadeUp {
+  from { opacity: 0; transform: translate3d(0, 16px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rmMarquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+.rm-fade { animation: rmFadeUp .55s cubic-bezier(.22,.61,.36,1) both; }
+
+.rm-marquee { overflow: hidden; }
+.rm-marquee-track { display: flex; width: max-content; animation: rmMarquee 30s linear infinite; will-change: transform; }
+.rm-marquee:hover .rm-marquee-track,
+.rm-marquee:focus-within .rm-marquee-track { animation-play-state: paused; }
+
+.rm-reveal { opacity: 0; transform: translate3d(0, 16px, 0); transition: opacity .7s ease, transform .7s cubic-bezier(.22,.61,.36,1); }
+.rm-reveal.is-in { opacity: 1; transform: none; }
+
+.rm-tap { transition: transform .2s ease, box-shadow .25s ease, border-color .25s ease; }
+.rm-tap:active { transform: scale(.985); }
+
+.rm-row { scroll-behavior: smooth; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-fade { animation: none; }
+  .rm-marquee-track { animation: none; }
+  .rm-reveal { opacity: 1; transform: none; transition: none; }
+  .rm-tap { transition: none; }
+  html { scroll-behavior: auto; }
+}

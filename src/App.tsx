@@ -383,6 +383,41 @@ export default function App() {
   const [adminUnlocked, setAdminUnlocked] = useState(false);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let observer = null;
+    const seen = new WeakSet();
+    const scan = () => {
+      const targets = Array.from(document.querySelectorAll('.rm-reveal:not(.is-in)'));
+      if (targets.length === 0) return;
+      if (!('IntersectionObserver' in window)) {
+        targets.forEach((el) => el.classList.add('is-in'));
+        return;
+      }
+      if (!observer) {
+        observer = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-in');
+              observer.unobserve(entry.target);
+            }
+          });
+        }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+      }
+      targets.forEach((el) => {
+        if (seen.has(el)) return;
+        seen.add(el);
+        observer.observe(el);
+      });
+    };
+    scan();
+    const lateScan = window.setTimeout(scan, 500);
+    return () => {
+      window.clearTimeout(lateScan);
+      if (observer) observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const accessToken = params.get('access_token');
     if (!accessToken) return;
@@ -980,8 +1015,19 @@ export default function App() {
 
       {/* شريط إعلانات مخصص أو شريط العروض الخاصة المفعلة */}
       {store.settings.announcementActive && store.settings.announcementText ? (
-        <div data-rm-topbar className="bg-[#0066FF] px-4 py-2 text-center text-xs font-black text-white sm:text-sm">
-          {store.settings.announcementText}
+        <div data-rm-topbar className="rm-marquee bg-[#0066FF] py-2 text-xs font-black text-white sm:text-sm">
+          <div className="rm-marquee-track" dir="ltr">
+            {[0, 1].map((half) => (
+              <div key={half} className="flex shrink-0 items-center" aria-hidden={half === 1}>
+                {[0, 1, 2, 3].map((k) => (
+                  <span key={k} className="flex items-center gap-4 whitespace-nowrap px-5">
+                    <span>{store.settings.announcementText}</span>
+                    <span className="text-white/55">•</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         activePromotions.length > 0 && (
@@ -1232,7 +1278,7 @@ export default function App() {
 
       {/* الفوتر الاحترافي */}
       <footer
-        className={`mt-20 border-t border-[#0066FF]/25 ${
+        className={`rm-reveal mt-20 border-t border-[#0066FF]/25 ${
           isLight ? 'bg-white' : 'bg-[#0A192F]'
         }`}
       >
@@ -1352,6 +1398,15 @@ function HomeView({
   ];
   const activeSlide = heroSlides[heroIndex];
   const touchStartX = useRef(null);
+  useEffect(() => {
+    if (heroSlides.length < 2) return;
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setHeroIndex((i) => (i + 1) % heroSlides.length);
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [heroSlides.length]);
   const onHeroTouchEnd = (e) => {
     if (touchStartX.current == null) return;
     const dx = (e.changedTouches?.[0]?.clientX ?? touchStartX.current) - touchStartX.current;
@@ -1382,7 +1437,7 @@ function HomeView({
         <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'absolute inset-0 -z-20 h-full w-full object-cover object-center'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
         <div className="absolute inset-0 -z-10 bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent" />
         <div className={`mx-auto flex max-w-7xl items-center px-5 ${activeSlide.cta === 'SHOP NOW' ? 'absolute inset-0' : 'min-h-[390px] py-14 sm:min-h-[470px] lg:min-h-[520px]'}`}>
-          <div className="max-w-2xl">
+          <div key={heroIndex} className="rm-fade max-w-2xl">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur">
               <Sparkles className="h-4 w-4" /> REMONTADA SPORTSWEAR
             </div>
@@ -1442,9 +1497,9 @@ function HomeView({
         const bestProducts = (bestsellerTitles || []).map((t) => visibleProducts.find((p) => p.title === t)).filter(Boolean).slice(0, 4);
         if (bestProducts.length === 0) return null;
         return (
-          <section className="mx-auto max-w-7xl px-4 pb-14">
+          <section className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
             <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">الأكثر مبيعاً</h2><p className={`mt-1 text-sm ${mutedClass}`}>من طلبات العملاء الحقيقية — بتتحدث تلقائياً</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
-            <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
+            <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
               {bestProducts.map((product) => (
                 <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
                   onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
@@ -1457,12 +1512,12 @@ function HomeView({
         );
       })()}
 
-      <section className={`mx-auto max-w-7xl px-4 pb-14 `}>
+      <section className={`rm-reveal mx-auto max-w-7xl px-4 pb-14 `}>
         <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">أحدث المنتجات</h2><p className={`mt-1 text-sm ${mutedClass}`}>منتجات المتجر الفعلية المضافة من لوحة الإدارة</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
         {visibleProducts.length === 0 ? (
           <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">المنتجات هتظهر هنا أول ما تضيفها</h3><p className={`mt-2 text-xs ${mutedClass}`}>تقدر تضيف المنتجات وصورها وأسعارها ومقاساتها من لوحة الإدارة.</p></div>
         ) : (
-          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
+          <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
             {visibleProducts.slice(0,10).map((product) => (
               <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
                 onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
@@ -1474,7 +1529,7 @@ function HomeView({
         )}
       </section>
 
-      <section aria-label="الأقسام" className={`${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-3 pb-4`}>
+      <section aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-3 pb-4`}>
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {categoryTiles.map((tile, i) => (
             <button
@@ -1577,7 +1632,7 @@ function ProductCard({
 
   return (
     <div
-      className={`group flex flex-col justify-between overflow-hidden rounded-2xl border border-[#0066FF]/30 transition duration-300 hover:-translate-y-1 hover:border-[#0066FF] hover:shadow-[0_0_28px_rgba(0,212,255,0.3)] ${
+      className={`rm-tap group flex flex-col justify-between overflow-hidden rounded-2xl border border-[#0066FF]/30 transition duration-300 hover:-translate-y-1 hover:border-[#0066FF] hover:shadow-[0_0_28px_rgba(0,212,255,0.3)] ${
         isLight
           ? 'bg-white text-[#0A192F]'
           : 'bg-gradient-to-b from-[#0A192F]/85 to-[#0A192F] text-white'
