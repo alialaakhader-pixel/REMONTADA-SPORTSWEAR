@@ -38,3 +38,4 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(request).then((hit) => hit || caches.match('/')))
   );
 });
+// build marker: auto-update check (safe to change)
