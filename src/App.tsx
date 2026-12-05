@@ -1631,11 +1631,20 @@ function HomeView({
     icon: c.icon || '🏷️',
   }));
   const sectionClass = isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0B1930] text-white';
+  // ترتيب وإظهار أقسام الرئيسية بيتحكموا من إعدادات الإدارة (الافتراضي = الترتيب الحالي)
+  const HOME_SECTION_KEYS = ['categories', 'promotions', 'recent', 'bestsellers', 'latest', 'howto', 'matches', 'league'];
+  const homeOrder = (store.settings?.homeOrder && store.settings.homeOrder.length ? store.settings.homeOrder : HOME_SECTION_KEYS);
+  const sectionOn = (key) => (store.settings?.homeSections?.[key] ?? true) !== false;
+  const sectionOrder = (key) => {
+    const idx = homeOrder.indexOf(key);
+    return { order: idx === -1 ? 99 : idx };
+  };
+
   const mutedClass = isLight ? 'text-slate-600' : 'text-slate-300';
   const goCategory = (id) => onSelectCategory(id);
 
   return (
-    <div dir="rtl" className={`min-h-screen overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
+    <div dir="rtl" className={`flex min-h-screen flex-col overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
       <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className={`relative isolate overflow-hidden ${activeSlide.cta === 'SHOP NOW' ? '' : 'min-h-[390px] sm:min-h-[470px] lg:min-h-[520px]'}`}>
         <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'absolute inset-0 -z-20 h-full w-full object-cover object-center'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
         <div className="absolute inset-0 -z-10 bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent" />
@@ -1666,7 +1675,8 @@ function HomeView({
 
 
 
-      <section id="categories-strip" aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
+      {sectionOn('categories') && (
+      <section id="categories-strip" aria-label="الأقسام" style={sectionOrder('categories')} className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {categoryTiles.map((tile, i) => (
             <button
@@ -1689,7 +1699,8 @@ function HomeView({
           ))}
         </div>
       </section>
-      {activePromotions.length > 0 && (
+      )}
+      {sectionOn('promotions') && activePromotions.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-10">
           <div className="rounded-3xl border border-sky-500/30 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
             <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-black tracking-widest text-sky-300">LIMITED OFFERS</p><h2 className="mt-1 text-xl font-black text-white sm:text-2xl">العروض الحالية</h2></div><button onClick={() => goCategory('offers')} className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-black text-white">كل العروض</button></div>
@@ -1702,11 +1713,12 @@ function HomeView({
 
 
       {(() => {
+        if (!sectionOn('recent')) return null;
         const recentProducts = (recentIds || []).map((id) => visibleProducts.find((p) => p.id === id)).filter(Boolean).slice(0, 8);
         if (recentProducts.length === 0) return null;
         return (
-          <section className="mx-auto max-w-7xl px-4 pb-10">
-            <div className="mb-4"><p className="text-xs font-black tracking-[.2em] text-sky-500">PICK UP WHERE YOU LEFT OFF</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">شفتها مؤخرًا</h2></div>
+          <section style={sectionOrder('recent')} className="mx-auto max-w-7xl px-4 pb-10">
+            <div className="mb-4"><p className="text-xs font-black tracking-[.2em] text-sky-500">PICK UP WHERE YOU LEFT OFF</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.recent || 'شفتها مؤخرًا'}</h2></div>
             <div className="flex gap-3 overflow-x-auto pb-2">
               {recentProducts.map((p) => (
                 <button key={p.id} onClick={() => onOpenProduct(p)} className={`w-36 shrink-0 overflow-hidden rounded-2xl border border-[#0066FF]/30 text-right transition hover:border-[#0066FF] ${isLight ? 'bg-white' : 'bg-[#0A192F]/85'}`}>
@@ -1721,11 +1733,12 @@ function HomeView({
 
       {/* الأكثر مبيعاً من الطلبات الحقيقية فقط — يختفي القسم عند عدم وجود مبيعات */}
       {(() => {
+        if (!sectionOn('bestsellers')) return null;
         const bestProducts = (bestsellerTitles || []).map((t) => visibleProducts.find((p) => p.title === t)).filter(Boolean).slice(0, 4);
         if (bestProducts.length === 0) return null;
         return (
-          <section className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
-            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">الأكثر مبيعاً</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+          <section style={sectionOrder('bestsellers')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
+            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.bestsellers || 'الأكثر مبيعاً'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
             <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
               {bestProducts.map((product) => (
                 <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
@@ -1739,8 +1752,9 @@ function HomeView({
         );
       })()}
 
-      <section className={`rm-reveal mx-auto max-w-7xl px-4 pb-14 `}>
-        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">أحدث المنتجات</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+      {sectionOn('latest') && (
+      <section style={sectionOrder('latest')} className={`rm-reveal mx-auto max-w-7xl px-4 pb-14 `}>
+        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.latest || 'أحدث المنتجات'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
         {visibleProducts.length === 0 ? (
           <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">لا توجد منتجات حالياً</h3><p className={`mt-2 text-xs ${mutedClass}`}>القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.</p></div>
         ) : (
@@ -1755,11 +1769,13 @@ function HomeView({
           </div>
         )}
       </section>
+      )}
 
-      <section className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
+      {sectionOn('howto') && (
+      <section style={sectionOrder('howto')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
         <div className="mb-5">
           <p className="text-xs font-black tracking-[.2em] text-sky-500">HOW TO ORDER</p>
-          <h2 className="mt-2 text-2xl font-black sm:text-3xl">اطلب في 3 خطوات</h2>
+          <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.howto || 'اطلب في 3 خطوات'}</h2>
           <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -1776,10 +1792,11 @@ function HomeView({
           ))}
         </div>
       </section>
+      )}
 
       {/* الماتشات والترتيب في آخر الصفحة — بيتحكموا من إعدادات الإدارة */}
-      {store.settings.showMatches !== false && <TodayMatches />}
-      {store.settings.showLeagueTable !== false && <LeagueTable />}
+      {store.settings.showMatches !== false && sectionOn('matches') && <div style={sectionOrder('matches')}><TodayMatches /></div>}
+      {store.settings.showLeagueTable !== false && sectionOn('league') && <div style={sectionOrder('league')}><LeagueTable /></div>}
 
     </div>
   );
@@ -6050,6 +6067,78 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
                 />
                 <span>قسم "منتجات مقترحة" جوه النافذة</span>
               </label>
+            </div>
+          </div>
+          <div className="md:col-span-2">
+            <p className="mb-2 text-xs font-black text-[#0066FF]">أقسام الصفحة الرئيسية — إظهار وترتيب (الرقم الأصغر يظهر الأول)</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {[
+                { key: 'categories', label: 'شريط الأقسام' },
+                { key: 'promotions', label: 'العروض الحالية' },
+                { key: 'recent', label: 'شفتها مؤخرًا' },
+                { key: 'bestsellers', label: 'الأكثر مبيعاً' },
+                { key: 'latest', label: 'أحدث المنتجات' },
+                { key: 'howto', label: 'اطلب في 3 خطوات' },
+                { key: 'matches', label: 'مباريات اليوم' },
+                { key: 'league', label: 'ترتيب الدوري' },
+              ].map((sec, i) => (
+                <div key={sec.key} className="flex items-center justify-between gap-2 rounded-xl border border-[#0066FF]/20 px-2.5 py-2">
+                  <label className="flex items-center gap-2 text-xs font-bold">
+                    <input
+                      type="checkbox"
+                      checked={(store.settings.homeSections?.[sec.key] ?? true) !== false}
+                      onChange={(e) =>
+                        setStore((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, homeSections: { ...(prev.settings.homeSections || {}), [sec.key]: e.target.checked } },
+                        }))
+                      }
+                      className="accent-[#0066FF]"
+                    />
+                    <span>{sec.label}</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="20"
+                    value={(store.settings.homeOrder && store.settings.homeOrder.length ? store.settings.homeOrder : ['categories','promotions','recent','bestsellers','latest','howto','matches','league']).indexOf(sec.key) + 1 || i + 1}
+                    onChange={(e) => {
+                      const target = Math.max(1, Number(e.target.value) || 1);
+                      setStore((prev) => {
+                        const base = (prev.settings.homeOrder && prev.settings.homeOrder.length ? [...prev.settings.homeOrder] : ['categories','promotions','recent','bestsellers','latest','howto','matches','league']).filter((k) => k !== sec.key);
+                        base.splice(Math.min(target - 1, base.length), 0, sec.key);
+                        return { ...prev, settings: { ...prev.settings, homeOrder: base } };
+                      });
+                    }}
+                    className={`w-14 rounded-lg border border-[#0066FF]/35 px-2 py-1 text-center text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="md:col-span-2">
+            <p className="mb-2 text-xs font-black text-[#0066FF]">عناوين الأقسام</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {[
+                { key: 'recent', placeholder: 'شفتها مؤخرًا' },
+                { key: 'bestsellers', placeholder: 'الأكثر مبيعاً' },
+                { key: 'latest', placeholder: 'أحدث المنتجات' },
+                { key: 'howto', placeholder: 'اطلب في 3 خطوات' },
+              ].map((field) => (
+                <input
+                  key={field.key}
+                  type="text"
+                  placeholder={field.placeholder}
+                  value={store.settings.sectionTitles?.[field.key] || ''}
+                  onChange={(e) =>
+                    setStore((prev) => ({
+                      ...prev,
+                      settings: { ...prev.settings, sectionTitles: { ...(prev.settings.sectionTitles || {}), [field.key]: e.target.value } },
+                    }))
+                  }
+                  className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}
+                />
+              ))}
             </div>
           </div>
           {[
