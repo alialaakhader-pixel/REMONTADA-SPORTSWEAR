@@ -64,7 +64,7 @@ const INITIAL_STATE = {
     announcementActive: true,
     announcementConfigured: false,
     freeShippingMin: 1500,
-    whatsappNumber: '',
+    whatsappNumber: '201221855469',
     facebookUrl: 'https://www.facebook.com/share/1CprhnrTwK/',
     instagramUrl: 'https://www.instagram.com/remontada.store22',
     tiktokUrl: 'https://www.tiktok.com/@remontada.store93',
@@ -136,7 +136,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
     ...INITIAL_STATE,
     ...source,
     theme: source.theme === 'light' ? 'light' : 'dark',
-    settings: { ...INITIAL_STATE.settings, ...sourceSettings, ...(sourceSettings.announcementConfigured ? {} : { announcementText: INITIAL_STATE.settings.announcementText, announcementActive: true }), freeShippingMin: Number.isFinite(Number(sourceSettings.freeShippingMin)) ? Number(sourceSettings.freeShippingMin) : 1500, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber },
+    settings: { ...INITIAL_STATE.settings, ...sourceSettings, ...(sourceSettings.announcementConfigured ? {} : { announcementText: INITIAL_STATE.settings.announcementText, announcementActive: true }), freeShippingMin: Number.isFinite(Number(sourceSettings.freeShippingMin)) ? Number(sourceSettings.freeShippingMin) : 1500, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber, whatsappNumber: String(sourceSettings.whatsappNumber || '').replace(/[^0-9]/g, '') || INITIAL_STATE.settings.whatsappNumber },
     sports: objectArray(source.sports).length
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
@@ -1155,7 +1155,7 @@ export default function App() {
           </div>
         </nav>
         {(searchOpen || searchQuery) && (
-          <div className="px-3 pb-2.5">
+          <div className="px-3 pb-2.5 md:hidden">
             <div className="relative mx-auto max-w-xl">
               <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#0066FF]" />
               <input
