@@ -1650,6 +1650,8 @@ function HomeView({
 
 
 
+      <TodayMatches />
+
       <section aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {categoryTiles.map((tile, i) => (
@@ -1684,7 +1686,6 @@ function HomeView({
         </section>
       )}
 
-      <TodayMatches />
       <LeagueTable />
 
       {(() => {
