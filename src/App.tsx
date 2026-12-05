@@ -1497,8 +1497,10 @@ export default function App() {
       {/* نافذة تفاصيل المنتج */}
       {selectedProductModal && (
         <ProductDetailModal
+          key={selectedProductModal.id}
           product={selectedProductModal}
           store={store}
+          onOpenProduct={(p) => setSelectedProductModal(p)}
           onClose={() => setSelectedProductModal(null)}
           onAddToCart={handleAddToCart}
           onRequestNamePrint={(prodId, varId, qty) => {
@@ -2566,7 +2568,7 @@ function SizeFinderModal({ onClose, notify }) {
 // 9. نافذة تفاصيل المنتج (معرض صور + تكبير + اختيار المقاس واللون + التقييمات الحقيقية)
 // ============================================================================
 
-function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNamePrint, onOpenSizeFinder, onBuyNow }) {
+function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNamePrint, onOpenSizeFinder, onBuyNow, onOpenProduct }) {
   const [activeImg, setActiveImg] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id || '');
@@ -2578,7 +2580,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
   const ratingStats = getProductRatingStats(product.id, store.reviews);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0B1930]/35 p-4 backdrop-blur-[2px]">
       <div className="relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/45 bg-gradient-to-br from-[#0A192F] to-[#0A192F] p-6 text-white shadow-[0_0_50px_rgba(0,212,255,0.3)]">
         <button
           onClick={onClose}
@@ -2601,16 +2603,14 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           <div className="space-y-3 md:col-span-6">
             <div
-              onClick={() => setZoomed((z) => !z)}
-              className="relative aspect-square cursor-zoom-in overflow-hidden rounded-2xl border border-[#0066FF]/30 bg-[#0A192F]"
+              onClick={() => setZoomed(true)}
+              className="relative aspect-square cursor-zoom-in overflow-hidden rounded-2xl border border-[#0066FF]/30 bg-white"
             >
               {product.images?.[activeImg] ? (
                 <img
                   src={product.images[activeImg]}
                   alt={product.title}
-                  className={`h-full w-full object-cover transition-transform duration-300 ${
-                    zoomed ? 'scale-150 cursor-zoom-out' : ''
-                  }`}
+                  className="h-full w-full object-contain"
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-[#0066FF]/40">
@@ -2618,9 +2618,9 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                 </div>
               )}
               {product.images?.[activeImg] && (
-                <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-lg bg-[#0A192F]/80 px-2.5 py-1 text-[10px] text-[#0066FF]">
+                <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-lg bg-[#0A192F]/80 px-2.5 py-1 text-[10px] font-bold text-white">
                   <Eye className="h-3 w-3" />
-                  <span>{zoomed ? 'تصغير' : 'تكبير'}</span>
+                  <span>عرض الصورة كاملة</span>
                 </span>
               )}
             </div>
@@ -2632,7 +2632,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                     key={i}
                     onClick={() => {
                       setActiveImg(i);
-                      setZoomed(false);
+                      setZoomed(true);
                     }}
                     className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${
                       activeImg === i ? 'border-[#0066FF]' : 'border-transparent opacity-60'
@@ -2678,16 +2678,24 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
             )}
 
             <div>
-              <div className="mb-2 flex items-center justify-between text-xs font-bold">
+              <div className="mb-2 text-xs font-bold">
                 <span>اختر المقاس واللون:</span>
-                <button
-                  type="button"
-                  onClick={onOpenSizeFinder}
-                  className="inline-flex items-center gap-1 text-[#0066FF] underline"
-                >
-                  <Ruler className="h-3.5 w-3.5" />
-                  <span>حاسبة المقاس (ملابس / أحذية)</span>
-                </button>
+              </div>
+              <div className="mb-3 space-y-1 text-xs font-bold text-[#A0AEC0]">
+                {(() => {
+                  const sizes = [...new Set((product.variants || []).map((v) => v.size).filter(Boolean))];
+                  const colors = [...new Set((product.variants || []).map((v) => v.colorName).filter(Boolean))];
+                  return (
+                    <>
+                      {sizes.length > 0 && (
+                        <div><span className="text-[#0066FF]">المقاسات المتاحة: </span><span>{sizes.join(' · ')}</span></div>
+                      )}
+                      {colors.length > 0 && (
+                        <div><span className="text-[#0066FF]">الألوان المتاحة: </span><span>{colors.join(' · ')}</span></div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {product.variants.map((v) => {
@@ -2799,7 +2807,59 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
             </div>
           </div>
         </div>
+
+        {/* منتجات مقترحة من نفس القسم */}
+        {(() => {
+          const suggestions = (store.products || [])
+            .filter((p) => p.isActive !== false && p.id !== product.id && p.categoryId === product.categoryId)
+            .slice(0, 8);
+          if (!suggestions.length) return null;
+          return (
+            <div className="mt-8 border-t border-[#0066FF]/20 pt-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-black text-[#0066FF]">منتجات مقترحة</h3>
+                <span className="text-[11px] font-bold text-[#A0AEC0]">من نفس القسم</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                {suggestions.map((p) => {
+                  const price = getEffectivePrice(p.basePrice, p.id, p.sportId, store.promotions);
+                  return (
+                    <button key={p.id} type="button" onClick={() => onOpenProduct && onOpenProduct(p)} className="group overflow-hidden rounded-2xl border border-[#0066FF]/25 bg-[#0A192F] text-right transition hover:-translate-y-0.5 hover:border-[#0066FF]/60">
+                      <div className="aspect-square w-full overflow-hidden bg-white">
+                        {p.images?.[0]
+                          ? <img src={p.images[0]} alt={p.title} loading="lazy" className="h-full w-full object-contain transition group-hover:scale-105" />
+                          : <span className="grid h-full w-full place-items-center text-[#0066FF]/40"><ImageIcon className="h-8 w-8" /></span>}
+                      </div>
+                      <div className="p-2">
+                        <div className="line-clamp-2 text-[11px] font-extrabold text-white">{p.title}</div>
+                        <div className="mt-1 text-xs font-black text-[#0066FF]">{formatEGP(price.finalPrice)}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
       </div>
+
+      {/* عرض الصورة كاملة */}
+      {zoomed && product.images?.[activeImg] && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#050B18]/95 p-3" onClick={() => setZoomed(false)}>
+          <button type="button" aria-label="إغلاق" onClick={(e) => { e.stopPropagation(); setZoomed(false); }} className="absolute top-4 right-4 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur">
+            <X className="h-5 w-5" />
+          </button>
+          <img src={product.images[activeImg]} alt={product.title} onClick={(e) => e.stopPropagation()} className="max-h-[88vh] max-w-full object-contain" />
+          {(product.images?.length || 0) > 1 && (
+            <>
+              <button type="button" aria-label="السابق" onClick={(e) => { e.stopPropagation(); setActiveImg((i) => (i - 1 + product.images.length) % product.images.length); }} className="absolute right-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-xl text-white backdrop-blur">‹</button>
+              <button type="button" aria-label="التالي" onClick={(e) => { e.stopPropagation(); setActiveImg((i) => (i + 1) % product.images.length); }} className="absolute left-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-xl text-white backdrop-blur">›</button>
+            </>
+          )}
+        </div>
+      )}
+
     </div>
   );
 }
