@@ -1318,7 +1318,7 @@ export default function App() {
 
       {/* الفوتر الاحترافي */}
       <footer
-        className={`rm-reveal flex w-full flex-col mt-16 border-t border-[#0066FF]/25 ${
+        className={`rm-reveal flex w-full self-stretch flex-col mt-16 border-t border-[#0066FF]/25 ${
           isLight ? 'bg-white' : 'bg-[#07122E]'
         }`}
       >
