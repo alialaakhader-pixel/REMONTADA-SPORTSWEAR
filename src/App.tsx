@@ -2810,15 +2810,15 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
 
         {/* منتجات مقترحة من نفس القسم */}
         {(() => {
-          const suggestions = (store.products || [])
-            .filter((p) => p.isActive !== false && p.id !== product.id && p.categoryId === product.categoryId)
-            .slice(0, 8);
+          const others = (store.products || []).filter((p) => p.isActive !== false && p.id !== product.id);
+          const sameCategory = others.filter((p) => p.categoryId === product.categoryId);
+          const suggestions = [...sameCategory, ...others.filter((p) => p.categoryId !== product.categoryId)].slice(0, 8);
           if (!suggestions.length) return null;
           return (
             <div className="mt-8 border-t border-[#0066FF]/20 pt-5">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-black text-[#0066FF]">منتجات مقترحة</h3>
-                <span className="text-[11px] font-bold text-[#A0AEC0]">من نفس القسم</span>
+                <span className="text-[11px] font-bold text-[#A0AEC0]">{sameCategory.length ? "من نفس القسم" : "من المتجر"}</span>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {suggestions.map((p) => {
