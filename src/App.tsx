@@ -2592,25 +2592,35 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
   const ratingStats = getProductRatingStats(product.id, store.reviews);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0B1930]/35 p-4 backdrop-blur-[2px]">
-      <div className="relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/25 bg-white p-6 text-[#0A192F] shadow-[0_18px_60px_rgba(6,16,38,0.28)]">
-        <button
-          onClick={onClose}
-          className="absolute top-4 left-4 rounded-xl border border-[#0066FF]/30 bg-white p-2 text-[#0A192F] shadow-sm hover:bg-[#E6F0FF]"
-        >
-          <X className="h-5 w-5" />
-        </button>
-        <button
-          onClick={() => {
-            const link = `${window.location.origin}/#/p/${product.id}`;
-            try { navigator.clipboard.writeText(link); } catch { /* ignore */ }
-            window.open(`https://wa.me/?text=${encodeURIComponent(`${product.title} — REMONTADA SPORTSWEAR\n${link}`)}`, '_blank', 'noopener');
-          }}
-          title="مشاركة المنتج"
-          className="absolute top-4 left-16 rounded-xl border border-[#25D366]/40 bg-white p-2 text-[#1DA851] shadow-sm hover:bg-[#E8F8EF]"
-        >
-          <Upload className="h-5 w-5" />
-        </button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1930]/35 p-2 backdrop-blur-[2px] sm:p-4">
+      <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#0066FF]/25 bg-white text-[#0A192F] shadow-[0_18px_60px_rgba(6,16,38,0.28)]">
+        {/* شريط ثابت فوق النافذة: الإغلاق والمشاركة بيبانوا دايماً مهما نزلت في السكرول */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2.5 sm:px-4">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onClose}
+              aria-label="إغلاق"
+              className="grid h-11 w-11 place-items-center rounded-xl border border-[#0066FF]/30 bg-white text-[#0A192F] shadow-sm transition hover:bg-[#E6F0FF]"
+            >
+              <X className="h-6 w-6" />
+            </button>
+            <button
+              onClick={() => {
+                const link = `${window.location.origin}/#/p/${product.id}`;
+                try { navigator.clipboard.writeText(link); } catch { /* ignore */ }
+                window.open(`https://wa.me/?text=${encodeURIComponent(`${product.title} — REMONTADA SPORTSWEAR\n${link}`)}`, '_blank', 'noopener');
+              }}
+              title="مشاركة المنتج"
+              aria-label="مشاركة المنتج"
+              className="grid h-11 w-11 place-items-center rounded-xl border border-[#25D366]/40 bg-white text-[#1DA851] shadow-sm transition hover:bg-[#E8F8EF]"
+            >
+              <Upload className="h-5 w-5" />
+            </button>
+          </div>
+          <span className="min-w-0 flex-1 truncate text-left text-[11px] font-black text-slate-500">{product.title}</span>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           <div className="space-y-3 md:col-span-6">
@@ -2854,6 +2864,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
           );
         })()}
 
+        </div>
       </div>
 
       {/* عرض الصورة كاملة */}
