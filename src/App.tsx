@@ -36,6 +36,12 @@ const LEGACY_CATEGORY_MAP = { hoodies: 'tracksuits', tshirts: 'football-kits', '
 const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
 
 // صور أقسام جاهزة (مرفوعة من صاحب المتجر) — تُستخدم لو مفيش صورة مخصصة من لوحة الأدمن
+const DEFAULT_HERO_BANNERS = [
+  { id: 'banner-default-1', title: '', subtitle: '', image: 'https://raw.githubusercontent.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/main/456515738_1795534317548662.jpg', cta: 'SHOP NOW', category: 'all' },
+  { id: 'banner-default-2', title: 'YOUR GAME. YOUR STYLE.', subtitle: 'اختار التيشيرت الرياضي المناسب ليومك', image: IMG.jersey, cta: 'اكتشف التيشيرتات', category: 'football-kits' },
+  { id: 'banner-default-3', title: 'BUILT FOR EVERY MOVE', subtitle: 'هوديز مريحة لإطلالة رياضية متكاملة', image: IMG.hoodie, cta: 'اكتشف الهوديز', category: 'tracksuits' },
+];
+
 const DEFAULT_CATEGORY_IMAGES = {
   'football-kits': '/categories/tile-football-kits.jpg',
   tracksuits: '/categories/tile-tracksuits.jpg',
@@ -90,6 +96,7 @@ const INITIAL_STATE = {
   categories: DEFAULT_CATEGORIES,
   // تبدأ فارغة تماماً بدون أي منتجات أو عروض أو تقييمات أو طلبات أو مناديب وهميين
   products: [],
+  banners: [],
   promotions: [],
   coupons: [],
   deliveryAgents: [],
@@ -150,6 +157,14 @@ function normalizeStoreState(candidate, includePrivate = false) {
         }))
       : INITIAL_STATE.governorates,
     products,
+    banners: objectArray(source.banners).filter((b) => b && b.image).map((b) => ({
+      id: String(b.id || ''),
+      title: String(b.title ?? ''),
+      subtitle: String(b.subtitle ?? ''),
+      image: String(b.image || ''),
+      cta: String(b.cta || 'تسوق الآن'),
+      category: String(b.category || 'all'),
+    })),
     promotions: objectArray(source.promotions),
     coupons: objectArray(source.coupons),
     reviews: objectArray(source.reviews),
@@ -1519,12 +1534,8 @@ function HomeView({
 }) {
   const [heroIndex, setHeroIndex] = useState(0);
   const visibleProducts = (store.products || []).filter((p) => p.isActive);
-  const heroSlides = [
-    { title: '', subtitle: '', image: 'https://raw.githubusercontent.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/main/456515738_1795534317548662.jpg', cta: 'SHOP NOW', category: 'all' },
-    { title: 'YOUR GAME. YOUR STYLE.', subtitle: 'اختار التيشيرت الرياضي المناسب ليومك', image: IMG.jersey, cta: 'اكتشف التيشيرتات', category: 'football-kits' },
-    { title: 'BUILT FOR EVERY MOVE', subtitle: 'هوديز مريحة لإطلالة رياضية متكاملة', image: IMG.hoodie, cta: 'اكتشف الهوديز', category: 'tracksuits' },
-  ];
-  const activeSlide = heroSlides[heroIndex];
+  const heroSlides = (store.banners && store.banners.length) ? store.banners : DEFAULT_HERO_BANNERS;
+  const activeSlide = heroSlides[heroIndex] || heroSlides[0];
   const touchStartX = useRef(null);
   useEffect(() => {
     if (heroSlides.length < 2) return;
@@ -1933,6 +1944,91 @@ function ProductCard({
             <Eye className="h-4 w-4" />
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 6.5 إدارة بانرات الصفحة الرئيسية (إضافة / تعديل / حذف / ترتيب)
+// ============================================================================
+
+function AdminBannersManager({ store, setStore, isLight, notify }) {
+  const banners = Array.isArray(store.banners) ? store.banners : [];
+  const emptyDraft = { id: '', title: '', subtitle: '', image: '', cta: 'تسوق الآن', category: 'all' };
+  const [draft, setDraft] = useState(emptyDraft);
+  const setBanners = (next) => setStore((prev) => ({ ...prev, banners: next }));
+  const card = `rounded-2xl border p-4 ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0A192F]/60'}`;
+  const input = `w-full rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`;
+  const save = () => {
+    if (!draft.image) { notify('ارفع صورة البانر الأول'); return; }
+    if (draft.id) setBanners(banners.map((b) => (b.id === draft.id ? { ...draft } : b)));
+    else setBanners([...banners, { ...draft, id: `banner-${Date.now()}` }]);
+    setDraft(emptyDraft);
+    notify('تم حفظ البانر');
+  };
+  const move = (index, dir) => {
+    const next = [...banners];
+    const target = index + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setBanners(next);
+  };
+  return (
+    <div className="space-y-4">
+      <div className={card}>
+        <h3 className="text-sm font-black text-[#0066FF]">{draft.id ? 'تعديل بانر' : 'إضافة بانر جديد'}</h3>
+        <p className={`mt-1 text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>
+          لو مفيش بانرات مضافة، الموقع بيعرض البانرات الافتراضية. أول ما تضيف بانر بيحل مكانهم.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <input className={input} placeholder="العنوان الرئيسي (اختياري)" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          <input className={input} placeholder="العنوان الفرعي (اختياري)" value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} />
+          <input className={input} placeholder="نص الزرار (مثال: تسوق الآن)" value={draft.cta} onChange={(e) => setDraft({ ...draft, cta: e.target.value })} />
+          <select className={input} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+            <option value="all">الزرار يودي على: كل المنتجات</option>
+            {(store.categories || PRODUCT_CATEGORIES).map((c) => (
+              <option key={c.id} value={c.id}>الزرار يودي على: {c.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input type="file" accept="image/*" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try { setDraft((d) => ({ ...d, image: '' })); const url = await compressImageFile(f, 1400, 0.82); setDraft((d) => ({ ...d, image: url })); notify('تم رفع صورة البانر'); } catch { notify('تعذر قراءة الصورة'); }
+          }} className="text-[11px]" />
+          {draft.image && <img src={draft.image} alt="" className="h-14 w-24 rounded-lg object-cover" />}
+        </div>
+        <div className="mt-3 flex gap-2">
+          <button type="button" onClick={save} className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-white">{draft.id ? 'حفظ التعديل' : 'إضافة البانر'}</button>
+          {draft.id && <button type="button" onClick={() => setDraft(emptyDraft)} className="rounded-xl border border-[#0066FF]/40 px-4 py-2 text-xs font-black text-[#0066FF]">إلغاء</button>}
+        </div>
+      </div>
+
+      <div className={card}>
+        <h3 className="text-sm font-black text-[#0066FF]">البانرات الحالية ({banners.length})</h3>
+        {banners.length === 0 ? (
+          <p className={`mt-2 text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>مفيش بانرات مضافة — الموقع شغال بالبانرات الافتراضية.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {banners.map((b, i) => (
+              <div key={b.id} className={`flex items-center gap-3 rounded-xl border p-2 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+                <img src={b.image} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-extrabold">{b.title || '(بدون عنوان)'}</div>
+                  <div className={`truncate text-[11px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{b.subtitle || '—'}</div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" onClick={() => move(i, -1)} className="rounded-lg border border-[#0066FF]/30 px-2 py-1 text-[11px] font-black text-[#0066FF]">▲</button>
+                  <button type="button" onClick={() => move(i, 1)} className="rounded-lg border border-[#0066FF]/30 px-2 py-1 text-[11px] font-black text-[#0066FF]">▼</button>
+                  <button type="button" onClick={() => setDraft({ ...b })} className="rounded-lg bg-[#0066FF] px-2 py-1 text-[11px] font-black text-white">تعديل</button>
+                  <button type="button" onClick={() => { setBanners(banners.filter((x) => x.id !== b.id)); notify('تم حذف البانر'); }} className="rounded-lg border border-red-400/50 px-2 py-1 text-[11px] font-black text-red-400">حذف</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -4212,6 +4308,7 @@ function AdminGateAndDashboard({
             { id: 'products', label: 'المنتجات والمخزون', icon: Package },
             { id: 'stock', label: 'تعديل الكميات', icon: Package },
             { id: 'categories', label: 'الأقسام', icon: SlidersHorizontal },
+            { id: 'banners', label: 'بانرات الصفحة الرئيسية', icon: ImageIcon },
             { id: 'promotions', label: 'العروض الخاصة', icon: Percent },
             { id: 'orders', label: 'الطلبات وإثبات التوصيل', icon: BarChart3 },
             { id: 'analytics', label: 'التحليلات', icon: BarChart2 },
@@ -4344,6 +4441,10 @@ function AdminGateAndDashboard({
       )}
       {adminTab === 'analytics' && (
         <AdminAnalyticsView store={store} isLight={isLight} />
+      )}
+
+      {adminTab === 'banners' && (
+        <AdminBannersManager store={store} setStore={setStore} isLight={isLight} notify={notify} />
       )}
 
       {adminTab === 'shipping' && (
