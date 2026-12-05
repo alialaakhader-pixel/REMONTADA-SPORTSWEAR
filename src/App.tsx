@@ -2458,7 +2458,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md">
-      <div className="relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/45 bg-gradient-to-br from-[#0A192F] to-[#0A192F] p-6 text-white shadow-[0_0_50px_rgba(0,212,255,0.3)]">
+      <div className="rm-light-panel relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/45 bg-white p-6 text-[#0A192F] shadow-[0_10px_40px_rgba(10,25,47,0.18)]">
         <button
           onClick={onClose}
           className="absolute top-4 left-4 rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF] hover:bg-[#0066FF]/15"
@@ -2930,7 +2930,7 @@ function CartDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/80 backdrop-blur-sm">
-      <div className="flex h-full w-full max-w-lg flex-col justify-between overflow-y-auto border-r border-[#0066FF]/40 bg-gradient-to-b from-[#0A192F] to-[#0A192F] p-6 text-white">
+      <div className="rm-light-panel flex h-full w-full max-w-lg flex-col justify-between overflow-y-auto border-r border-[#0066FF]/40 bg-[#F5F8FF] p-6 text-[#0A192F]">
         <div>
           <div className="flex items-center justify-between border-b border-[#0066FF]/25 pb-4">
             <h2 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-xl font-black text-[#0066FF]">

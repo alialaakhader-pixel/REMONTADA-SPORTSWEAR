@@ -336,3 +336,18 @@ body.admin-mode [data-rm-topbar] {
   .rm-tap { transition: none; }
   html { scroll-behavior: auto; }
 }
+
+/* ===== لوحة فاتحة للسلة وصفحة المنتج (أزرق على أبيض مريح للعين) ===== */
+.rm-light-panel [class*="bg-[#0A192F]"],
+.rm-light-panel [class*="bg-[#061026]"],
+.rm-light-panel [class*="bg-[#0B1930]"] { background-color: #F5F8FF !important; }
+.rm-light-panel [class*="text-white"] { color: #0A192F !important; }
+.rm-light-panel [class*="text-[#A0AEC0]"] { color: #475569 !important; }
+.rm-light-panel [class*="text-[#0066FF]"] { color: #0B4BD1 !important; }
+.rm-light-panel input,
+.rm-light-panel select,
+.rm-light-panel textarea { background-color: #FFFFFF !important; color: #0A192F !important; border-color: #CBD8F0 !important; }
+.rm-light-panel [class*="bg-[#0066FF]"] { color: #FFFFFF !important; }
+.rm-light-panel [class*="bg-[#0066FF]"] [class*="text-white"],
+.rm-light-panel [class*="bg-[#0066FF]"] [class*="text-[#0A192F]"] { color: #FFFFFF !important; }
+.rm-light-panel [class*="border-white/"] { border-color: #D7E2F5 !important; }
