@@ -1060,17 +1060,30 @@ export default function App() {
       <header
         className={`sticky top-0 z-40 border-b border-white/10 backdrop-blur-xl ${isLight ? 'bg-[#F3F8FF]/95' : 'bg-[#0A192F]/95'}`}
       >
-        <div dir="ltr" className="flex h-14 w-full items-center justify-between gap-2 px-3" style={{ maxWidth: '80rem', margin: '0 auto' }}>
-          <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#0066FF]">
+        <div dir="rtl" className="mx-auto flex h-16 w-full items-center gap-2 px-3" style={{ maxWidth: '80rem' }}>
+          <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#0066FF] lg:hidden">
             <Menu className="h-6 w-6" />
           </button>
-          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex min-w-0 flex-1 items-center justify-center focus:outline-none">
-            <span className="block origin-center scale-[.8] sm:scale-100">
+          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex shrink-0 items-center focus:outline-none">
+            <span className="block origin-center scale-[.75] sm:scale-90">
               <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
             </span>
           </button>
-          <div className="flex shrink-0 items-center">
-            <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF]">
+          <div className={`mx-2 hidden h-11 min-w-0 flex-1 items-center gap-2 rounded-full border px-4 md:flex ${isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0A192F]/70'}`}>
+            <Search className="h-4 w-4 shrink-0 text-[#0066FF]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (activePage === 'home' && e.target.value.trim()) setActivePage('shop');
+              }}
+              placeholder="ابحث عن منتج..."
+              className="h-10 w-full bg-transparent text-xs font-bold outline-none placeholder:text-[#7c8db5]"
+            />
+          </div>
+          <div className="ms-auto flex shrink-0 items-center gap-1">
+            <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
               <Search className="h-5 w-5" />
             </button>
             <button onClick={() => setIsCartOpen(true)} aria-label="سلة المشتريات" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF]">
@@ -1081,6 +1094,17 @@ export default function App() {
             </button>
           </div>
         </div>
+        <nav aria-label="أقسام المتجر" className={`hidden border-t lg:block ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-3 py-1.5 text-xs font-bold">
+            <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>
+            {(store.categories || PRODUCT_CATEGORIES).map((category) => (
+              <button key={category.id} onClick={() => { setFilterCategory(category.id); setFilterDiscountOnly(false); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">{category.name}</button>
+            ))}
+            <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">العروض</button>
+            <button onClick={() => setActivePage('track')} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">تتبع طلبك</button>
+            <button onClick={() => setActivePage('support')} className="ms-auto whitespace-nowrap rounded-lg px-3 py-2 font-black text-[#0066FF]">تواصل معنا</button>
+          </div>
+        </nav>
         {(searchOpen || searchQuery) && (
           <div className="px-3 pb-2.5">
             <div className="relative mx-auto max-w-xl">
@@ -1777,12 +1801,12 @@ function ProductCard({
           </div>
         </div>
 
-        <div className="p-4">
-          <div className="text-[11px] font-bold text-[#0066FF]">{product.brand || 'REMONTADA'}</div>
-          <h3 onClick={onOpen} className="mt-1 cursor-pointer text-sm font-extrabold hover:text-[#0066FF]">
+        <div className="px-3 pt-3 text-center">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#0066FF]">{product.brand || 'REMONTADA'}</div>
+          <h3 onClick={onOpen} className="mt-1 cursor-pointer text-[15px] font-extrabold leading-tight hover:text-[#0066FF]">
             {product.title}
           </h3>
-          <div className="mt-2.5 flex flex-wrap gap-1">
+          <div className="mt-2 flex flex-wrap justify-center gap-1">
             {product.variants.map((v) => (
               <span
                 key={v.id}
@@ -1799,23 +1823,32 @@ function ProductCard({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-[#0066FF]/15 px-3 py-3 sm:px-4 sm:py-3.5">
-        <div>
-          <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="whitespace-nowrap text-sm font-black text-[#0066FF] sm:text-base">
+      <div className="mt-auto px-3 pb-3 pt-2">
+        <div className="mb-2 text-center">
+          <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="whitespace-nowrap text-base font-black text-[#0066FF]">
             {formatEGP(pricing.finalPrice)}
           </div>
           {pricing.hasDiscount && (
-            <div className="text-[11px] text-[#A0AEC0] line-through">{formatEGP(product.basePrice)}</div>
+            <div className="text-[11px] line-through opacity-60">{formatEGP(product.basePrice)}</div>
           )}
         </div>
-
-        <button
-          disabled={totalStock === 0}
-          onClick={onAddToCart}
-          className="whitespace-nowrap rounded-xl bg-[#0066FF] px-2.5 py-2 text-[11px] font-black text-[#0A192F] transition hover:bg-[#0066FF] disabled:opacity-35 sm:px-3.5 sm:text-xs"
-        >
-          {totalStock === 0 ? 'غير متوفر' : 'أضف للسلة'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            disabled={totalStock === 0}
+            onClick={onAddToCart}
+            className="h-11 flex-1 whitespace-nowrap rounded-full bg-[#0066FF] text-xs font-black text-white transition hover:bg-[#1592ff] disabled:opacity-35"
+          >
+            {totalStock === 0 ? 'غير متوفر' : 'أضف للسلة'}
+          </button>
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label="تفاصيل المنتج"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#0066FF]/40 text-[#0066FF] transition hover:bg-[#0066FF] hover:text-white"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </div>
   );
