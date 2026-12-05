@@ -5061,7 +5061,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-black text-[#0066FF]">صور المنتج (تُضغط تلقائياً لتسريع التحميل)</span>
+            <span className="text-xs font-black text-[#0066FF]">صور المنتج — اختر أكتر من صورة مرة واحدة (الأولى هي الصورة الرئيسية، وتُضغط تلقائياً)</span>
             <input
               ref={fileInputRef}
               type="file"
@@ -5104,9 +5104,12 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               {uploadedImages.map((img, idx) => (
                 <div
                   key={idx}
-                  className="relative h-20 w-20 overflow-hidden rounded-xl border border-[#0066FF]/50 bg-[#0A192F]"
+                  className="relative h-20 w-20 overflow-hidden rounded-xl border border-[#0066FF]/50 bg-white"
                 >
-                  <img src={img} alt="" className="h-full w-full object-cover" />
+                  <img src={img} alt="" className="h-full w-full object-contain" />
+                  {idx === 0 && (
+                    <span className="absolute bottom-0 inset-x-0 bg-[#0066FF] text-center text-[9px] font-black text-white">رئيسية</span>
+                  )}
                   <button
                     type="button"
                     onClick={() => setUploadedImages((prev) => prev.filter((_, i) => i !== idx))}
@@ -5114,6 +5117,30 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                   >
                     ×
                   </button>
+                  <div className="absolute top-1 right-1 flex flex-col gap-0.5">
+                    <button
+                      type="button"
+                      aria-label="حرّك الصورة للأمام"
+                      onClick={() => setUploadedImages((prev) => {
+                        if (idx === 0) return prev;
+                        const next = [...prev];
+                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                        return next;
+                      })}
+                      className="rounded bg-[#0A192F]/85 px-1 text-[9px] font-black text-[#0066FF]"
+                    >◀</button>
+                    <button
+                      type="button"
+                      aria-label="حرّك الصورة للخلف"
+                      onClick={() => setUploadedImages((prev) => {
+                        if (idx === prev.length - 1) return prev;
+                        const next = [...prev];
+                        [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                        return next;
+                      })}
+                      className="rounded bg-[#0A192F]/85 px-1 text-[9px] font-black text-[#0066FF]"
+                    >▶</button>
+                  </div>
                 </div>
               ))}
             </div>
