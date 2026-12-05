@@ -710,7 +710,6 @@ export default function App() {
   const [compareIds, setCompareIds] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
-  const [isSizeFinderOpen, setIsSizeFinderOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedProductModal, setSelectedProductModalState] = useState(null);
@@ -1324,7 +1323,6 @@ export default function App() {
             }}
             onOpenProduct={(p) => setSelectedProductModal(p)}
             onAddToCart={handleAddToCart}
-            onOpenSizeFinder={() => setIsSizeFinderOpen(true)}
             wishlist={wishlist}
             onToggleWishlist={toggleWishlist}
             compareIds={compareIds}
@@ -1366,7 +1364,6 @@ export default function App() {
             setSortBy={setSortBy}
             onOpenProduct={(p) => setSelectedProductModal(p)}
             onAddToCart={handleAddToCart}
-            onOpenSizeFinder={() => setIsSizeFinderOpen(true)}
             wishlist={wishlist}
             onToggleWishlist={toggleWishlist}
             compareIds={compareIds}
@@ -1510,14 +1507,6 @@ export default function App() {
         </div>
       </footer>
 
-      {/* حاسبة المقاس التفاعلية (ملابس: طول + وزن + قصة | أحذية: طول القدم سم) */}
-      {isSizeFinderOpen && (
-        <SizeFinderModal
-          onClose={() => setIsSizeFinderOpen(false)}
-          notify={notify}
-        />
-      )}
-
       {/* نافذة تفاصيل المنتج */}
       {selectedProductModal && (
         <ProductDetailModal
@@ -1531,10 +1520,6 @@ export default function App() {
             handleAddToCart(prodId, varId, qty);
             setSelectedProductModal(null);
             setIsCartOpen(true);
-          }}
-          onOpenSizeFinder={() => {
-            setSelectedProductModal(null);
-            setIsSizeFinderOpen(true);
           }}
           onBuyNow={(prodId, varId, qty) => {
             handleAddToCart(prodId, varId, qty);
@@ -1594,7 +1579,6 @@ function HomeView({
   onSelectCategory,
   onOpenProduct,
   onAddToCart,
-  onOpenSizeFinder,
   wishlist,
   onToggleWishlist,
   compareIds,
@@ -2117,7 +2101,6 @@ function ShopView({
   setSortBy,
   onOpenProduct,
   onAddToCart,
-  onOpenSizeFinder,
   wishlist,
   onToggleWishlist,
   compareIds,
@@ -2151,14 +2134,6 @@ function ShopView({
             <SlidersHorizontal className="h-4 w-4" />
             <span>الفلاتر</span>
           </button>
-          <button
-            onClick={onOpenSizeFinder}
-            className="hidden items-center gap-1.5 rounded-xl border border-[#0066FF]/45 px-3.5 py-2.5 text-xs font-extrabold text-[#0066FF] sm:inline-flex"
-          >
-            <Ruler className="h-4 w-4" />
-            <span>حاسبة المقاس</span>
-          </button>
-
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
@@ -2595,7 +2570,7 @@ function SizeFinderModal({ onClose, notify }) {
 // 9. نافذة تفاصيل المنتج (معرض صور + تكبير + اختيار المقاس واللون + التقييمات الحقيقية)
 // ============================================================================
 
-function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNamePrint, onOpenSizeFinder, onBuyNow, onOpenProduct }) {
+function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNamePrint, onBuyNow, onOpenProduct }) {
   const [activeImg, setActiveImg] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id || '');
@@ -3931,7 +3906,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'إزاي أعرف مقاسي الصح؟',
-    a: 'استخدم «حاسبة المقاسات» من الصفحة الرئيسية أو من صفحة المنتج: للملابس اكتب طولك ووزنك والقصة المفضلة، وللأحذية اكتب طول قدمك بالسنتيمتر. تجد كمان جدول المقاسات التفصيلي داخل الحاسبة.',
+    a: 'كل منتج فيه المقاسات المتاحة، واختيار المقاس بيظهر لك في صفحة المنتج. القياسات استرشادية للقصة القياسية — لو بين مقاسين اختار الأكبر للراحة.',
   },
   {
     q: 'هل في طباعة اسم على التيشيرت؟',
