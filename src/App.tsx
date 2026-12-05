@@ -14,6 +14,7 @@ import {
 import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
 import { IMG } from './lib/img';
 import TodayMatches from './TodayMatches';
+import LeagueTable from './LeagueTable';
 
 // ============================================================================
 // 1. الإعدادات الافتراضية النظيفة 100% (بدون أي بيانات وهمية - بداية فارغة)
@@ -1211,6 +1212,7 @@ export default function App() {
             ))}
             <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">المباريات</button>
             <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">الخصومات</button>
+            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('league-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">الإحصائيات</button>
             <button onClick={() => setActivePage('track')} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">تتبع طلبك</button>
             <button onClick={() => setActivePage('support')} className="ms-auto whitespace-nowrap rounded-lg px-3 py-2 font-black text-[#0066FF]">تواصل معنا</button>
           </div>
@@ -1699,6 +1701,7 @@ function HomeView({
       )}
 
       <TodayMatches />
+      <LeagueTable />
 
       {(() => {
         const recentProducts = (recentIds || []).map((id) => visibleProducts.find((p) => p.id === id)).filter(Boolean).slice(0, 8);
