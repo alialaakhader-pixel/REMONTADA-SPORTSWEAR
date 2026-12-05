@@ -63,6 +63,30 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// Auto-update: if a newer deploy is live, reload the open page once, so visitors
+// (and the owner) never sit on an old build after a change.
+const buildId = (import.meta as any).env?.VITE_BUILD_ID as string | undefined;
+if (buildId && !isPosPath) {
+  const RELOAD_KEY = "rm-update-reload-at";
+  const checkVersion = async () => {
+    try {
+      const res = await fetch("/version.json", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.build || data.build === buildId) return;
+      const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+      if (Date.now() - last < 30000) return;
+      sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+      window.location.reload();
+    } catch {}
+  };
+  window.setTimeout(checkVersion, 8000);
+  window.setInterval(checkVersion, 60000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkVersion();
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppErrorBoundary>
