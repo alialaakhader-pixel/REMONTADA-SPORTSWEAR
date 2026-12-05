@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
 import { IMG } from './lib/img';
+import TodayMatches from './TodayMatches';
 
 // ============================================================================
 // 1. الإعدادات الافتراضية النظيفة 100% (بدون أي بيانات وهمية - بداية فارغة)
@@ -1675,6 +1676,8 @@ function HomeView({
           </div>
         </section>
       )}
+
+      <TodayMatches />
 
       {(() => {
         const recentProducts = (recentIds || []).map((id) => visibleProducts.find((p) => p.id === id)).filter(Boolean).slice(0, 8);
