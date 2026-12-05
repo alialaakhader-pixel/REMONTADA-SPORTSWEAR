@@ -70,6 +70,7 @@ function initDb() {
   try { db.exec("ALTER TABLE sales ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN coupon_code TEXT NOT NULL DEFAULT ''"); } catch {}
+  try { db.exec("ALTER TABLE sale_items ADD COLUMN item_discount REAL NOT NULL DEFAULT 0"); } catch {}
   db.exec(`
     CREATE TABLE IF NOT EXISTS customer_payments (
       payment_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, amount REAL NOT NULL,
@@ -80,7 +81,7 @@ function initDb() {
 function withItems(rows) {
   if (!rows.length) return rows;
   const byId = new Map(rows.map(r => [r.sale_id, { ...r, items: [] }]));
-  for (const it of db.prepare('SELECT * FROM sale_items WHERE sale_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(rows.map(r => r.sale_id)))) { const t = byId.get(it.sale_id); if (t) t.items.push(it); }
+  for (const it of db.prepare('SELECT * FROM sale_items WHERE sale_id IN (SELECT value FROM json_each(?)) ORDER BY id').all(JSON.stringify(rows.map(r => r.sale_id)))) { const t = byId.get(it.sale_id); if (t) t.items.push(it); }
   return rows.map(r => byId.get(r.sale_id));
 }
 function snapshot() {
@@ -273,6 +274,41 @@ ipcMain.handle('pos:update-sale-customer', (_e,p) => {
   db.prepare('UPDATE sales SET customer_name=?, customer_phone=? WHERE sale_id=?').run(String(p.customer_name||'').trim(),String(p.customer_phone||'').trim(),String(p.sale_id));
   return snapshot();
 });
+ipcMain.handle('pos:update-sale-item', (_e,p) => {
+  initDb();
+  const saleId = String(p.sale_id);
+  const index = Math.max(0, Math.trunc(Number(p.index) || 0));
+  const price = Number(p.unit_price);
+  const itemDiscount = Math.max(0, Number(p.item_discount || 0));
+  if (!Number.isFinite(price) || price < 0) throw new Error('السعر غير صحيح');
+  let stillPending = false;
+  const tx = db.transaction(() => {
+    const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
+    const target = items[index];
+    if (!target) throw new Error('الصنف غير موجود في الفاتورة');
+    const lineTotal = price * Number(target.quantity);
+    if (itemDiscount > lineTotal) throw new Error('خصم الصنف أكبر من قيمته');
+    db.prepare('UPDATE sale_items SET unit_price=?, line_total=?, item_discount=? WHERE id=?').run(price, lineTotal, itemDiscount, target.id);
+    const after = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
+    const subtotal = after.reduce((n,it)=>n+Number(it.unit_price)*Number(it.quantity),0);
+    const itemDisc = after.reduce((n,it)=>n+Number(it.item_discount||0),0);
+    const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
+    const total = Math.max(0, subtotal - Number(sale?.discount||0) - itemDisc);
+    db.prepare('UPDATE sales SET subtotal=?, total=? WHERE sale_id=?').run(subtotal, total, saleId);
+    // لو الفاتورة لسه ما اترفعتش للسيرفر، نصلّح نسختها في طابور المزامنة كمان
+    for (const row of db.prepare("SELECT event_id,payload FROM sync_queue WHERE event_type='sale' AND synced=0").all()) {
+      let payload; try { payload = JSON.parse(row.payload); } catch { continue; }
+      if (String(payload.sale_id) !== saleId) continue;
+      stillPending = true;
+      payload.items = (payload.items||[]).map((it,i)=> i===index ? { ...it, unit_price: price, line_total: lineTotal, item_discount: itemDiscount } : it);
+      payload.subtotal = subtotal; payload.total = total;
+      db.prepare('UPDATE sync_queue SET payload=? WHERE event_id=?').run(JSON.stringify(payload), row.event_id);
+    }
+  });
+  tx();
+  return { ...snapshot(), editSynced: !stillPending };
+});
+
 ipcMain.handle('pos:update-expense', (_e,p) => {
   initDb();
   db.prepare('UPDATE expenses SET title=?, category=?, note=? WHERE expense_id=?').run(String(p.title||'مصروف'),String(p.category||'عام'),String(p.note||''),String(p.expense_id));
