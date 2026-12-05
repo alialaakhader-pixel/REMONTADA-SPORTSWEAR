@@ -1153,7 +1153,7 @@ export default function App() {
           <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#0066FF] lg:hidden">
             <Menu className="h-6 w-6" />
           </button>
-          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex shrink-0 items-center focus:outline-none">
+          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex min-w-0 max-w-[112px] shrink-0 items-center overflow-hidden focus:outline-none sm:max-w-none">
             <span className="block origin-center scale-[.75] sm:scale-90">
               <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
             </span>
@@ -1208,11 +1208,11 @@ export default function App() {
               </div>
             )}
           </div>
-          <div className="ms-auto flex shrink-0 items-center gap-1">
+          <div className="ms-auto flex shrink-0 items-center gap-0.5">
             <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
               <Search className="h-5 w-5" />
             </button>
-            <button onClick={flipTheme} aria-label={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} title={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${isLight ? 'text-[#0A192F] hover:bg-black/5' : 'text-[#E6F0FF] hover:bg-white/10'}`}>
+            <button onClick={flipTheme} aria-label={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} title={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} className={`hidden h-10 w-10 items-center justify-center rounded-xl transition sm:flex ${isLight ? 'text-[#0A192F] hover:bg-black/5' : 'text-[#E6F0FF] hover:bg-white/10'}`}>
               {isLight ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
             </button>
             <button onClick={() => setActivePage('account')} aria-label="تسجيل الدخول" className={`flex h-10 items-center gap-1.5 rounded-xl px-2 text-[#0066FF] transition hover:bg-[#0066FF]/10 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
