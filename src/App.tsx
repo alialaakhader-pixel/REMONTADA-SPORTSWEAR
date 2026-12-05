@@ -74,7 +74,7 @@ const INITIAL_STATE = {
     walletNumber: '01151013904',
     metaPixelId: '',
     gaMeasurementId: '',
-    namePrintingFee: 0,
+    namePrintingFee: 70,
   },
   // تكاليف الشحن المدفوع حسب المحافظة (إلزامي > 0 ج.م - لا يوجد شحن مجاني)
   governorates: [
@@ -136,7 +136,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
     ...INITIAL_STATE,
     ...source,
     theme: source.theme === 'light' ? 'light' : 'dark',
-    settings: { ...INITIAL_STATE.settings, ...sourceSettings, ...(sourceSettings.announcementConfigured ? {} : { announcementText: INITIAL_STATE.settings.announcementText, announcementActive: true }), freeShippingMin: Number.isFinite(Number(sourceSettings.freeShippingMin)) ? Number(sourceSettings.freeShippingMin) : 1500, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber, whatsappNumber: String(sourceSettings.whatsappNumber || '').replace(/[^0-9]/g, '') || INITIAL_STATE.settings.whatsappNumber },
+    settings: { ...INITIAL_STATE.settings, ...sourceSettings, ...(sourceSettings.announcementConfigured ? {} : { announcementText: INITIAL_STATE.settings.announcementText, announcementActive: true }), freeShippingMin: Number.isFinite(Number(sourceSettings.freeShippingMin)) ? Number(sourceSettings.freeShippingMin) : 1500, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber, whatsappNumber: String(sourceSettings.whatsappNumber || '').replace(/[^0-9]/g, '') || INITIAL_STATE.settings.whatsappNumber, namePrintingFee: Number(sourceSettings.namePrintingFee) > 0 ? Number(sourceSettings.namePrintingFee) : INITIAL_STATE.settings.namePrintingFee },
     sports: objectArray(source.sports).length
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
@@ -1274,7 +1274,7 @@ export default function App() {
         {(activePage === 'shop' || activePage.startsWith('category-')) && (
           <ShopView
             store={store}
-            isLight={isLight}
+            isLight={true}
             products={filteredProducts}
             filterSport={filterSport}
             setFilterSport={setFilterSport}
@@ -1978,6 +1978,7 @@ function ShopView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const availableSizes = [...new Set(store.products.filter((product) => product.isActive && (filterCategory === 'all' || product.categoryId === filterCategory)).flatMap((product) => (product.variants || []).map((variant) => variant.size).filter(Boolean)))].sort();
   return (
+    <div className="min-h-screen bg-[#F5F8FF] text-[#0A192F]">
     <div className="mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -2164,6 +2165,7 @@ function ShopView({
           )}
         </div>
       </div>
+    </div>
     </div>
   );
 }
@@ -2600,7 +2602,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               </div>
             </div>
 
-            {product.supportsNamePrinting && (
+            {product.supportsNamePrinting !== false && (
               <div className="rounded-2xl border border-[#0066FF]/45 bg-[#0066FF]/10 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -2787,10 +2789,10 @@ function CartDrawer({
   const [payerPhone, setPayerPhone] = useState('');
   const [printOptions, setPrintOptions] = useState({});
   const namePrintingFee = Math.max(0, Number(store.settings?.namePrintingFee || 0));
-  const getPrintOption = (item) => printOptions[`${item.productId}-${item.variantId}`] || { enabled: false, names: Array.from({ length: item.qty }, () => '') };
+  const getPrintOption = (item) => printOptions[`${item.productId}-${item.variantId}`] || { enabled: false, names: Array.from({ length: item.qty }, () => ''), numbers: Array.from({ length: item.qty }, () => '') };
   const printingTotal = cartDetails.reduce((sum, item) => {
     const option = getPrintOption(item);
-    return sum + (item.product.supportsNamePrinting && option.enabled ? item.qty * namePrintingFee : 0);
+    return sum + (item.product.supportsNamePrinting !== false && option.enabled ? item.qty * namePrintingFee : 0);
   }, 0);
 
   const selectedGov = activeGovs.find((g) => g.id === govId) || activeGovs[0];
@@ -2835,7 +2837,7 @@ function CartDrawer({
     if (printingTotal > 0 && namePrintingFee <= 0) { fail('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
     const missingPrintName = cartDetails.some((item) => {
       const option = getPrintOption(item);
-      return item.product.supportsNamePrinting && option.enabled && Array.from({ length: item.qty }, (_, i) => String(option.names?.[i] || '').trim()).some((name) => !name);
+      return item.product.supportsNamePrinting !== false && option.enabled && Array.from({ length: item.qty }, (_, i) => String(option.names?.[i] || '').trim()).some((name) => !name);
     });
     if (missingPrintName) {
       fail('اكتب الاسم المطلوب طباعته لكل قطعة اخترت لها الطباعة');
@@ -2871,9 +2873,10 @@ function CartDrawer({
       printingTotal,
       items: cartDetails.map((d) => {
         const option = getPrintOption(d);
-        const shouldPrint = Boolean(d.product.supportsNamePrinting && option.enabled);
+        const shouldPrint = Boolean(d.product.supportsNamePrinting !== false && option.enabled);
         const names = shouldPrint ? Array.from({ length: d.qty }, (_, i) => String(option.names?.[i] || '').trim()) : [];
-        return { productId: d.product.id, variantId: d.variant.id, productTitle: d.product.title, size: d.variant.size, colorName: d.variant.colorName, qty: d.qty, lineTotal: d.lineTotal, printNames: names, printingQty: shouldPrint ? d.qty : 0, printingFee: shouldPrint ? namePrintingFee : 0, printingTotal: shouldPrint ? d.qty * namePrintingFee : 0, rated: false };
+        const numbers = shouldPrint ? Array.from({ length: d.qty }, (_, i) => String(option.numbers?.[i] || '').trim()) : [];
+        return { productId: d.product.id, variantId: d.variant.id, productTitle: d.product.title, size: d.variant.size, colorName: d.variant.colorName, qty: d.qty, lineTotal: d.lineTotal, printNames: names, printNumbers: numbers, printingQty: shouldPrint ? d.qty : 0, printingFee: shouldPrint ? namePrintingFee : 0, printingTotal: shouldPrint ? d.qty * namePrintingFee : 0, rated: false };
       }),
       createdAt: new Date().toISOString(),
     };
@@ -2959,14 +2962,17 @@ function CartDrawer({
                         {item.variant?.size} — {item.variant?.colorName}
                       </div>
                       <div className="mt-1 text-xs font-black text-[#0066FF]">{formatEGP(item.lineTotal)}</div>
-                      {item.product.supportsNamePrinting && (
+                      {item.product.supportsNamePrinting !== false && (
                         <div className="mt-2 space-y-2 rounded-xl border border-[#0066FF]/25 bg-[#0A192F]/60 p-2">
                           <label className="flex items-center gap-2 text-[11px] font-bold text-[#0066FF]">
                             <input type="checkbox" checked={Boolean(getPrintOption(item).enabled)} onChange={(e) => { setPrintOptions((prev) => { const key = `${item.productId}-${item.variantId}`; const current = prev[key] || { names: Array.from({ length: item.qty }, () => '') }; return { ...prev, [key]: { ...current, enabled: e.target.checked, names: Array.from({ length: item.qty }, (_, i) => current.names?.[i] || '') } }; }); }} className="accent-[#0066FF]" />
-                            <span>طباعة اسم على التيشيرت (+{formatEGP(namePrintingFee)} للقطعة)</span>
+                            <span>طباعة اسم ورقم (+{formatEGP(namePrintingFee)} للقطعة)</span>
                           </label>
                           {getPrintOption(item).enabled && Array.from({ length: item.qty }, (_, i) => (
-                            <input key={i} type="text" maxLength={18} required value={getPrintOption(item).names?.[i] || ''} onChange={(e) => setPrintOptions((prev) => { const key = `${item.productId}-${item.variantId}`; const current = prev[key] || { enabled: true, names: Array.from({ length: item.qty }, () => '') }; const names = Array.from({ length: item.qty }, (_, index) => current.names?.[index] || ''); names[i] = e.target.value; return { ...prev, [key]: { ...current, enabled: true, names } }; })} placeholder={`اسم القطعة ${i + 1} للطباعة`} className="w-full rounded-lg border border-[#0066FF]/30 bg-[#0A192F] px-2.5 py-2 text-[11px] text-white outline-none" />
+                            <div key={i} className="flex items-center gap-1.5">
+                            <input type="text" maxLength={18} required value={getPrintOption(item).names?.[i] || ''} onChange={(e) => setPrintOptions((prev) => { const key = `${item.productId}-${item.variantId}`; const current = prev[key] || { enabled: true, names: Array.from({ length: item.qty }, () => '') }; const names = Array.from({ length: item.qty }, (_, index) => current.names?.[index] || ''); names[i] = e.target.value; return { ...prev, [key]: { ...current, enabled: true, names } }; })} placeholder={`اسم القطعة ${i + 1}`} className="min-w-0 flex-1 rounded-lg border border-[#0066FF]/30 bg-[#0A192F] px-2.5 py-2 text-[11px] text-white outline-none" />
+                            <input type="text" inputMode="numeric" maxLength={3} value={getPrintOption(item).numbers?.[i] || ''} onChange={(e) => { const key = `${item.productId}-${item.variantId}`; setPrintOptions((prev) => { const current = prev[key] || { enabled: true, names: Array.from({ length: item.qty }, () => ''), numbers: Array.from({ length: item.qty }, () => '') }; const numbers = Array.from({ length: item.qty }, (_, index) => current.numbers?.[index] || ''); numbers[i] = e.target.value.replace(/[^0-9]/g, ''); return { ...prev, [key]: { ...current, enabled: true, numbers } }; }); }} placeholder="رقم" className="w-16 shrink-0 rounded-lg border border-[#0066FF]/30 bg-[#0A192F] px-2 py-2 text-center text-[11px] text-white outline-none" />
+                            </div>
                           ))}
                         </div>
                       )}
@@ -5706,7 +5712,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
             </div>
 
             <div className="rounded-xl border border-[#0066FF]/20 bg-[#0A192F]/40 p-3 text-[11px]">
-              {(ord.items || []).map((it, idx) => <div key={idx} className="mb-1"><b>{it.productTitle}</b> — {it.size}/{it.colorName} × {it.qty}{it.printNames?.length ? <div className="font-bold text-[#0066FF]">أسماء الطباعة: {it.printNames.map((name, i) => `${i + 1}) ${name}`).join(' | ')}</div> : null}</div>)}
+              {(ord.items || []).map((it, idx) => <div key={idx} className="mb-1"><b>{it.productTitle}</b> — {it.size}/{it.colorName} × {it.qty}{it.printNames?.length ? <div className="font-bold text-[#0066FF]">الطباعة: {it.printNames.map((name, i) => `${i + 1}) ${name}${it.printNumbers?.[i] ? ' #' + it.printNumbers[i] : ''}`).join(' | ')}</div> : null}</div>)}
             </div>
             {ord.deliveryPhoto && (
               <div className="flex items-center gap-3 border-t border-[#0066FF]/15 pt-3">
@@ -6070,7 +6076,7 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
           <div className="space-y-1.5 border-y border-[#0066FF]/20 py-3">
             {order.items.map((it, idx) => (
               <div key={idx} className="flex justify-between">
-                <span>{it.productTitle} ({it.size} / {it.colorName}) × {it.qty}{it.printNames?.length ? <span className="mt-1 block text-[11px] font-bold text-[#0066FF]">أسماء الطباعة: {it.printNames.map((name, i) => `قطعة ${i + 1}: ${name}`).join(' — ')}</span> : null}</span>
+                <span>{it.productTitle} ({it.size} / {it.colorName}) × {it.qty}{it.printNames?.length ? <span className="mt-1 block text-[11px] font-bold text-[#0066FF]">الطباعة: {it.printNames.map((name, i) => `قطعة ${i + 1}: ${name}${it.printNumbers?.[i] ? ' #' + it.printNumbers[i] : ''}`).join(' — ')}</span> : null}</span>
                 <span className="font-bold text-[#0066FF]">{formatEGP(it.lineTotal)}</span>
               </div>
             ))}
