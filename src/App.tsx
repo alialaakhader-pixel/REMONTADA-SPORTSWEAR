@@ -46,6 +46,7 @@ const DEFAULT_CATEGORY_IMAGES = {
   'football-kits': '/categories/tile-football-kits.jpg',
   tracksuits: '/categories/tile-tracksuits.jpg',
   tracks: '/categories/tile-tracks.jpg',
+  shoes: '/categories/tile-shoes.jpg',
 };
 
 const DEFAULT_SPORTS = [
@@ -4472,7 +4473,7 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   const [editDesc, setEditDesc] = useState('');
   const [editIcon, setEditIcon] = useState('');
   const [editImage, setEditImage] = useState('');
-  const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditDesc(cat.description || ''); setEditIcon(cat.icon || ''); setEditImage(cat.image || ''); };
+  const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditDesc(cat.description || ''); setEditIcon(cat.icon || ''); setEditImage(cat.image || DEFAULT_CATEGORY_IMAGES[cat.id] || ''); };
   const pickImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setEditImage(await compressImageFile(f, 700, 0.72)); } catch { notify('تعذر قراءة الصورة'); } };
   const saveEdit = () => {
     const clean = editName.trim();
