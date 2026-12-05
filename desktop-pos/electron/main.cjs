@@ -76,6 +76,10 @@ function initDb() {
       payment_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, amount REAL NOT NULL,
       note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS sale_edits (
+      edit_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, at TEXT NOT NULL,
+      actor TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
+    );
   `);
 }
 function withItems(rows) {
@@ -115,6 +119,19 @@ ipcMain.handle('pos:month-history', (_e, { start, end }) => {
   const returns = db.prepare('SELECT * FROM returns WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC').all(String(start), String(end));
   const expenses = db.prepare('SELECT * FROM expenses WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC').all(String(start), String(end));
   return { sales, returns, expenses };
+});
+// فواتير أي تاريخ: تُقرأ من قاعدة الجهاز مباشرة (من غير حد الـ400 يوم اللي في الذاكرة)
+ipcMain.handle('pos:invoices', (_e, opts = {}) => {
+  initDb();
+  const { from, to, query, limit } = opts || {};
+  const where = []; const args = [];
+  if (from) { where.push('created_at >= ?'); args.push(String(from)); }
+  if (to) { where.push('created_at < ?'); args.push(String(to)); }
+  const q = String(query || '').trim();
+  if (q) { where.push('(receipt_number LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)'); const like = '%' + q + '%'; args.push(like, like, like); }
+  const lim = Math.min(1000, Math.max(1, Number(limit) || 300));
+  const sql = 'SELECT * FROM sales' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT ' + lim;
+  return withItems(db.prepare(sql).all(...args));
 });
 ipcMain.handle('pos:authorize', () => { initDb(); db.prepare("INSERT INTO settings(key,value) VALUES('offline_authorized','1') ON CONFLICT(key) DO UPDATE SET value='1'").run(); return true; });
 ipcMain.handle('pos:save-offline-credentials', (_e,{email,password}) => {
@@ -274,6 +291,119 @@ ipcMain.handle('pos:update-sale-customer', (_e,p) => {
   db.prepare('UPDATE sales SET customer_name=?, customer_phone=? WHERE sale_id=?').run(String(p.customer_name||'').trim(),String(p.customer_phone||'').trim(),String(p.sale_id));
   return snapshot();
 });
+function recalcSaleTotals(saleId) {
+  const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
+  const subtotal = items.reduce((n,it)=>n+Number(it.unit_price)*Number(it.quantity),0);
+  const itemDisc = items.reduce((n,it)=>n+Number(it.item_discount||0),0);
+  const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
+  const total = Math.max(0, subtotal - Number(sale?.discount||0) - itemDisc);
+  db.prepare('UPDATE sales SET subtotal=?, total=? WHERE sale_id=?').run(subtotal, total, saleId);
+  return { subtotal, total, items };
+}
+// لو الفاتورة لسه في طابور المزامنة، بنصلّح نسختها المرفوعة كمان
+function patchQueuedSale(saleId, subtotal, total, items) {
+  for (const row of db.prepare("SELECT event_id,payload FROM sync_queue WHERE event_type='sale' AND synced=0").all()) {
+    let payload; try { payload = JSON.parse(row.payload); } catch { continue; }
+    if (String(payload.sale_id) !== saleId) continue;
+    payload.items = items.map(it=>({ product_id: it.product_id, variant_id: it.variant_id, product_title: it.product_title, variant_label: it.variant_label, quantity: Number(it.quantity), unit_price: Number(it.unit_price), line_total: Number(it.unit_price)*Number(it.quantity), item_discount: Number(it.item_discount||0) }));
+    payload.subtotal = subtotal; payload.total = total;
+    db.prepare('UPDATE sync_queue SET payload=? WHERE event_id=?').run(JSON.stringify(payload), row.event_id);
+    return true;
+  }
+  return false;
+}
+function logSaleEdit(saleId, actor, kind, detail) {
+  db.prepare('INSERT INTO sale_edits(edit_id,sale_id,at,actor,kind,detail) VALUES(?,?,?,?,?,?)')
+    .run(randomUUID(), String(saleId), new Date().toISOString(), String(actor || ''), String(kind), String(detail || ''));
+}
+function queueStockAdjustment(productId, variantId, delta, note) {
+  const product = db.prepare('SELECT title FROM products WHERE product_id=?').get(String(productId));
+  const variant = db.prepare('SELECT label,sku FROM variants WHERE product_id=? AND variant_id=?').get(String(productId),String(variantId));
+  const eventId = randomUUID();
+  db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+    .run(eventId,'adjustment',JSON.stringify({ event_id: eventId, product_id: String(productId), variant_id: String(variantId), product_title: product?.title||'', variant_label: variant?.label||'', sku: variant?.sku||'', quantity_delta: Number(delta), note }), new Date().toISOString());
+}
+ipcMain.handle('pos:add-sale-item', (_e,p) => {
+  initDb();
+  const saleId = String(p.sale_id);
+  const qty = Math.floor(Number(p.quantity));
+  const price = Number(p.unit_price);
+  if (!Number.isFinite(qty) || qty <= 0) throw new Error('الكمية غير صحيحة');
+  if (!Number.isFinite(price) || price < 0) throw new Error('السعر غير صحيح');
+  let pendingSynced = false;
+  const tx = db.transaction(() => {
+    const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
+    if (!sale) throw new Error('الفاتورة غير موجودة');
+    const variant = db.prepare('SELECT * FROM variants WHERE product_id=? AND variant_id=?').get(String(p.product_id),String(p.variant_id));
+    if (!variant) throw new Error('الصنف غير موجود في قاعدة البيانات المحلية');
+    if (Number(variant.quantity) < qty) throw new Error('الكمية المتاحة لا تكفي: ' + variant.label + ' (متاح ' + variant.quantity + ')');
+    const product = db.prepare('SELECT title FROM products WHERE product_id=?').get(String(p.product_id));
+    db.prepare('UPDATE variants SET quantity=quantity-? WHERE product_id=? AND variant_id=?').run(qty,String(p.product_id),String(p.variant_id));
+    db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount) VALUES(?,?,?,?,?,?,?,?,0)')
+      .run(saleId,String(p.product_id),String(p.variant_id),product?.title||'',variant.label||'',qty,price,price*qty);
+    logSaleEdit(saleId, p.actor, 'add', 'إضافة ' + qty + ' × ' + (product?.title||'') + ' (' + (variant.label||'') + ') بسعر ' + price);
+    db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(),String(p.product_id),String(p.variant_id),-qty,'adjustment','تعديل فاتورة '+sale.receipt_number+': إضافة صنف',new Date().toISOString());
+    queueStockAdjustment(p.product_id, p.variant_id, -qty, 'تعديل فاتورة '+sale.receipt_number+': إضافة صنف');
+    const r = recalcSaleTotals(saleId);
+    pendingSynced = patchQueuedSale(saleId, r.subtotal, r.total, r.items);
+  });
+  tx();
+  return { ...snapshot(), editSynced: pendingSynced };
+});
+ipcMain.handle('pos:delete-sale-item', (_e,p) => {
+  initDb();
+  const saleId = String(p.sale_id);
+  const index = Math.max(0, Math.trunc(Number(p.index) || 0));
+  const restock = p.restock !== false;
+  let pendingSynced = false;
+  const tx = db.transaction(() => {
+    const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
+    if (!sale) throw new Error('الفاتورة غير موجودة');
+    const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
+    const target = items[index];
+    if (!target) throw new Error('الصنف غير موجود في الفاتورة');
+    if (items.length <= 1) throw new Error('لا يمكن حذف آخر صنف — استخدم «إلغاء الفاتورة» بدلًا من ذلك');
+    db.prepare('DELETE FROM sale_items WHERE id=?').run(target.id);
+    logSaleEdit(saleId, p.actor, 'delete', 'حذف ' + target.quantity + ' × ' + (target.product_title||'') + ' (' + (target.variant_label||'') + ')');
+    if (restock) {
+      db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(Number(target.quantity),target.product_id,target.variant_id);
+      db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(),target.product_id,target.variant_id,Number(target.quantity),'adjustment','تعديل فاتورة '+sale.receipt_number+': حذف صنف',new Date().toISOString());
+      queueStockAdjustment(target.product_id, target.variant_id, Number(target.quantity), 'تعديل فاتورة '+sale.receipt_number+': حذف صنف');
+    }
+    const r = recalcSaleTotals(saleId);
+    pendingSynced = patchQueuedSale(saleId, r.subtotal, r.total, r.items);
+  });
+  tx();
+  return { ...snapshot(), editSynced: pendingSynced };
+});
+ipcMain.handle('pos:set-sale-discount', (_e,p) => {
+  initDb();
+  const saleId = String(p.sale_id);
+  const type = p.type === 'percent' ? 'percent' : 'amount';
+  const value = Number(p.value);
+  if (!Number.isFinite(value) || value < 0) throw new Error('قيمة الخصم غير صحيحة');
+  let pendingSynced = false;
+  const tx = db.transaction(() => {
+    const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
+    if (!sale) throw new Error('الفاتورة غير موجودة');
+    const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
+    const subtotal = items.reduce((n,it)=>n+Number(it.unit_price)*Number(it.quantity),0);
+    const itemDisc = items.reduce((n,it)=>n+Number(it.item_discount||0),0);
+    const maxDiscount = Math.max(0, subtotal - itemDisc);
+    let amount = type === 'percent' ? subtotal * value / 100 : value;
+    amount = Math.min(maxDiscount, Math.round(amount * 100) / 100);
+    db.prepare('UPDATE sales SET discount=? WHERE sale_id=?').run(amount, saleId);
+    const r = recalcSaleTotals(saleId);
+    logSaleEdit(saleId, p.actor, 'discount', (type === 'percent' ? value + '%' : amount + ' ج.م') + ' — إجمالي الفاتورة بقى ' + r.total);
+    pendingSynced = patchQueuedSale(saleId, r.subtotal, r.total, r.items);
+  });
+  tx();
+  return { ...snapshot(), editSynced: pendingSynced };
+});
+ipcMain.handle('pos:sale-edits', (_e, saleId) => {
+  initDb();
+  return db.prepare('SELECT at, actor, kind, detail FROM sale_edits WHERE sale_id=? ORDER BY at DESC LIMIT 20').all(String(saleId));
+});
 ipcMain.handle('pos:update-sale-item', (_e,p) => {
   initDb();
   const saleId = String(p.sale_id);
@@ -289,6 +419,7 @@ ipcMain.handle('pos:update-sale-item', (_e,p) => {
     const lineTotal = price * Number(target.quantity);
     if (itemDiscount > lineTotal) throw new Error('خصم الصنف أكبر من قيمته');
     db.prepare('UPDATE sale_items SET unit_price=?, line_total=?, item_discount=? WHERE id=?').run(price, lineTotal, itemDiscount, target.id);
+    logSaleEdit(saleId, p.actor, 'item', (target.product_title || '') + ': السعر ' + target.unit_price + ' ← ' + price + (itemDiscount ? ' — خصم ' + itemDiscount : ''));
     const after = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
     const subtotal = after.reduce((n,it)=>n+Number(it.unit_price)*Number(it.quantity),0);
     const itemDisc = after.reduce((n,it)=>n+Number(it.item_discount||0),0);

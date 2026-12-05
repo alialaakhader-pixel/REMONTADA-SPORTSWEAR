@@ -202,3 +202,37 @@ html.light .checkout label,html.light .login-card label,html.light .modal label,
 html.light .checkout input::placeholder,html.light .search input::placeholder,html.light .modal input::placeholder{color:#8fa3b6}
 html.light .total,html.light .checkout .total span{color:#12202f}
 html.light .held-box button,html.light .inv-actions .ghost{color:#25415a}
+
+/* ===== جدول أصناف الفاتورة القابل للتعديل ===== */
+.inv-table{margin-top:6px;border:1px solid #1f3550;border-radius:12px;overflow:hidden}
+.inv-table-head,.inv-table-row{display:grid;grid-template-columns:40px minmax(0,2fr) 70px 100px 100px 110px 150px;gap:8px;align-items:center;padding:9px 12px;font-size:12.5px}
+.inv-table-head{background:#0c2136;color:#8fb0ca;font-weight:800}
+.inv-table-row{border-top:1px solid #1b3047;color:#cfe0f2}
+.inv-table-row b{color:#6fe0b3}
+.inv-name b{display:block;font-size:13px;color:#edf4ff}
+.inv-name small{display:block;color:#7890aa;font-size:11px}
+.inv-num{color:#7390ae}
+.inv-row-actions{display:flex;gap:6px;justify-content:flex-end}
+.inv-row-actions .ghost{padding:6px 10px;font-size:11px}
+.inv-total-bar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:10px 12px;border:1px solid #1f3550;border-radius:12px;background:#08131f;color:#9bb0c8;font-size:12.5px}
+.inv-total-bar b{margin-inline-start:auto;color:#00d4ff;font-size:15px}
+.inv-add{display:grid;grid-template-columns:2fr 1.2fr 90px 110px auto;gap:8px;margin-top:10px}
+.inv-add select,.inv-add input{padding:10px;border:1px solid #28415e;border-radius:10px;background:#081321;color:#f2f7ff;font:inherit}
+.inv-disc{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border:1px dashed #2a4a6a;border-radius:12px;color:#a9bdd3;font-size:12.5px;font-weight:700}
+.inv-disc input,.inv-disc select{padding:9px;border:1px solid #28415e;border-radius:10px;background:#081321;color:#f2f7ff;font:inherit;max-width:120px}
+.inv-audit{margin-top:10px;padding:10px 12px;border:1px solid #1f3550;border-radius:12px;background:#08131f;font-size:12px;color:#9bb0c8}
+.inv-audit b{display:block;margin-bottom:6px;color:#cfe0f2}
+.inv-audit div{display:grid;grid-template-columns:130px 110px 1fr;gap:8px;padding:3px 0;border-top:1px dashed #1b3047}
+.inv-hint{margin:10px 0 0;color:#7890aa;font-size:11.5px;line-height:1.8}
+@media (max-width:820px){.inv-table-head{display:none}.inv-table-row{grid-template-columns:1fr 1fr;row-gap:4px}.inv-row-actions{grid-column:1/-1}.inv-add{grid-template-columns:1fr 1fr}.inv-audit div{grid-template-columns:1fr}}
+html.light .inv-table{border-color:#dde6f0}
+html.light .inv-table-head{background:#eaf1f8;color:#42596e}
+html.light .inv-table-row{border-color:#e6edf5;color:#22384d}
+html.light .inv-name b{color:#0f2131}
+html.light .inv-table-row b{color:#12805a}
+html.light .inv-total-bar,html.light .inv-audit{background:#f7fafd;border-color:#dde6f0;color:#42596e}
+html.light .inv-total-bar b{color:#08718c}
+html.light .inv-add select,html.light .inv-add input,html.light .inv-disc input,html.light .inv-disc select{background:#fff;border-color:#cfdbe8;color:#12202f}
+html.light .inv-disc{color:#3a5065;border-color:#c6dfef}
+html.light .inv-audit b{color:#0f2131}
+html.light .inv-hint{color:#5d7386}
