@@ -35,6 +35,13 @@ const LEGACY_CATEGORY_MAP = { hoodies: 'tracksuits', tshirts: 'football-kits', '
 
 const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
 
+// صور أقسام جاهزة (مرفوعة من صاحب المتجر) — تُستخدم لو مفيش صورة مخصصة من لوحة الأدمن
+const DEFAULT_CATEGORY_IMAGES = {
+  'football-kits': '/categories/tile-football-kits.jpg',
+  tracksuits: '/categories/tile-tracksuits.jpg',
+  tracks: '/categories/tile-tracks.jpg',
+};
+
 const DEFAULT_SPORTS = [
   { id: 'sport-football', name: 'كرة القدم', visible: true },
   { id: 'sport-gym', name: 'الجيم واللياقة', visible: true },
@@ -1431,7 +1438,7 @@ function HomeView({
   const categoryTiles = (store.categories || []).map((c) => ({
     id: c.id,
     title: c.name,
-    image: c.image || '',
+    image: c.image || DEFAULT_CATEGORY_IMAGES[c.id] || '',
     icon: c.icon || '🏷️',
   }));
   const featureItems = [
@@ -1476,6 +1483,40 @@ function HomeView({
 
 
 
+      <section aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {categoryTiles.map((tile, i) => (
+            <button
+              key={tile.id}
+              onClick={() => goCategory(tile.id)}
+              className={`rm-tap group relative overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition duration-300 hover:-translate-y-1 hover:border-sky-300/60 hover:shadow-[0_12px_30px_rgba(6,16,38,0.45)] ${i === categoryTiles.length - 1 && categoryTiles.length % 2 === 1 ? 'col-span-2 sm:col-span-1' : ''}`}
+            >
+              <div className="relative aspect-[287/228] w-full overflow-hidden">
+                {tile.image
+                  ? <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                  : <span className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
+                <span className="absolute inset-0 bg-gradient-to-t from-[#061026]/85 via-[#061026]/15 to-transparent" />
+                {!tile.image && <span className="absolute right-2.5 top-2 text-2xl drop-shadow">{tile.icon}</span>}
+                <strong className="absolute inset-x-0 bottom-0 px-3 pb-2.5 text-sm font-black leading-tight text-white drop-shadow sm:text-base">{tile.title}</strong>
+                <span aria-hidden="true" className="absolute bottom-2.5 left-2.5 grid h-7 w-7 place-items-center rounded-full bg-white/90 text-[#0A192F] transition group-hover:bg-[#0066FF] group-hover:text-white">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M15 5l-7 7 7 7" /></svg>
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className={`border-b ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#f8fafc] text-[#101a2c]'}`}>
+        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
+          {featureItems.map((item) => (
+            <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
+              <span className="text-[#087cf0]">{item.icon}</span>
+              <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className="mt-1 block text-[10px] text-slate-500 sm:text-xs">{item.detail}</small></span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {activePromotions.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-10">
           <div className="rounded-3xl border border-sky-500/30 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
@@ -1511,7 +1552,7 @@ function HomeView({
         if (bestProducts.length === 0) return null;
         return (
           <section className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
-            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">الأكثر مبيعاً</h2><p className={`mt-1 text-sm ${mutedClass}`}>من طلبات العملاء الحقيقية — بتتحدث تلقائياً</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">الأكثر مبيعاً</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
             <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
               {bestProducts.map((product) => (
                 <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
@@ -1526,7 +1567,7 @@ function HomeView({
       })()}
 
       <section className={`rm-reveal mx-auto max-w-7xl px-4 pb-14 `}>
-        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">أحدث المنتجات</h2><p className={`mt-1 text-sm ${mutedClass}`}>منتجات المتجر الفعلية المضافة من لوحة الإدارة</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">أحدث المنتجات</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
         {visibleProducts.length === 0 ? (
           <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">المنتجات هتظهر هنا أول ما تضيفها</h3><p className={`mt-2 text-xs ${mutedClass}`}>تقدر تضيف المنتجات وصورها وأسعارها ومقاساتها من لوحة الإدارة.</p></div>
         ) : (
@@ -1542,34 +1583,27 @@ function HomeView({
         )}
       </section>
 
-      <section aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-3 pb-4`}>
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          {categoryTiles.map((tile, i) => (
-            <button
-              key={tile.id}
-              onClick={() => goCategory(tile.id)}
-              className={`relative flex h-24 items-end overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition hover:-translate-y-0.5 hover:border-sky-300/60 sm:h-28 ${i === categoryTiles.length - 1 && categoryTiles.length % 2 === 1 ? 'col-span-2 sm:col-span-1' : ''}`}
-            >
-              {tile.image
-                ? <img src={tile.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-                : <span className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
-              <span className="absolute inset-0 bg-gradient-to-t from-[#061026]/90 via-[#061026]/35 to-transparent" />
-              <span className="absolute right-2.5 top-2 text-2xl drop-shadow">{tile.icon}</span>
-              <strong className="relative z-10 block w-full px-3 pb-2.5 text-sm font-black leading-tight text-white drop-shadow sm:text-base">{tile.title}</strong>
-            </button>
-          ))}
+      <section className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
+        <div className="mb-5">
+          <p className="text-xs font-black tracking-[.2em] text-sky-500">HOW TO ORDER</p>
+          <h2 className="mt-2 text-2xl font-black sm:text-3xl">اطلب في 3 خطوات</h2>
+          <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
         </div>
-      </section>
-      <section className={`border-b ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#f8fafc] text-[#101a2c]'}`}>
-        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
-          {featureItems.map((item) => (
-            <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
-              <span className="text-[#087cf0]">{item.icon}</span>
-              <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className="mt-1 block text-[10px] text-slate-500 sm:text-xs">{item.detail}</small></span>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            { icon: <ShoppingBag className="h-6 w-6" />, title: 'اختار منتجك', detail: 'ضيفه للسلة واختار المقاس' },
+            { icon: <CreditCard className="h-6 w-6" />, title: 'أكد الأوردر', detail: 'اكتب اسمك وعنوانك' },
+            { icon: <Truck className="h-6 w-6" />, title: 'استلم', detail: 'الدفع عند الاستلام' },
+          ].map((step) => (
+            <div key={step.title} className={`rounded-2xl border p-4 ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0A192F]/60'}`}>
+              <span className="text-[#0066FF]">{step.icon}</span>
+              <strong className="mt-2 block text-sm font-black">{step.title}</strong>
+              <span className={`mt-1 block text-xs ${mutedClass}`}>{step.detail}</span>
             </div>
           ))}
         </div>
       </section>
+
     </div>
   );
 }
