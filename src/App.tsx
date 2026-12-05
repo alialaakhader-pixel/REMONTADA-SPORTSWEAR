@@ -442,12 +442,21 @@ export default function App() {
     const lateScan = window.setTimeout(scan, 500);
     // أي قسم بيتضاف بعد كده (تغيير صفحة/قسم) لازم يترصد برضه
     let mo = null;
+    let pending = 0;
     if ('MutationObserver' in window) {
-      mo = new MutationObserver(() => scan());
+      // مخنوقة بـ rAF عشان ما تعملش لاج مع أي إعادة رسم
+      mo = new MutationObserver(() => {
+        if (pending) return;
+        pending = window.requestAnimationFrame(() => {
+          pending = 0;
+          scan();
+        });
+      });
       mo.observe(document.body, { childList: true, subtree: true });
     }
     return () => {
       window.clearTimeout(lateScan);
+      if (pending) window.cancelAnimationFrame(pending);
       if (mo) mo.disconnect();
       if (observer) observer.disconnect();
     };
