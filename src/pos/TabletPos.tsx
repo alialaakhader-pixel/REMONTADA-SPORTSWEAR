@@ -212,7 +212,12 @@ function App() {
         setAuthorized(true); setOfflineMode(true); setPassword('');
         setMessage('تعذر الوصول للخادم؛ تم فتح النسخة المحلية. المزامنة ستبدأ عند استقرار الاتصال.');
       }
-    } catch(err) { setMessage(err.message||'تعذر تسجيل الدخول.'); }
+    } catch(err) {
+      const raw=String(err?.message||'');
+      if(/Failed to fetch|NetworkError|Load failed|ERR_NAME|ERR_INTERNET|ERR_CONNECTION|ERR_TIMED_OUT/i.test(raw))
+        setMessage('الجهاز مش قادر يوصل بالسيرفر — مشكلة شبكة أو DNS على الكمبيوتر. على نسخة الكمبيوتر اضغط «فحص الشبكة» أسفل الشاشة لمعرفة السبب بالضبط.');
+      else setMessage(raw||'تعذر تسجيل الدخول.');
+    }
     finally { setBusy(false); }
   }
 

@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('remontadaDesktop', {
   monthHistory: (range) => ipcRenderer.invoke('pos:month-history', range),
   backupExport: () => ipcRenderer.invoke('pos:backup-export'),
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
+  netDiag: () => ipcRenderer.invoke('app:net-diag'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),
   onUpdateStatus: (callback) => {
     const handler = (_event, status) => callback(status);

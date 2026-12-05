@@ -1,8 +1,19 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { randomBytes, randomUUID, scryptSync, timingSafeEqual } = require('node:crypto');
 const Database = require('better-sqlite3');
+
+const SUPABASE_URL = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
+const UPDATE_FEED_FILE = 'https://github.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/releases/download/pos-windows-latest/latest.yml';
+
+// بعض أجهزة Windows لا تترجم أسماء المواقع عبر DNS الراوتر (ERR_NAME_NOT_RESOLVED) بينما
+// المتصفح يعمل لأنه يستخدم DNS مشفّر. نشغّل DNS-over-HTTPS داخل البرنامج قبل أي طلب شبكة
+// حتى يعمل تسجيل الدخول وفحص التحديثات بدون تغيير إعدادات الجهاز.
+try {
+  app.commandLine.appendSwitch('dns-over-https-mode', 'secure');
+  app.commandLine.appendSwitch('dns-over-https-templates', 'https://1.1.1.1/dns-query https://8.8.8.8/dns-query');
+} catch {}
 
 let db;
 function initDb() {
@@ -290,6 +301,26 @@ ipcMain.handle('pos:customer-payment', (_e, payload) => {
   db.prepare('INSERT INTO customer_payments(payment_id,sale_id,amount,note,created_at) VALUES(?,?,?,?,?)')
     .run(String(payload.payment_id), String(payload.sale_id), Number(payload.amount), String(payload.note || ''), new Date().toISOString());
   return snapshot();
+});
+
+// فحص الشبكة: يرجّع سبب الفشل الحقيقي (مثل ERR_NAME_NOT_RESOLVED) بدل رسالة عامة
+ipcMain.handle('app:net-diag', async () => {
+  const probe = (url) => new Promise((resolve) => {
+    const started = Date.now();
+    let settled = false;
+    const finish = (value) => { if (!settled) { settled = true; resolve({ url, ms: Date.now() - started, ...value }); } };
+    let req;
+    try { req = net.request({ method: 'GET', url, useSessionCookies: false }); } catch (err) { return finish({ ok: false, error: String(err?.message || err) }); }
+    const timer = setTimeout(() => { try { req.abort(); } catch {} finish({ ok: false, error: 'انتهت المهلة بدون رد' }); }, 12000);
+    req.on('response', (res) => { clearTimeout(timer); res.on('data', () => {}); res.on('end', () => {}); finish({ ok: true, status: res.statusCode }); });
+    req.on('error', (err) => { clearTimeout(timer); finish({ ok: false, error: String(err?.message || err) }); });
+    req.end();
+  });
+  const [supabase, updateFeed] = await Promise.all([
+    probe(SUPABASE_URL + '/auth/v1/health'),
+    probe(UPDATE_FEED_FILE),
+  ]);
+  return { online: net.isOnline(), supabase, updateFeed, checkedAt: new Date().toISOString() };
 });
 
 ipcMain.handle('pos:list-printers', async () => {

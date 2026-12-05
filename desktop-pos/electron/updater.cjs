@@ -15,7 +15,14 @@ autoUpdater.on('update-available', info => publish({ state: 'available', version
 autoUpdater.on('download-progress', p => publish({ state: 'downloading', percent: Math.round(p.percent), message: 'جارٍ تنزيل التحديث...' }));
 autoUpdater.on('update-downloaded', info => publish({ state: 'downloaded', version: info.version, message: 'التحديث جاهز. أعد تشغيل البرنامج لتثبيته.' }));
 autoUpdater.on('update-not-available', () => publish({ state: 'current', message: 'البرنامج محدث إلى آخر إصدار.' }));
-autoUpdater.on('error', err => publish({ state: 'error', message: 'تعذر فحص التحديثات: ' + String(err?.message || err).slice(0, 180) }));
+autoUpdater.on('error', err => {
+  const raw = String(err?.message || err);
+  // أخطاء الشبكة لا تُعرض كنص تقني مخيف؛ زر «فحص الشبكة» يعرض السبب الدقيق
+  const message = /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION|ERR_TIMED_OUT|ENOTFOUND|EAI_AGAIN/i.test(raw)
+    ? 'تعذر فحص التحديثات: الجهاز مش قادر يوصل بالإنترنت. اضغط «فحص الشبكة».'
+    : 'تعذر فحص التحديثات: ' + raw.slice(0, 180);
+  publish({ state: 'error', message });
+});
 
 ipcMain.handle('app:check-for-updates', async () => {
   if (!app.isPackaged || process.platform !== 'win32') return { state: 'unsupported', message: 'التحديث التلقائي متاح لنسخة Windows المثبتة.' };
