@@ -784,6 +784,19 @@ export default function App() {
 
   // البحث والفلاتر
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchSuggestions = useMemo(() => {
+    const q = String(searchQuery || '').trim().toLowerCase();
+    if (!q) return [];
+    const cats = store.categories || PRODUCT_CATEGORIES;
+    return (store.products || [])
+      .filter((p) => p && p.isActive !== false)
+      .filter((p) => {
+        const cat = cats.find((c) => c.id === p.categoryId);
+        return [p.title, p.brand, cat && cat.name].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
+      })
+      .slice(0, 6);
+  }, [searchQuery, store.products, store.categories]);
   const [filterSport, setFilterSport] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterGender, setFilterGender] = useState('all');
@@ -1075,18 +1088,48 @@ export default function App() {
               <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
             </span>
           </button>
-          <div className={`mx-2 hidden h-11 min-w-0 flex-1 items-center gap-2 rounded-full border px-4 md:flex ${isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0A192F]/70'}`}>
-            <Search className="h-4 w-4 shrink-0 text-[#0066FF]" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (activePage === 'home' && e.target.value.trim()) setActivePage('shop');
-              }}
-              placeholder="ابحث عن منتج..."
-              className="h-10 w-full bg-transparent text-xs font-bold outline-none placeholder:text-[#7c8db5]"
-            />
+          <div className="relative mx-2 hidden min-w-0 flex-1 md:block">
+            <div className={`flex h-11 items-center gap-2 rounded-full border px-4 ${isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0A192F]/70'}`}>
+              <Search className="h-4 w-4 shrink-0 text-[#0066FF]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ابحث عن منتج..."
+                className="h-10 w-full bg-transparent text-xs font-bold outline-none placeholder:text-[#7c8db5]"
+              />
+            </div>
+            {searchFocused && searchQuery.trim() && (
+              <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-[#0066FF]/30 bg-[#0A192F] text-white shadow-2xl">
+                {searchSuggestions.length === 0 ? (
+                  <div className="px-4 py-3 text-xs font-bold text-[#A0AEC0]">مفيش نتائج مطابقة</div>
+                ) : searchSuggestions.map((p) => (
+                  <button
+                    key={p.id}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => { setSearchFocused(false); setSelectedProductModalState(p); }}
+                    className="flex w-full items-center gap-3 border-b border-white/5 px-3 py-2 text-right transition hover:bg-white/5"
+                  >
+                    {p.images && p.images[0]
+                      ? <img src={p.images[0]} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                      : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/5"><ImageIcon className="h-4 w-4 text-[#0066FF]/50" /></span>}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-extrabold">{p.title}</span>
+                      <span className="block text-[10px] font-bold text-[#A0AEC0]">{formatEGP(p.basePrice)}</span>
+                    </span>
+                  </button>
+                ))}
+                <button
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { setSearchFocused(false); setActivePage('shop'); }}
+                  className="block w-full px-3 py-2.5 text-center text-[11px] font-black text-[#0066FF]"
+                >
+                  شوف كل النتائج ←
+                </button>
+              </div>
+            )}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1">
             <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
@@ -1129,6 +1172,28 @@ export default function App() {
               <button onClick={() => { setSearchQuery(''); setSearchOpen(false); }} aria-label="إغلاق البحث" className="absolute top-1/2 left-2 -translate-y-1/2 p-1 text-[#A0AEC0]">
                 <X className="h-4 w-4" />
               </button>
+              {searchQuery.trim() && (
+                <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-2xl border border-[#0066FF]/30 bg-[#0A192F] text-white shadow-2xl">
+                  {searchSuggestions.length === 0 ? (
+                    <div className="px-4 py-3 text-xs font-bold text-[#A0AEC0]">مفيش نتائج مطابقة</div>
+                  ) : searchSuggestions.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => { setSearchOpen(false); setSearchQuery(''); setSelectedProductModalState(p); }}
+                      className="flex w-full items-center gap-3 border-b border-white/5 px-3 py-2 text-right transition hover:bg-white/5"
+                    >
+                      {p.images && p.images[0]
+                        ? <img src={p.images[0]} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                        : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/5"><ImageIcon className="h-4 w-4 text-[#0066FF]/50" /></span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-extrabold">{p.title}</span>
+                        <span className="block text-[10px] font-bold text-[#A0AEC0]">{formatEGP(p.basePrice)}</span>
+                      </span>
+                    </button>
+                  ))}
+                  <button onClick={() => { setSearchOpen(false); setActivePage('shop'); }} className="block w-full px-3 py-2.5 text-center text-[11px] font-black text-[#0066FF]">شوف كل النتائج ←</button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1426,7 +1491,7 @@ export default function App() {
 
       {/* إيصال تأكيد الطلب */}
       {receiptOrder && (
-        <OrderReceiptModal order={receiptOrder} onClose={() => setReceiptOrder(null)} showTrackHint={String(receiptOrder.status || '') === 'جديد'} />
+        <OrderReceiptModal order={receiptOrder} onClose={() => setReceiptOrder(null)} waDigits={waDigits} showTrackHint={String(receiptOrder.status || '') === 'جديد'} />
       )}
     </div>
   );
@@ -5949,7 +6014,12 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
 // 21. إيصال تأكيد الطلب (OrderReceiptModal)
 // ============================================================================
 
-function OrderReceiptModal({ order, onClose, showTrackHint = false }) {
+function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '' }) {
+  const waOrderText = encodeURIComponent(
+    `طلب رقم ${order.orderNumber}\n${order.customerName} - ${order.customerPhone}\n` +
+    `${order.items.map((it) => `${it.productTitle} (${it.size || ''}) × ${it.qty}`).join('\n')}\n` +
+    `الإجمالي: ${formatEGP(order.total)}`
+  );
   return (
     <div className="fixed inset-0 z-[250] flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md">
       <div className="w-full max-w-xl rounded-3xl border border-[#0066FF]/50 bg-[#0A192F] p-6 text-white shadow-[0_0_50px_rgba(0,212,255,0.4)]">
@@ -5977,6 +6047,18 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false }) {
           <div className="mt-4 rounded-xl border border-[#0066FF]/40 bg-[#0066FF]/10 px-4 py-3 text-[11px] font-bold leading-6 text-[#0066FF]">
             احتفظ برقم الطلب — تقدر تتابع حالة طلبك في أي وقت من صفحة «تتبع طلبك» برقم الطلب ورقم موبايلك.
           </div>
+        )}
+
+        {waDigits && (
+          <a
+            href={`https://wa.me/${waDigits}?text=${waOrderText}`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-xs font-black text-[#052a14]"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z" /></svg>
+            <span>ابعت تفاصيل الطلب على واتساب المتجر</span>
+          </a>
         )}
 
         <div className="my-4 space-y-2 text-xs">
