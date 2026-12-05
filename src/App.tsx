@@ -4103,25 +4103,6 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
           </p>
         </div>
 
-        {store.deliveryAgents.length > 0 && (
-          <div className="flex items-center gap-2">
-            <UserCheck className="h-4 w-4 text-[#0066FF]" />
-            <select
-              value={selectedAgentId}
-              onChange={(e) => setSelectedAgentId(e.target.value)}
-              className={`rounded-xl border border-[#0066FF]/40 px-4 py-2.5 text-xs font-bold outline-none ${
-                isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'
-              }`}
-            >
-              <option value="all">جميع الشحنات ({store.orders.length})</option>
-              {store.deliveryAgents.map((ag) => (
-                <option key={ag.id} value={ag.id}>
-                  مندوب: {ag.name} ({ag.phone})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
       </div>
 
       {visibleOrders.length === 0 ? (
@@ -5876,38 +5857,6 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {/* إسناد الطلب لمندوب توصيل */}
-                <select
-                  value={ord.assignedAgentId || ''}
-                  onChange={(e) => {
-                    const agId = e.target.value;
-                    const agObj = store.deliveryAgents.find((a) => a.id === agId);
-                    setStore((prev) => ({
-                      ...prev,
-                      orders: prev.orders.map((x) =>
-                        x.id === ord.id
-                          ? {
-                              ...x,
-                              assignedAgentId: agId,
-                              assignedAgentName: agObj ? agObj.name : '',
-                            }
-                          : x
-                      ),
-                    }));
-                    notify(agObj ? `تم إسناد الطلب للمندوب ${agObj.name}` : 'تم إلغاء إسناد المندوب');
-                  }}
-                  className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs font-bold outline-none ${
-                    isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'
-                  }`}
-                >
-                  <option value="">إسناد لمندوب توصيل...</option>
-                  {store.deliveryAgents.map((ag) => (
-                    <option key={ag.id} value={ag.id}>
-                      {ag.name} ({ag.phone})
-                    </option>
-                  ))}
-                </select>
-
                 <select
                   value={ord.status}
                   onChange={async (e) => {
