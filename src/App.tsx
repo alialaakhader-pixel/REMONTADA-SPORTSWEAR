@@ -1489,15 +1489,15 @@ function HomeView({
             <button
               key={tile.id}
               onClick={() => goCategory(tile.id)}
-              className={`rm-tap group relative overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition duration-300 hover:-translate-y-1 hover:border-sky-300/60 hover:shadow-[0_12px_30px_rgba(6,16,38,0.45)] ${i === categoryTiles.length - 1 && categoryTiles.length % 2 === 1 ? 'col-span-2 sm:col-span-1' : ''}`}
+              className="rm-tap group relative overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition duration-300 hover:-translate-y-1 hover:border-sky-300/60 hover:shadow-[0_12px_30px_rgba(6,16,38,0.45)]"
             >
               <div className="relative aspect-[287/228] w-full overflow-hidden">
                 {tile.image
                   ? <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                   : <span className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
-                <span className="absolute inset-0 bg-gradient-to-t from-[#061026]/85 via-[#061026]/15 to-transparent" />
+                <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#061026] via-[#061026]/85 to-transparent" />
                 {!tile.image && <span className="absolute right-2.5 top-2 text-2xl drop-shadow">{tile.icon}</span>}
-                <strong className="absolute inset-x-0 bottom-0 px-3 pb-2.5 text-sm font-black leading-tight text-white drop-shadow sm:text-base">{tile.title}</strong>
+                <strong className="absolute inset-x-0 bottom-0 line-clamp-2 px-3 pb-2.5 pl-10 text-[13px] font-black leading-tight text-white drop-shadow sm:text-sm">{tile.title}</strong>
                 <span aria-hidden="true" className="absolute bottom-2.5 left-2.5 grid h-7 w-7 place-items-center rounded-full bg-white/90 text-[#0A192F] transition group-hover:bg-[#0066FF] group-hover:text-white">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M15 5l-7 7 7 7" /></svg>
                 </span>
