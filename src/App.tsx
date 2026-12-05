@@ -40,8 +40,8 @@ const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
 // صور أقسام جاهزة (مرفوعة من صاحب المتجر) — تُستخدم لو مفيش صورة مخصصة من لوحة الأدمن
 const DEFAULT_HERO_BANNERS = [
   { id: 'banner-default-1', title: '', subtitle: '', image: 'https://raw.githubusercontent.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/main/456515738_1795534317548662.jpg', cta: 'SHOP NOW', category: 'all' },
-  { id: 'banner-default-2', title: 'REMONTADA STORE', subtitle: 'تيشيرتات أندية ومنتخبات — اختار تيشيرتك', image: '/hero/banner-shirts.jpg', cta: 'اكتشف التيشيرتات', category: 'football-kits' },
-  { id: 'banner-default-3', title: 'كل الأحذية في مكان واحد', subtitle: 'أحذية رياضية لكل ملعب ولكل يوم', image: '/hero/banner-shoes.jpg', cta: 'اكتشف الأحذية', category: 'shoes' },
+  { id: 'banner-default-2', title: 'REMONTADA STORE', subtitle: 'تيشيرتات أندية ومنتخبات — اختار تيشيرتك', image: '/hero/banner-shirts.jpg', imageMobile: '/hero/banner-shirts-m.jpg', cta: 'اكتشف التيشيرتات', category: 'football-kits' },
+  { id: 'banner-default-3', title: 'كل الأحذية في مكان واحد', subtitle: 'أحذية رياضية لكل ملعب ولكل يوم', image: '/hero/banner-shoes.jpg', imageMobile: '/hero/banner-shoes-m.jpg', cta: 'اكتشف الأحذية', category: 'shoes' },
 ];
 
 const DEFAULT_CATEGORY_IMAGES = {
@@ -1649,10 +1649,13 @@ function HomeView({
 
   return (
     <div dir="rtl" className={`flex min-h-screen flex-col overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
-      <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className={`relative isolate overflow-hidden ${activeSlide.cta === 'SHOP NOW' ? '' : 'md:min-h-[470px] lg:min-h-[520px]'}`}>
-        <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'block aspect-[16/10] w-full object-cover object-center md:absolute md:inset-0 md:-z-20 md:aspect-auto md:h-full'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
+      <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className="relative isolate overflow-hidden md:min-h-[470px] lg:min-h-[520px]">
+        <picture key={activeSlide.image}>
+          {activeSlide.imageMobile && <source media="(max-width: 767px)" srcSet={activeSlide.imageMobile} />}
+          <img src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className="block h-auto w-full object-contain brightness-110 saturate-110 contrast-110 transition-opacity duration-700 md:absolute md:inset-0 md:-z-20 md:h-full md:w-full md:object-cover" />
+        </picture>
         <div className="absolute inset-0 -z-10 hidden bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent md:block" />
-        <div className={`mx-auto flex max-w-7xl items-center px-5 ${activeSlide.cta === 'SHOP NOW' ? 'absolute inset-0' : 'py-7 md:absolute md:inset-0 md:min-h-[470px] md:py-14 lg:min-h-[520px]'}`}>
+        <div className="mx-auto flex max-w-7xl items-center px-5 py-7 md:absolute md:inset-0 md:min-h-[470px] md:py-14 lg:min-h-[520px]">
           <div key={heroIndex} className="rm-fade max-w-2xl text-white">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur">
               <Sparkles className="h-4 w-4" /> REMONTADA SPORTSWEAR
@@ -1663,7 +1666,7 @@ function HomeView({
               </h1>
             )}
             {activeSlide.subtitle && <p className="mt-4 max-w-xl text-base font-bold leading-8 text-white/90 sm:text-xl">{activeSlide.subtitle}</p>}
-            <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.cta === 'SHOP NOW' ? 'absolute bottom-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/70 bg-[#061026]/65 px-4 py-1.5 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:scale-105 hover:bg-[#087cf0]/90 sm:bottom-16' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
+            <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.cta === 'SHOP NOW' ? 'mt-4 inline-flex items-center gap-2 rounded-lg border border-white/70 bg-[#061026]/65 px-4 py-2 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:bg-[#087cf0]/90 md:absolute md:bottom-16 md:left-1/2 md:z-10 md:-translate-x-1/2 md:whitespace-nowrap md:hover:scale-105' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
               <ShoppingBag className={activeSlide.cta === 'SHOP NOW' ? 'h-3.5 w-3.5' : 'h-5 w-5'} /> {activeSlide.cta} <span aria-hidden="true">←</span>
             </button>
           </div>
