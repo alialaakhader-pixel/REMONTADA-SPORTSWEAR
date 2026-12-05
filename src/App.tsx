@@ -3478,6 +3478,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
       ) : (
         <div className="space-y-6">
           {store.orders.map((ord) => {
+            const orderItems = Array.isArray(ord.items) ? ord.items : [];
             const canRate = Boolean(ord.customerConfirmedReceipt || ord.status === 'تم التسليم');
             const currentStepIndex = ORDER_STEPS.indexOf(ord.status);
 
@@ -3516,7 +3517,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                     )}
 
                     <button
-                      onClick={() => onBuyAgain(ord.items)}
+                      onClick={() => onBuyAgain(orderItems)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/40 px-3.5 py-2 text-xs font-bold text-[#0066FF]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -3556,7 +3557,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
 
                 {/* منتجات الطلب وتقييمها */}
                 <div className="space-y-3">
-                  {ord.items.map((item, idx) => {
+                  {orderItems.map((item, idx) => {
                     const key = `${ord.id}_${item.productId}`;
                     const draft = ratingDrafts[key] || { rating: 5, comment: '' };
                     return (
