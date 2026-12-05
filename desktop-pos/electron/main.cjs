@@ -590,3 +590,5 @@ function createWindow() {
 }
 app.whenReady().then(() => { initDb(); createWindow(); app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();}); });
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+
+// ملاحظة: أي تعديل في واجهة الكاشير (src/pos) بيتبني في نسخة Windows عن طريق الملف ده
