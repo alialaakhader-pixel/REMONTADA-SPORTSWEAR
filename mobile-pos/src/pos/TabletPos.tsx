@@ -107,6 +107,8 @@ function App() {
   const [invQuery,setInvQuery]=useState(''),[openInv,setOpenInv]=useState(''),[editInv,setEditInv]=useState(null),[editExp,setEditExp]=useState(null);
   const [invFrom,setInvFrom]=useState(''),[invTo,setInvTo]=useState('');
   const [invList,setInvList]=useState(null as any),[invTick,setInvTick]=useState(0),[editItem,setEditItem]=useState(null);
+  const [closeForm,setCloseForm]=useState({counted:'',note:''});
+  const [closeList,setCloseList]=useState<any[]>([]);
   const [addLine,setAddLine]=useState({productId:'',variantId:'',qty:'1',price:''});
   const [discForm,setDiscForm]=useState({type:'amount',value:''});
   const [invEdits,setInvEdits]=useState([]);
@@ -525,6 +527,23 @@ function App() {
   const zItems={}; for(const s of zSales) for(const it of s.items||[]){const k=it.product_title;zItems[k]=(zItems[k]||0)+Number(it.quantity||0);}
   const zTop=Object.entries(zItems).sort((a,b)=>b[1]-a[1]).slice(0,5);
 
+  const zExpectedCash=(()=>{const cash=Number(zByPayment['cash']||0);return Math.round((cash-zExpTotal)*100)/100;})();
+  async function loadClosings(){
+    try{ const rows=await (desktop as any)?.closings?.({limit:60}); if(Array.isArray(rows)) setCloseList(rows); }catch{}
+  }
+  useEffect(()=>{ if(tab==='zreport') void loadClosings(); },[tab]);
+  async function saveClosing(){
+    const counted=Number(closeForm.counted);
+    if(!Number.isFinite(counted)||counted<0){setMessage('اكتب المبلغ المعدود.');return;}
+    setBusy(true);
+    try{
+      await (desktop as any).saveClosing({day:zDate,expected_cash:zExpectedCash,counted_cash:counted,sales_total:zGross,returns_total:zRefunds,expenses_total:zExpTotal,net:zGross-zRefunds-zExpTotal,note:closeForm.note,actor:email||'admin'});
+      setCloseForm({counted:'',note:''});
+      await loadClosings();
+      setMessage('تم حفظ تقفيلة '+zDate+' — المتوقع '+money(zExpectedCash)+' والمعدود '+money(counted)+'.');
+    }catch(err){setMessage(err.message||'تعذر حفظ التقفيلة');}
+    finally{setBusy(false);}
+  }
   function exportZCsv(){
     const rows=[['التقرير اليومي',zDate],[],['إجمالي المبيعات',zGross],['المرتجعات',zRefunds],['المصروفات',zExpTotal],['الصافي',zGross-zRefunds-zExpTotal],[],['طريقة الدفع','الإجمالي']];
     for(const k of Object.keys(zByPayment)) rows.push([PAYMENT_LABELS[k]||k,zByPayment[k]]);
@@ -816,6 +835,20 @@ function App() {
         <div className="z-card"><span>المرتجعات</span><b>-{money(zRefunds)}</b><small>{zReturns.length} مرتجع</small></div>
         <div className="z-card"><span>المصروفات</span><b>-{money(zExpTotal)}</b><small>{zExpTotal?zExpenses.length+' مصروف':''}</small></div>
         <div className="z-card"><span>صافي اليوم</span><b>{money(zGross-zRefunds-zExpTotal)}</b></div>
+      </div>
+      <div className="z-panel close-panel">
+        <h3>تقفيل الدرج — {zDate}</h3>
+        <div className="close-grid">
+          <div><span>المتوقع في الدرج (كاش)</span><b>{money(zExpectedCash)}</b><small>كاش المبيعات ناقص المصروفات</small></div>
+          <label>المبلغ المعدود فعليًا<input type="number" min="0" step="0.01" value={closeForm.counted} onChange={e=>setCloseForm(x=>({...x,counted:e.target.value}))} placeholder="اكتب اللي عدّيته"/></label>
+          <div><span>الفرق</span><b className={closeForm.counted!==''&&Math.abs(Number(closeForm.counted)-zExpectedCash)>0.5?'low':''}>{closeForm.counted===''?'—':money(Number(closeForm.counted)-zExpectedCash)}</b><small>{closeForm.counted===''?'':(Number(closeForm.counted)-zExpectedCash>0?'زيادة':'عجز')}</small></div>
+          <label>ملاحظة<input value={closeForm.note} onChange={e=>setCloseForm(x=>({...x,note:e.target.value}))} placeholder="مثال: عجز 10 جنيه"/></label>
+          <button className="primary" disabled={busy||closeForm.counted===''} onClick={saveClosing}>حفظ التقفيلة</button>
+        </div>
+        {closeList.length>0?<div className="close-history"><h3>تقفيلات محفوظة</h3>
+          <div className="stock-table"><div className="table-row table-head"><span>اليوم</span><span>المتوقع</span><span>المعدود</span><span>الفرق</span><span>صافي اليوم</span><span>ملاحظة</span></div>
+            {closeList.slice(0,20).map((c:any)=><div className="table-row" key={c.closing_id}><b>{c.day}</b><span>{money(c.expected_cash)}</span><span>{money(c.counted_cash)}</span><strong className={Math.abs(Number(c.difference))>0.5?'low':''}>{money(c.difference)}</strong><span>{money(c.net)}</span><span>{c.note||'—'}</span></div>)}
+          </div></div>:null}
       </div>
       <div className="z-split"><div className="z-panel"><h3>المبيعات حسب طريقة الدفع</h3>{Object.keys(zByPayment).length?Object.entries(zByPayment).map(([k,v])=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات في هذا اليوم.</p>}
         <h3>الأكثر مبيعًا اليوم</h3>{zTop.length?zTop.map(([name,qty])=><div className="z-line" key={name}><span>{name}</span><b>{qty} قطعة</b></div>):<p className="muted">لا توجد قطع مباعة.</p>}</div>

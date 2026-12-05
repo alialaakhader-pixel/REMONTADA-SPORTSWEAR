@@ -76,6 +76,13 @@ function initDb() {
       payment_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, amount REAL NOT NULL,
       note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS closings (
+      closing_id TEXT PRIMARY KEY, day TEXT NOT NULL, expected_cash REAL NOT NULL DEFAULT 0,
+      counted_cash REAL NOT NULL DEFAULT 0, difference REAL NOT NULL DEFAULT 0,
+      sales_total REAL NOT NULL DEFAULT 0, returns_total REAL NOT NULL DEFAULT 0,
+      expenses_total REAL NOT NULL DEFAULT 0, net REAL NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sale_edits (
       edit_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, at TEXT NOT NULL,
       actor TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
@@ -132,6 +139,28 @@ ipcMain.handle('pos:invoices', (_e, opts = {}) => {
   const lim = Math.min(1000, Math.max(1, Number(limit) || 300));
   const sql = 'SELECT * FROM sales' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT ' + lim;
   return withItems(db.prepare(sql).all(...args));
+});
+ipcMain.handle('pos:save-closing', (_e, p = {}) => {
+  initDb();
+  const day = String(p.day || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('تاريخ غير صحيح');
+  const row = {
+    closing_id: randomUUID(), day,
+    expected_cash: Number(p.expected_cash || 0), counted_cash: Number(p.counted_cash || 0),
+    sales_total: Number(p.sales_total || 0), returns_total: Number(p.returns_total || 0),
+    expenses_total: Number(p.expenses_total || 0), net: Number(p.net || 0),
+    note: String(p.note || '').slice(0, 300), actor: String(p.actor || '').slice(0, 120),
+    created_at: new Date().toISOString()
+  };
+  row.difference = Math.round((row.counted_cash - row.expected_cash) * 100) / 100;
+  db.prepare('INSERT INTO closings(closing_id,day,expected_cash,counted_cash,difference,sales_total,returns_total,expenses_total,net,note,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(row.closing_id, row.day, row.expected_cash, row.counted_cash, row.difference, row.sales_total, row.returns_total, row.expenses_total, row.net, row.note, row.actor, row.created_at);
+  return { ...snapshot(), closing: row };
+});
+ipcMain.handle('pos:closings', (_e, p = {}) => {
+  initDb();
+  const lim = Math.min(200, Math.max(1, Number((p || {}).limit) || 60));
+  return db.prepare('SELECT * FROM closings ORDER BY created_at DESC LIMIT ' + lim).all();
 });
 ipcMain.handle('pos:authorize', () => { initDb(); db.prepare("INSERT INTO settings(key,value) VALUES('offline_authorized','1') ON CONFLICT(key) DO UPDATE SET value='1'").run(); return true; });
 ipcMain.handle('pos:save-offline-credentials', (_e,{email,password}) => {
