@@ -1025,7 +1025,11 @@ export default function App() {
 
       {/* شريط إعلانات مخصص أو شريط العروض الخاصة المفعلة */}
       {store.settings.announcementActive && store.settings.announcementText ? (
-        <div data-rm-topbar dir="ltr" className="rm-marquee bg-[#0066FF] py-2 text-left text-xs font-black text-white sm:text-sm">
+        <div data-rm-topbar className="hidden items-center justify-center gap-2 bg-[#0066FF] px-4 py-2 text-center text-xs font-black text-white sm:flex sm:text-sm">
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{store.settings.announcementText}</span>
+        </div>
+        <div data-rm-topbar dir="ltr" className="rm-marquee bg-[#0066FF] py-2 text-left text-xs font-black text-white sm:hidden">
           <div className="rm-marquee-track">
             {[0, 1].map((half) => (
               <div key={half} className="flex shrink-0 items-center" aria-hidden={half === 1}>
