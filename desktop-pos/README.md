@@ -40,3 +40,4 @@ Optional customer fields 2139
 Count tab + neutral text 2215
 
 
+Light theme + invoice item price/discount editing + date filter 2026-12-05
