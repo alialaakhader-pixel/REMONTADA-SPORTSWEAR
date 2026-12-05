@@ -1242,13 +1242,10 @@ export default function App() {
             customImage={store.settings.customHeroImage}
             isLight={isLight}
           />
-          <div className="flex items-center gap-2 rounded-xl border border-[#0066FF]/30 bg-[#0A192F]/50 px-4 py-2 text-xs text-[#0066FF]">
-            <Truck className="h-4 w-4" />
-            <span>التوصيل مدفوع لجميع المحافظات المصرية — الأسعار بالجنيه المصري (ج.م)</span>
-          </div>
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-bold">
             <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">تتبع طلبك</button>
             <button onClick={() => setActivePage('support')} className="text-[#0066FF] hover:underline">الأسئلة الشائعة والسياسات</button>
+            {waDigits && <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" className="text-[#0066FF] hover:underline">تواصل معنا</a>}
           </div>
           <div className={`text-xs ${isLight ? 'text-[#475F84]' : 'text-[#A0AEC0]'}`}>
             © {new Date().getFullYear()} REMONTADA SPORTSWEAR
@@ -1354,6 +1351,14 @@ function HomeView({
     { title: 'BUILT FOR EVERY MOVE', subtitle: 'هوديز مريحة لإطلالة رياضية متكاملة', image: IMG.hoodie, cta: 'اكتشف الهوديز', category: 'tracksuits' },
   ];
   const activeSlide = heroSlides[heroIndex];
+  const touchStartX = useRef(null);
+  const onHeroTouchEnd = (e) => {
+    if (touchStartX.current == null) return;
+    const dx = (e.changedTouches?.[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(dx) < 45) return;
+    setHeroIndex((i) => (dx < 0 ? (i + 1) % heroSlides.length : (i + heroSlides.length - 1) % heroSlides.length));
+  };
   // كل صورة هنا مرتبطة مباشرة بالقسم الذي تصفه، دون صور جيم أو جري عشوائية.
   const categoryTiles = (store.categories || []).map((c) => ({
     id: c.id,
@@ -1373,7 +1378,7 @@ function HomeView({
 
   return (
     <div dir="rtl" className={`min-h-screen overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
-      <section className={`relative isolate overflow-hidden ${activeSlide.cta === 'SHOP NOW' ? '' : 'min-h-[390px] sm:min-h-[470px] lg:min-h-[520px]'}`}>
+      <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className={`relative isolate overflow-hidden ${activeSlide.cta === 'SHOP NOW' ? '' : 'min-h-[390px] sm:min-h-[470px] lg:min-h-[520px]'}`}>
         <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'absolute inset-0 -z-20 h-full w-full object-cover object-center'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
         <div className="absolute inset-0 -z-10 bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent" />
         <div className={`mx-auto flex max-w-7xl items-center px-5 ${activeSlide.cta === 'SHOP NOW' ? 'absolute inset-0' : 'min-h-[390px] py-14 sm:min-h-[470px] lg:min-h-[520px]'}`}>
@@ -1439,13 +1444,13 @@ function HomeView({
         return (
           <section className="mx-auto max-w-7xl px-4 pb-14">
             <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">الأكثر مبيعاً</h2><p className={`mt-1 text-sm ${mutedClass}`}>من طلبات العملاء الحقيقية — بتتحدث تلقائياً</p></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
               {bestProducts.map((product) => (
-                <ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
+                <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
                   onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
                   isWishlisted={wishlist.includes(product.id)} onToggleWishlist={() => onToggleWishlist(product.id)}
                   isCompared={compareIds.includes(product.id)} onToggleCompare={() => onToggleCompare(product.id)}
-                  isBestseller={true} />
+                  isBestseller={true} /></div>
               ))}
             </div>
           </section>
@@ -1457,13 +1462,13 @@ function HomeView({
         {visibleProducts.length === 0 ? (
           <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">المنتجات هتظهر هنا أول ما تضيفها</h3><p className={`mt-2 text-xs ${mutedClass}`}>تقدر تضيف المنتجات وصورها وأسعارها ومقاساتها من لوحة الإدارة.</p></div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {visibleProducts.slice(0,4).map((product) => (
-              <ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
+            {visibleProducts.slice(0,10).map((product) => (
+              <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
                 onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
                 isWishlisted={wishlist.includes(product.id)} onToggleWishlist={() => onToggleWishlist(product.id)}
                 isCompared={compareIds.includes(product.id)} onToggleCompare={() => onToggleCompare(product.id)}
-                isBestseller={(bestsellerTitles || []).includes(product.title)} />
+                isBestseller={(bestsellerTitles || []).includes(product.title)} /></div>
             ))}
           </div>
         )}
