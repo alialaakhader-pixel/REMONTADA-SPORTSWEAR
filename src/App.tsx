@@ -591,6 +591,8 @@ export default function App() {
     }
   });
   const isLight = (themePref ?? store.theme) === 'light';
+  // عناصر المنيو بتتحكم من إعدادات الإدارة
+  const menuOn = (key) => (store.settings?.menuItems?.[key] ?? true) !== false;
   const flipTheme = () => {
     const next = isLight ? 'dark' : 'light';
     try {
@@ -1149,11 +1151,11 @@ export default function App() {
             </span>
           </button>
           <nav aria-label="منيو سريع" className="hidden items-center gap-0.5 text-[13px] font-extrabold lg:flex">
-            <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>
-            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('categories-strip')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الفئات</button>
-            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">المباريات</button>
-            <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الخصومات</button>
-            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('league-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الإحصائيات</button>
+            {menuOn('home') && <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>}
+            {menuOn('categories') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('categories-strip')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الفئات</button>}
+            {menuOn('matches') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">المباريات</button>}
+            {menuOn('discounts') && <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الخصومات</button>}
+            {menuOn('stats') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('league-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الإحصائيات</button>}
           </nav>
           <div className="relative mx-2 hidden w-40 min-w-0 md:block lg:w-52">
             <div className={`flex h-11 items-center gap-2 rounded-full border px-4 ${isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0A192F]/70'}`}>
@@ -2604,7 +2606,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
             >
               <X className="h-6 w-6" />
             </button>
-            <button
+            {(store.settings?.showShareButton ?? true) !== false && <button
               onClick={() => {
                 const link = `${window.location.origin}/#/p/${product.id}`;
                 try { navigator.clipboard.writeText(link); } catch { /* ignore */ }
@@ -2615,7 +2617,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               className="grid h-11 w-11 place-items-center rounded-xl border border-[#25D366]/40 bg-white text-[#1DA851] shadow-sm transition hover:bg-[#E8F8EF]"
             >
               <Upload className="h-5 w-5" />
-            </button>
+            </button>}
           </div>
           <span className="min-w-0 flex-1 truncate text-left text-[11px] font-black text-slate-500">{product.title}</span>
         </div>
@@ -2831,7 +2833,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
         </div>
 
         {/* منتجات مقترحة من نفس القسم */}
-        {(() => {
+        {(store.settings?.showSuggestedProducts ?? true) !== false && (() => {
           const others = (store.products || []).filter((p) => p.isActive !== false && p.id !== product.id);
           const sameCategory = others.filter((p) => p.categoryId === product.categoryId);
           const suggestions = [...sameCategory, ...others.filter((p) => p.categoryId !== product.categoryId)].slice(0, 8);
@@ -6151,6 +6153,56 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             />
             <span>إظهار قسم "ترتيب الدوري" في المتجر</span>
           </label>
+          <div className="md:col-span-2">
+            <p className="mb-2 text-xs font-black text-[#0066FF]">عناصر المنيو اللي تظهر في المتجر</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[
+                { key: 'home', label: 'الرئيسية' },
+                { key: 'categories', label: 'الفئات' },
+                { key: 'matches', label: 'المباريات' },
+                { key: 'discounts', label: 'الخصومات' },
+                { key: 'stats', label: 'الإحصائيات' },
+              ].map((item) => (
+                <label key={item.key} className="flex items-center gap-2 text-xs font-bold">
+                  <input
+                    type="checkbox"
+                    checked={(store.settings.menuItems?.[item.key] ?? true) !== false}
+                    onChange={(e) =>
+                      setStore((prev) => ({
+                        ...prev,
+                        settings: { ...prev.settings, menuItems: { ...(prev.settings.menuItems || {}), [item.key]: e.target.checked } },
+                      }))
+                    }
+                    className="accent-[#0066FF]"
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="md:col-span-2">
+            <p className="mb-2 text-xs font-black text-[#0066FF]">خيارات نافذة المنتج</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="flex items-center gap-2 text-xs font-bold">
+                <input
+                  type="checkbox"
+                  checked={(store.settings.showShareButton ?? true) !== false}
+                  onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showShareButton: e.target.checked } }))}
+                  className="accent-[#0066FF]"
+                />
+                <span>زرار مشاركة المنتج (واتساب)</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs font-bold">
+                <input
+                  type="checkbox"
+                  checked={(store.settings.showSuggestedProducts ?? true) !== false}
+                  onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showSuggestedProducts: e.target.checked } }))}
+                  className="accent-[#0066FF]"
+                />
+                <span>قسم "منتجات مقترحة" جوه النافذة</span>
+              </label>
+            </div>
+          </div>
           {[
             { key: 'facebookUrl', placeholder: 'لينك فيسبوك (https://www.facebook.com/...)' },
             { key: 'instagramUrl', placeholder: 'لينك إنستجرام (https://www.instagram.com/...)' },
