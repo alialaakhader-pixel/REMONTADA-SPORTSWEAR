@@ -96,6 +96,8 @@ function App() {
   const [customerName,setCustomerName]=useState(''),[customerPhone,setCustomerPhone]=useState('');
   const [thresholds,setThresholds]=useState(()=>lsGet(LS.thresholds,{}));
   const [lowDefault,setLowDefault]=useState(()=>Number(lsGet(LS.lowDefault,3))||3);
+  const [stockFilter,setStockFilter]=useState<'all'|'low'|'out'>('all');
+  function setVariantThreshold(key:string,value:any){const v=Math.max(0,Math.floor(Number(value)||0));const next={...thresholds,[key]:v};setThresholds(next);lsSet(LS.thresholds,next);}
   const [lastSyncAt,setLastSyncAt]=useState(()=>lsGet(LS.lastSync,''));
   const [pendingEvents,setPendingEvents]=useState([]);
   const [zDate,setZDate]=useState(()=>ymd(new Date()));
@@ -798,8 +800,13 @@ function App() {
         <label>ملاحظة<input value={adjust.note} onChange={e=>setAdjust(x=>({...x,note:e.target.value}))}/></label>
         <button className="primary" disabled={busy}>حفظ تسوية الجرد</button>
       </form>
+      <div className="stock-filter">
+        <button type="button" className={stockFilter==='all'?'ghost on':'ghost'} onClick={()=>setStockFilter('all')}>كل الأصناف ({products.flatMap(p=>p.variants||[]).length})</button>
+        <button type="button" className={stockFilter==='low'?'ghost on':'ghost'} onClick={()=>setStockFilter('low')}>وصل للحد الأدنى ({products.flatMap(p=>(p.variants||[]).filter(v=>{const k=String(p.id)+':'+String(v.id);const q=Number(stock[k]?.quantity??v.stockQty??0);const th=Number(thresholds[k]??lowDefault);return q>0&&q<=th;})).length})</button>
+        <button type="button" className={stockFilter==='out'?'ghost on':'ghost'} onClick={()=>setStockFilter('out')}>خلص من المخزون ({products.flatMap(p=>(p.variants||[]).filter(v=>Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)<=0)).length})</button>
+      </div>
       <div className="stock-table"><div className="table-row table-head"><span>القطعة</span><span>المقاس / الكود</span><span>الرصيد / تعديل</span></div>
-        {products.flatMap(p=>(p.variants||[]).map(v=>{const k=String(p.id)+':'+String(v.id);const th=Number(thresholds[k]??lowDefault);return <div className="table-row" key={k}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · {variantCode(p,v)}</span><strong className={Number(stock[k]?.quantity||0)<=th?'low':''}>{Number(stock[k]?.quantity||0)} قطعة</strong><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>;}))}
+        {products.flatMap(p=>(p.variants||[]).map(v=>{const k=String(p.id)+':'+String(v.id);const th=Number(thresholds[k]??lowDefault);const qty=Number(stock[k]?.quantity??v.stockQty??0);const state=qty<=0?'out':(qty<=th?'low':'ok');if(stockFilter!=='all'&&state!==stockFilter)return null;return <div className="table-row" key={k}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · {variantCode(p,v)}</span><strong className={state==='ok'?'':'low'}>{qty<=0?'خلص':qty+' قطعة'}{state==='low'?' · تحت الحد':''}</strong><label className="th-input">الحد الأدنى<input type="number" min="0" step="1" value={th} onChange={e=>setVariantThreshold(k,e.target.value)}/></label><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>;}))}
       </div>
     </section>:null}
     {tab==='returns'?<section className="stock-page"><div className="section-head"><div><h2>المرتجعات</h2><p>اختر فاتورة وسجل القطعة المرتجعة</p></div></div>
