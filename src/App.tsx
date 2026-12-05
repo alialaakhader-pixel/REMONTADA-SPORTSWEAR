@@ -47,6 +47,7 @@ const DEFAULT_CATEGORY_IMAGES = {
   tracksuits: '/categories/tile-tracksuits.jpg',
   tracks: '/categories/tile-tracks.jpg',
   shoes: '/categories/tile-shoes.jpg',
+  equipment: '/categories/tile-equipment.jpg',
 };
 
 const DEFAULT_SPORTS = [
