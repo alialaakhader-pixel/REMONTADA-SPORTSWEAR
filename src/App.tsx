@@ -1081,11 +1081,11 @@ export default function App() {
           <div className="rm-marquee-track">
             {[0, 1].map((half) => (
               <div key={half} className="flex shrink-0 items-center" aria-hidden={half === 1}>
-                {[0, 1, 2].map((k) => (
-                  <span key={k} className="flex items-center gap-3 whitespace-nowrap px-5">
-                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                {[0, 1].map((k) => (
+                  <span key={k} className="flex items-center gap-3 whitespace-nowrap px-14">
+                    <Sparkles className="h-4 w-4 shrink-0" />
                     <span>{store.settings.announcementText}</span>
-                    <span className="text-white/55">•</span>
+                    <span className="px-2 text-white/55">•</span>
                   </span>
                 ))}
               </div>

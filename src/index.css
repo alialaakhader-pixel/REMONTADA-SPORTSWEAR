@@ -317,7 +317,7 @@ body.admin-mode [data-rm-topbar] {
 .rm-fade { animation: rmFadeUp .55s cubic-bezier(.22,.61,.36,1) both; }
 
 .rm-marquee { overflow: hidden; }
-.rm-marquee-track { display: flex; width: max-content; animation: rmMarquee 30s linear infinite; will-change: transform; }
+.rm-marquee-track { display: flex; width: max-content; animation: rmMarquee 45s linear infinite; will-change: transform; }
 .rm-marquee:hover .rm-marquee-track,
 .rm-marquee:focus-within .rm-marquee-track { animation-play-state: paused; }
 
