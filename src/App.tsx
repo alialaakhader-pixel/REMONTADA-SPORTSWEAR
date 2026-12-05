@@ -1824,23 +1824,36 @@ function ShopView({
   filtersActive,
   onClearFilters,
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const availableSizes = [...new Set(store.products.filter((product) => product.isActive && (filterCategory === 'all' || product.categoryId === filterCategory)).flatMap((product) => (product.variants || []).map((variant) => variant.size).filter(Boolean)))].sort();
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-3xl font-black">
-            {filterDiscountOnly ? 'العروض والخصومات' : (filterCategory === 'all' ? 'كل المنتجات' : ((store.categories || PRODUCT_CATEGORIES).find((c) => c.id === filterCategory)?.name || 'القسم'))}
+          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-2xl font-black sm:text-3xl">
+            {filterDiscountOnly ? 'العروض' : (filterCategory === 'all' ? 'كل المنتجات' : ((store.categories || PRODUCT_CATEGORIES).find((c) => c.id === filterCategory)?.name || 'القسم'))}
           </h1>
+          <p className={`mt-1 text-xs font-bold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{products.length} منتج</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-extrabold lg:hidden ${
+              filtersActive ? 'border-[#0066FF] bg-[#0066FF] text-white' : 'border-[#0066FF]/45 text-[#0066FF]'
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span>الفلاتر</span>
+          </button>
           <button
             onClick={onOpenSizeFinder}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F] px-4 py-2.5 text-xs font-extrabold text-[#0066FF]"
+            className="hidden items-center gap-1.5 rounded-xl border border-[#0066FF]/45 px-3.5 py-2.5 text-xs font-extrabold text-[#0066FF] sm:inline-flex"
           >
             <Ruler className="h-4 w-4" />
-            <span>حاسبة المقاس (ملابس / أحذية)</span>
+            <span>حاسبة المقاس</span>
           </button>
 
           <select
@@ -1850,39 +1863,27 @@ function ShopView({
               isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           >
-            <option value="newest">الترتيب: الأحدث</option>
+            <option value="newest">الأحدث</option>
             <option value="top-rated">الأعلى تقييماً</option>
-            <option value="price-asc">السعر: من الأقل للأعلى (ج.م)</option>
-            <option value="price-desc">السعر: من الأعلى للأقل (ج.م)</option>
+            <option value="price-asc">السعر: الأقل أولاً</option>
+            <option value="price-desc">السعر: الأعلى أولاً</option>
           </select>
         </div>
       </div>
 
-      <section className={`mb-7 rounded-2xl border border-[#0066FF]/25 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/45'}`}>
-        <div className="mb-3 text-sm font-black text-[#0066FF]">تصفح أقسام المتجر</div>
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => onSelectCategory('all')} className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${filterCategory === 'all' ? 'bg-[#0066FF] text-[#0A192F]' : 'border border-[#0066FF]/30'}`}>كل المنتجات</button>
-          {(store.categories || PRODUCT_CATEGORIES).map((category) => (
-            <button key={category.id} onClick={() => onSelectCategory(category.id)} className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${filterCategory === category.id ? 'bg-[#0066FF] text-[#0A192F]' : 'border border-[#0066FF]/30'}`}>
-              {category.name}
-            </button>
-          ))}
-        </div>
-      </section>
-
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <aside
-          className={`h-fit space-y-4 rounded-2xl border border-[#0066FF]/30 p-5 lg:col-span-3 ${
+          className={`${filtersOpen ? 'block' : 'hidden'} h-fit space-y-3 rounded-2xl border border-[#0066FF]/30 p-4 lg:col-span-3 lg:block lg:space-y-4 lg:p-5 ${
             isLight ? 'bg-white' : 'bg-[#0A192F]/60'
           }`}
         >
-          <div className="flex items-center gap-2 text-sm font-black text-[#0066FF]">
-            <SlidersHorizontal className="h-4 w-4" />
-            <span>تصفية المنتجات</span>
+          <div className="flex items-center justify-between gap-2 text-sm font-black text-[#0066FF]">
+            <span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />الفلاتر</span>
+            <button type="button" onClick={() => setFiltersOpen(false)} className="rounded-lg border border-[#0066FF]/40 px-2 py-1 text-[11px] font-extrabold lg:hidden">إغلاق</button>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-bold">قسم المنتجات</label>
+            <label className="mb-1.5 block text-xs font-bold">القسم</label>
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
@@ -1939,7 +1940,7 @@ function ShopView({
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-bold">نطاق السعر (جنيه)</label>
+            <label className="mb-1.5 block text-xs font-bold">السعر</label>
             <div className="grid grid-cols-2 gap-2">
               <input type="number" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="من" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
               <input type="number" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="إلى" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
@@ -1952,7 +1953,7 @@ function ShopView({
               onChange={(e) => setFilterDiscountOnly(e.target.checked)}
               className="accent-[#0066FF]"
             />
-            <span>العروض الخاصة والمخفضة فقط</span>
+            <span>المخفضة فقط</span>
           </label>
         </aside>
 
@@ -1965,13 +1966,13 @@ function ShopView({
               }`}
             >
               <Search className="mx-auto mb-3 h-12 w-12 text-[#0066FF]" />
-              <h3 className="text-lg font-black">لا توجد نتائج مطابقة لبحثك</h3>
-              <p className="mt-2 text-xs opacity-70">جرّب تغيير الفلاتر أو كلمات البحث.</p>
+              <h3 className="text-lg font-black">مفيش نتائج مطابقة</h3>
+              <p className="mt-2 text-xs opacity-70">غيّر الفلاتر وجرب تاني.</p>
               <button
                 onClick={onClearFilters}
                 className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-white"
               >
-                <span>مسح الفلاتر وعرض كل المنتجات</span>
+                <span>مسح الفلاتر</span>
               </button>
             </div>
           ) : products.length === 0 ? (
@@ -1981,17 +1982,17 @@ function ShopView({
               }`}
             >
               <Package className="mx-auto mb-3 h-12 w-12 text-[#0066FF]" />
-              <h3 className="text-lg font-black">لا توجد منتجات مضافة في هذا القسم بعد</h3>
+              <h3 className="text-lg font-black">مفيش منتجات في القسم ده لسه</h3>
               <button
                 onClick={onGoAdmin}
                 className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-[#0A192F]"
               >
                 <Plus className="h-4 w-4" />
-                <span>إضافة منتجات من لوحة التحكم</span>
+                <span>أضف منتجات من اللوحة</span>
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-3">
               {products.map((product) => (
                 <ProductCard
                   key={product.id}
