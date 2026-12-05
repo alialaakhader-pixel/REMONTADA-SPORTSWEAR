@@ -1274,7 +1274,7 @@ export default function App() {
         {(activePage === 'shop' || activePage.startsWith('category-')) && (
           <ShopView
             store={store}
-            isLight={true}
+            isLight={isLight}
             products={filteredProducts}
             filterSport={filterSport}
             setFilterSport={setFilterSport}
@@ -1978,7 +1978,6 @@ function ShopView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const availableSizes = [...new Set(store.products.filter((product) => product.isActive && (filterCategory === 'all' || product.categoryId === filterCategory)).flatMap((product) => (product.variants || []).map((variant) => variant.size).filter(Boolean)))].sort();
   return (
-    <div className="min-h-screen bg-[#F5F8FF] text-[#0A192F]">
     <div className="mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -2165,7 +2164,6 @@ function ShopView({
           )}
         </div>
       </div>
-    </div>
     </div>
   );
 }
@@ -2458,7 +2456,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md">
-      <div className="rm-light-panel relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/45 bg-white p-6 text-[#0A192F] shadow-[0_10px_40px_rgba(10,25,47,0.18)]">
+      <div className="relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/45 bg-gradient-to-br from-[#0A192F] to-[#0A192F] p-6 text-white shadow-[0_0_50px_rgba(0,212,255,0.3)]">
         <button
           onClick={onClose}
           className="absolute top-4 left-4 rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF] hover:bg-[#0066FF]/15"
