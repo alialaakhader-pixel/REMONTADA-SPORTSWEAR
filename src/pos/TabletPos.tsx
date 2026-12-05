@@ -98,7 +98,7 @@ function App() {
   const [lowDefault,setLowDefault]=useState(()=>Number(lsGet(LS.lowDefault,3))||3);
   const [lastSyncAt,setLastSyncAt]=useState(()=>lsGet(LS.lastSync,''));
   const [pendingEvents,setPendingEvents]=useState([]);
-  const [zDate,setZDate]=useState(()=>new Date().toISOString().slice(0,10));
+  const [zDate,setZDate]=useState(()=>ymd(new Date()));
   const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
   const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
   const [mHist,setMHist]=useState(null);

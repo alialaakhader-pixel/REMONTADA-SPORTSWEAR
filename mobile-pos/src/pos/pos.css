@@ -245,3 +245,5 @@ html.light .inv-hint{color:#5d7386}
 .close-grid small{opacity:.7;font-size:12px}
 .close-history{margin-top:18px}
 .close-history h3{margin:0 0 8px}
+
+.close-history .table-row{grid-template-columns:repeat(6,minmax(0,1fr))}
