@@ -4215,7 +4215,6 @@ function AdminGateAndDashboard({
             { id: 'promotions', label: 'العروض الخاصة', icon: Percent },
             { id: 'orders', label: 'الطلبات وإثبات التوصيل', icon: BarChart3 },
             { id: 'analytics', label: 'التحليلات', icon: BarChart2 },
-            { id: 'agents', label: 'مناديب التوصيل', icon: UserCheck },
             { id: 'shipping', label: 'الشحن والهوية والنسخ', icon: Settings },
             { id: 'security', label: 'كلمة المرور', icon: KeyRound },
           ].map((tab) => {
@@ -4345,10 +4344,6 @@ function AdminGateAndDashboard({
       )}
       {adminTab === 'analytics' && (
         <AdminAnalyticsView store={store} isLight={isLight} />
-      )}
-
-      {adminTab === 'agents' && (
-        <AdminDeliveryAgentsManager store={store} setStore={setStore} isLight={isLight} notify={notify} />
       )}
 
       {adminTab === 'shipping' && (
