@@ -599,7 +599,8 @@ export default function App() {
       return null;
     }
   });
-  const isLight = (themePref ?? store.theme) === 'light';
+  // المتجر بيفضل غامق دايماً للعميل (وضع المتجر الرسمي) — مفيش سويتش في واجهة العميل
+  const isLight = store.theme === 'light';
   // عناصر المنيو بتتحكم من إعدادات الإدارة
   const menuOn = (key) => (store.settings?.menuItems?.[key] ?? true) !== false;
   const flipTheme = () => {
@@ -621,6 +622,12 @@ export default function App() {
       return 'home';
     }
   });
+  // أي تنقّل بين الصفحات يبدأ من أول الصفحة — كان العميل لو ضغط الحساب وهو نازل في الصفحة يشوف منطقة فاضية (شاشة سودا)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [activePage]);
+
   const [adminTab, setAdminTab] = useState('products'); // 'products' | 'promotions' | 'orders' | 'agents' | 'shipping' | 'security'
 
   const handleAdminLogin = async (email, password) => {
@@ -1153,7 +1160,7 @@ export default function App() {
           <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#0066FF] lg:hidden">
             <Menu className="h-6 w-6" />
           </button>
-          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex min-w-0 max-w-[112px] shrink-0 items-center overflow-hidden focus:outline-none sm:max-w-none">
+          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex shrink-0 items-center focus:outline-none">
             <span className="block origin-center scale-[.75] sm:scale-90">
               <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
             </span>
@@ -1211,9 +1218,6 @@ export default function App() {
           <div className="ms-auto flex shrink-0 items-center gap-0.5">
             <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
               <Search className="h-5 w-5" />
-            </button>
-            <button onClick={flipTheme} aria-label={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} title={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} className={`hidden h-10 w-10 items-center justify-center rounded-xl transition sm:flex ${isLight ? 'text-[#0A192F] hover:bg-black/5' : 'text-[#E6F0FF] hover:bg-white/10'}`}>
-              {isLight ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
             </button>
             <button onClick={() => setActivePage('account')} aria-label="تسجيل الدخول" className={`flex h-10 items-center gap-1.5 rounded-xl px-2 text-[#0066FF] transition hover:bg-[#0066FF]/10 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
               <User className="h-5 w-5" />
@@ -1308,7 +1312,7 @@ export default function App() {
             {compareIds.length > 0 && (
               <button onClick={() => { setIsCompareOpen(true); setMenuOpen(false); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">مقارنة المنتجات ({compareIds.length})</button>
             )}
-            <button onClick={() => { toggleTheme(); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">{isLight ? 'الوضع الليلي' : 'الوضع النهاري'}</button>
+            
             {!HIDE_PUBLIC_ADMIN && (adminSession?.access_token || activePage === 'admin') && (
               <button onClick={() => { setActivePage('admin'); setMenuOpen(false); }} className="mt-1 flex items-center gap-2 rounded-xl bg-[#0066FF] px-3 py-3 text-right text-sm font-black text-white">
                 <Shield className="h-4 w-4" /> الإدارة{lowStockAlerts.length > 0 ? ` (${lowStockAlerts.length})` : ''}
@@ -1645,16 +1649,16 @@ function HomeView({
 
   return (
     <div dir="rtl" className={`flex min-h-screen flex-col overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
-      <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className={`relative isolate overflow-hidden ${activeSlide.cta === 'SHOP NOW' ? '' : 'min-h-[390px] sm:min-h-[470px] lg:min-h-[520px]'}`}>
-        <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'absolute inset-0 -z-20 h-full w-full object-cover object-center'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent" />
-        <div className={`mx-auto flex max-w-7xl items-center px-5 ${activeSlide.cta === 'SHOP NOW' ? 'absolute inset-0' : 'min-h-[390px] py-14 sm:min-h-[470px] lg:min-h-[520px]'}`}>
+      <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className={`relative isolate overflow-hidden ${activeSlide.cta === 'SHOP NOW' ? '' : 'md:min-h-[470px] lg:min-h-[520px]'}`}>
+        <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'block aspect-[16/10] w-full object-cover object-center md:absolute md:inset-0 md:-z-20 md:aspect-auto md:h-full'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
+        <div className="absolute inset-0 -z-10 hidden bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent md:block" />
+        <div className={`mx-auto flex max-w-7xl items-center px-5 ${activeSlide.cta === 'SHOP NOW' ? 'absolute inset-0' : 'py-7 md:absolute md:inset-0 md:min-h-[470px] md:py-14 lg:min-h-[520px]'}`}>
           <div key={heroIndex} className="rm-fade max-w-2xl text-white">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur">
               <Sparkles className="h-4 w-4" /> REMONTADA SPORTSWEAR
             </div>
             {activeSlide.title && (
-              <h1 className="text-4xl font-black leading-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-6xl lg:text-7xl" style={{fontFamily:"'Chakra Petch','Cairo',sans-serif"}}>
+              <h1 className="break-words text-[26px] font-black leading-snug text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-5xl md:text-6xl lg:text-7xl" style={{fontFamily:"'Chakra Petch','Cairo',sans-serif"}}>
                 {activeSlide.title}
               </h1>
             )}
