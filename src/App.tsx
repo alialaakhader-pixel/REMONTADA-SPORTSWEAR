@@ -2581,10 +2581,10 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0B1930]/35 p-4 backdrop-blur-[2px]">
-      <div className="relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/45 bg-gradient-to-br from-[#0A192F] to-[#0A192F] p-6 text-white shadow-[0_0_50px_rgba(0,212,255,0.3)]">
+      <div className="relative w-full max-w-4xl rounded-3xl border border-[#0066FF]/25 bg-white p-6 text-[#0A192F] shadow-[0_18px_60px_rgba(6,16,38,0.28)]">
         <button
           onClick={onClose}
-          className="absolute top-4 left-4 rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF] hover:bg-[#0066FF]/15"
+          className="absolute top-4 left-4 rounded-xl border border-[#0066FF]/30 bg-white p-2 text-[#0A192F] shadow-sm hover:bg-[#E6F0FF]"
         >
           <X className="h-5 w-5" />
         </button>
@@ -2595,7 +2595,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
             window.open(`https://wa.me/?text=${encodeURIComponent(`${product.title} — REMONTADA SPORTSWEAR\n${link}`)}`, '_blank', 'noopener');
           }}
           title="مشاركة المنتج"
-          className="absolute top-4 left-16 rounded-xl border border-[#25D366]/50 p-2 text-[#25D366] hover:bg-[#25D366]/15"
+          className="absolute top-4 left-16 rounded-xl border border-[#25D366]/40 bg-white p-2 text-[#1DA851] shadow-sm hover:bg-[#E8F8EF]"
         >
           <Upload className="h-5 w-5" />
         </button>
@@ -2604,7 +2604,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
           <div className="space-y-3 md:col-span-6">
             <div
               onClick={() => setZoomed(true)}
-              className="relative aspect-square cursor-zoom-in overflow-hidden rounded-2xl border border-[#0066FF]/30 bg-white"
+              className="relative aspect-square cursor-zoom-in overflow-hidden rounded-2xl border border-slate-200 bg-[#F7FAFF]"
             >
               {product.images?.[activeImg] ? (
                 <img
@@ -2674,14 +2674,14 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
             </div>
 
             {product.description && (
-              <p className="text-xs leading-relaxed text-[#A0AEC0]">{product.description}</p>
+              <p className="text-xs leading-relaxed text-slate-600">{product.description}</p>
             )}
 
             <div>
               <div className="mb-2 text-xs font-bold">
                 <span>اختر المقاس واللون:</span>
               </div>
-              <div className="mb-3 space-y-1 text-xs font-bold text-[#A0AEC0]">
+              <div className="mb-3 space-y-1 text-xs font-bold text-slate-600">
                 {(() => {
                   const sizes = [...new Set((product.variants || []).map((v) => v.size).filter(Boolean))];
                   const colors = [...new Set((product.variants || []).map((v) => v.colorName).filter(Boolean))];
@@ -2709,13 +2709,13 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                       }}
                       className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${Number(v.stockQty) <= 0 ? 'opacity-60' : ''} ${
                         isSel
-                          ? 'border-[#0066FF] bg-[#0066FF]/20 font-black text-white'
-                          : 'border-[#0066FF]/25 text-[#A0AEC0]'
+                          ? 'border-[#0066FF] bg-[#E6F0FF] font-black text-[#0A192F]'
+                          : 'border-slate-200 bg-[#F7FAFF] text-slate-600'
                       }`}
                     >
                       <span className="flex items-center gap-1.5">
                         <span
-                          className="h-3 w-3 rounded-full border border-white/50"
+                          className="h-3 w-3 rounded-full border border-slate-300"
                           style={{ backgroundColor: v.colorHex || '#0066FF' }}
                         />
                         <span>{v.size} - {v.colorName}</span>
@@ -2723,7 +2723,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                       {Number(v.stockQty) <= 0
                         ? <span className="text-[10px] font-black text-red-400">نفد</span>
                         : Number(v.stockQty) <= Number(v.lowStockThreshold ?? 3)
-                          ? <span className="text-[10px] font-black text-amber-400">باقي {v.stockQty} فقط</span>
+                          ? <span className="text-[10px] font-black text-amber-600">باقي {v.stockQty} فقط</span>
                           : <span className="text-[10px] text-[#0066FF]">({v.stockQty})</span>}
                     </button>
                   );
@@ -2732,18 +2732,18 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
             </div>
 
             {product.supportsNamePrinting !== false && (
-              <div className="rounded-2xl border border-[#0066FF]/45 bg-[#0066FF]/10 p-3">
+              <div className="rounded-2xl border border-[#0066FF]/30 bg-[#F3F8FF] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-black text-[#0066FF]">عايز تطبع اسمك على المنتج؟</div>
-                    <p className="mt-1 text-[11px] text-[#A0AEC0]">أضف المنتج للسلة واضغط على خيار طباعة الاسم واكتب الاسم المطلوب لكل قطعة.</p>
-                    <p className="mt-1 text-[11px] font-bold text-white">رسوم الطباعة: {formatEGP(store.settings?.namePrintingFee || 0)} للقطعة</p>
+                    <p className="mt-1 text-[11px] text-slate-600">أضف المنتج للسلة واضغط على خيار طباعة الاسم واكتب الاسم المطلوب لكل قطعة.</p>
+                    <p className="mt-1 text-[11px] font-bold text-[#0A192F]">رسوم الطباعة: {formatEGP(store.settings?.namePrintingFee || 0)} للقطعة</p>
                   </div>
                   <button
                     type="button"
                     disabled={maxStock <= 0}
                     onClick={() => onRequestNamePrint(product.id, selectedVariant?.id, qty)}
-                    className="shrink-0 rounded-xl bg-[#0066FF] px-4 py-2.5 text-xs font-black text-[#0A192F] disabled:opacity-40"
+                    className="shrink-0 rounded-xl bg-[#0066FF] px-4 py-2.5 text-xs font-black text-white disabled:opacity-40"
                   >
                     اطلب طباعة اسمك
                   </button>
@@ -2752,7 +2752,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
             )}
 
             <div className="flex items-center gap-3 pt-2">
-              <div className="flex items-center rounded-xl border border-[#0066FF]/40 bg-[#0A192F]">
+              <div className="flex items-center rounded-xl border border-[#0066FF]/30 bg-[#F7FAFF]">
                 <button onClick={() => setQty(Math.max(1, qty - 1))} className="px-3.5 py-2.5 font-black text-[#0066FF]">
                   -
                 </button>
@@ -2768,7 +2768,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               <button
                 disabled={maxStock <= 0}
                 onClick={() => onAddToCart(product.id, selectedVariant?.id, qty)}
-                className="flex-1 rounded-xl bg-[#0066FF] py-3 text-xs font-black text-[#0A192F] hover:bg-[#0066FF] disabled:opacity-35"
+                className="flex-1 rounded-xl bg-[#0066FF] py-3 text-xs font-black text-white hover:bg-[#0052cc] disabled:opacity-35"
               >
                 أضف للسلة
               </button>
@@ -2776,30 +2776,30 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               <button
                 disabled={maxStock <= 0}
                 onClick={() => onBuyNow(product.id, selectedVariant?.id, qty)}
-                className="rounded-xl border border-[#0066FF] bg-[#0A192F] px-4 py-3 text-xs font-black text-[#0066FF]"
+                className="rounded-xl border border-[#0066FF] bg-white px-4 py-3 text-xs font-black text-[#0066FF]"
               >
                 اشترِ الآن
               </button>
             </div>
 
             {/* التقييمات الحقيقية للمنتج */}
-            <div className="space-y-2 border-t border-[#0066FF]/20 pt-4">
+            <div className="space-y-2 border-t border-slate-200 pt-4">
               <div className="text-xs font-black text-[#0066FF]">
                 تقييمات العملاء ({ratingStats.count})
               </div>
               {ratingStats.items.length === 0 ? (
-                <div className="text-[11px] text-[#A0AEC0]">
+                <div className="text-[11px] text-slate-600">
                   لا توجد تقييمات بعد — يمكن للمشتري تقييم المنتج من صفحة "طلباتي وتقييمي" بعد استلام الطلب.
                 </div>
               ) : (
                 <div className="max-h-32 space-y-2 overflow-y-auto">
                   {ratingStats.items.map((rev) => (
-                    <div key={rev.id} className="rounded-xl border border-[#0066FF]/20 bg-[#0A192F]/60 p-2.5 text-xs">
+                    <div key={rev.id} className="rounded-xl border border-slate-200 bg-[#F7FAFF] p-2.5 text-xs">
                       <div className="flex items-center justify-between font-bold">
                         <span>{rev.authorName}</span>
                         <span className="text-[#0066FF]">{rev.rating} / 5 ★</span>
                       </div>
-                      {rev.comment && <p className="mt-1 text-[11px] text-[#A0AEC0]">{rev.comment}</p>}
+                      {rev.comment && <p className="mt-1 text-[11px] text-slate-600">{rev.comment}</p>}
                     </div>
                   ))}
                 </div>
@@ -2815,23 +2815,23 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
           const suggestions = [...sameCategory, ...others.filter((p) => p.categoryId !== product.categoryId)].slice(0, 8);
           if (!suggestions.length) return null;
           return (
-            <div className="mt-8 border-t border-[#0066FF]/20 pt-5">
+            <div className="mt-8 border-t border-slate-200 pt-5">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-black text-[#0066FF]">منتجات مقترحة</h3>
-                <span className="text-[11px] font-bold text-[#A0AEC0]">{sameCategory.length ? "من نفس القسم" : "من المتجر"}</span>
+                <span className="text-[11px] font-bold text-slate-500">{sameCategory.length ? "من نفس القسم" : "من المتجر"}</span>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {suggestions.map((p) => {
                   const price = getEffectivePrice(p.basePrice, p.id, p.sportId, store.promotions);
                   return (
-                    <button key={p.id} type="button" onClick={() => onOpenProduct && onOpenProduct(p)} className="group overflow-hidden rounded-2xl border border-[#0066FF]/25 bg-[#0A192F] text-right transition hover:-translate-y-0.5 hover:border-[#0066FF]/60">
+                    <button key={p.id} type="button" onClick={() => onOpenProduct && onOpenProduct(p)} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-right shadow-sm transition hover:-translate-y-0.5 hover:border-[#0066FF]/60">
                       <div className="aspect-square w-full overflow-hidden bg-white">
                         {p.images?.[0]
                           ? <img src={p.images[0]} alt={p.title} loading="lazy" className="h-full w-full object-contain transition group-hover:scale-105" />
                           : <span className="grid h-full w-full place-items-center text-[#0066FF]/40"><ImageIcon className="h-8 w-8" /></span>}
                       </div>
                       <div className="p-2">
-                        <div className="line-clamp-2 text-[11px] font-extrabold text-white">{p.title}</div>
+                        <div className="line-clamp-2 text-[11px] font-extrabold text-[#0A192F]">{p.title}</div>
                         <div className="mt-1 text-xs font-black text-[#0066FF]">{formatEGP(price.finalPrice)}</div>
                       </div>
                     </button>
