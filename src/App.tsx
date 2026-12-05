@@ -1775,9 +1775,9 @@ function HomeView({
         </div>
       </section>
 
-      {/* الماتشات والترتيب في آخر الصفحة زي ما طلب العميل */}
-      <TodayMatches />
-      <LeagueTable />
+      {/* الماتشات والترتيب في آخر الصفحة — بيتحكموا من إعدادات الإدارة */}
+      {store.settings.showMatches !== false && <TodayMatches />}
+      {store.settings.showLeagueTable !== false && <LeagueTable />}
 
     </div>
   );
@@ -6121,6 +6121,24 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               className="accent-[#0066FF]"
             />
             <span>تفعيل شريط الإعلانات العلوي</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <input
+              type="checkbox"
+              checked={store.settings.showMatches !== false}
+              onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showMatches: e.target.checked } }))}
+              className="accent-[#0066FF]"
+            />
+            <span>إظهار قسم "مباريات اليوم" في المتجر</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <input
+              type="checkbox"
+              checked={store.settings.showLeagueTable !== false}
+              onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showLeagueTable: e.target.checked } }))}
+              className="accent-[#0066FF]"
+            />
+            <span>إظهار قسم "ترتيب الدوري" في المتجر</span>
           </label>
           {[
             { key: 'facebookUrl', placeholder: 'لينك فيسبوك (https://www.facebook.com/...)' },
