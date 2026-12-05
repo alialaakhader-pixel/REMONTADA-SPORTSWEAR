@@ -828,7 +828,6 @@ export default function App() {
   useEffect(() => {
     const route = () => {
       if (window.location.hash === '#/admin' && (ADMIN_MODE || !HIDE_PUBLIC_ADMIN)) setActivePage('admin');
-      else if (window.location.hash === '#/courier') setActivePage('courier');
     };
     route();
     window.addEventListener('hashchange', route);
@@ -1438,14 +1437,6 @@ export default function App() {
           />
         )}
 
-        {activePage === 'courier' && (
-          <DeliveryAgentView
-            store={store}
-            setStore={setStore}
-            isLight={isLight}
-            notify={notify}
-          />
-        )}
 
         {activePage === 'admin' && (ADMIN_MODE || !HIDE_PUBLIC_ADMIN) && (
           <AdminGateAndDashboard
@@ -3590,7 +3581,6 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                     </div>
                     <div className="text-xs text-[#A0AEC0]">
                       الإجمالي: {formatEGP(ord.total)} (شامل شحن {formatEGP(ord.shippingFee)}) | {ord.governorate}، {ord.city}
-                      {ord.assignedAgentName ? ` | مندوب التوصيل: ${ord.assignedAgentName}` : ''}
                     </div>
                   </div>
 
@@ -4131,11 +4121,6 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
                     <div className="text-[11px] text-[#A0AEC0]">
                       {ord.governorate}، {ord.city} — {ord.address}
                     </div>
-                    {ord.assignedAgentName && (
-                      <div className="mt-1 text-[11px] font-bold text-[#0066FF]">
-                        المندوب المسؤول: {ord.assignedAgentName}
-                      </div>
-                    )}
                   </div>
 
                   <span className="rounded-xl border border-[#0066FF]/40 bg-[#0A192F] px-3 py-1 text-xs font-extrabold text-[#0066FF]">
@@ -4705,100 +4690,6 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   );
 }
 
-function AdminDeliveryAgentsManager({ store, setStore, isLight, notify }) {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-
-  const handleAddAgent = (e) => {
-    e.preventDefault();
-    if (!name.trim() || !phone.trim()) return;
-    const newAgent = {
-      id: `agent-${Date.now()}`,
-      name: name.trim(),
-      phone: phone.trim(),
-    };
-    setStore((prev) => ({
-      ...prev,
-      deliveryAgents: [newAgent, ...prev.deliveryAgents],
-    }));
-    setName('');
-    setPhone('');
-    notify(`تمت إضافة مندوب التوصيل "${newAgent.name}"`);
-  };
-
-  return (
-    <div className="space-y-6">
-      <form
-        onSubmit={handleAddAgent}
-        className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${
-          isLight ? 'bg-white' : 'bg-[#0A192F]/70'
-        }`}
-      >
-        <h3 className="text-base font-black text-[#0066FF]">إضافة عامل / مندوب توصيل</h3>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <input
-            type="text"
-            required
-            placeholder="اسم عامل التوصيل *"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
-              isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
-            }`}
-          />
-          <input
-            type="tel"
-            required
-            placeholder="رقم هاتف عامل التوصيل *"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
-              isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
-            }`}
-          />
-          <button
-            type="submit"
-            className="rounded-xl bg-[#0066FF] px-5 py-2.5 text-xs font-black text-[#0A192F]"
-          >
-            + إضافة المندوب
-          </button>
-        </div>
-      </form>
-
-      <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-sm font-black">مناديب التوصيل المسجلون ({store.deliveryAgents.length})</h3>
-        {store.deliveryAgents.length === 0 ? (
-          <p className="text-xs text-[#A0AEC0]">لا يوجد مناديب مسجلون بعد — أضف مندوباً لإسناد الطلبات إليه.</p>
-        ) : (
-          store.deliveryAgents.map((ag) => (
-            <div
-              key={ag.id}
-              className={`flex items-center justify-between rounded-2xl border border-[#0066FF]/25 p-4 text-xs ${
-                isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/70'
-              }`}
-            >
-              <div>
-                <div className="font-black text-[#0066FF]">{ag.name}</div>
-                <div className="text-[#A0AEC0]">{ag.phone}</div>
-              </div>
-              <button
-                onClick={() =>
-                  setStore((prev) => ({
-                    ...prev,
-                    deliveryAgents: prev.deliveryAgents.filter((x) => x.id !== ag.id),
-                  }))
-                }
-                className="rounded-lg border border-[#0066FF]/40 p-2 text-[#A0AEC0] hover:text-[#0066FF]"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
 
 // ============================================================================
 // 16. تغيير كلمة مرور الإدارة من داخل لوحة التحكم
@@ -6362,9 +6253,6 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
         <div className="my-4 space-y-2 text-xs">
           <div>العميل: <span className="font-bold">{order.customerName}</span> ({order.customerPhone})</div>
           <div>العنوان: {order.governorate}، {order.city} — {order.address}</div>
-          {order.assignedAgentName && (
-            <div className="text-[#0066FF]">مندوب التوصيل: {order.assignedAgentName}</div>
-          )}
           <div className="space-y-1.5 border-y border-[#0066FF]/20 py-3">
             {order.items.map((it, idx) => (
               <div key={idx} className="flex justify-between">
