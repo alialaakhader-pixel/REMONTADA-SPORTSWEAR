@@ -44,9 +44,23 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: bo
 
 const isPosPath = window.location.pathname.startsWith("/pos-tablet");
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () =>
-    navigator.serviceWorker.register(isPosPath ? "/pos-sw.js" : "/store-sw.js").catch((error) => console.warn("Offline cache unavailable:", error))
-  );
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register(isPosPath ? "/pos-sw.js" : "/store-sw.js").then((registration) => {
+      if (isPosPath) return;
+      // Keep the open storefront on the newest deploy: check for a new worker, and
+      // reload once when a new one takes control.
+      const checkForUpdate = () => registration.update().catch(() => {});
+      window.setInterval(checkForUpdate, 60000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") checkForUpdate();
+      });
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (sessionStorage.getItem("rm-reloaded-for-update")) return;
+        sessionStorage.setItem("rm-reloaded-for-update", "1");
+        window.location.reload();
+      });
+    }).catch((error) => console.warn("Offline cache unavailable:", error));
+  });
 }
 
 createRoot(document.getElementById("root")!).render(
