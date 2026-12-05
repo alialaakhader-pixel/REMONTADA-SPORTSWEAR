@@ -1312,17 +1312,32 @@ export default function App() {
 
       {/* الفوتر الاحترافي */}
       <footer
-        className={`rm-reveal mt-20 border-t border-[#0066FF]/25 ${
-          isLight ? 'bg-white' : 'bg-[#0A192F]'
+        className={`rm-reveal mt-16 border-t border-[#0066FF]/25 ${
+          isLight ? 'bg-white' : 'bg-[#07122E]'
         }`}
       >
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-4 py-10 md:flex-row">
-          <RemontadaOfficialLogo
-            variant="header"
-            customImage={store.settings.customHeroImage}
-            isLight={isLight}
-          />
-          <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-bold">
+        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 md:grid-cols-3">
+          <div className="flex justify-center md:justify-start">
+            <RemontadaOfficialLogo
+              variant="header"
+              customImage={store.settings.customHeroImage}
+              isLight={isLight}
+            />
+          </div>
+          <div className="text-center">
+            {waDigits ? (
+              <>
+                <small className={`block text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>اطلب أو اسأل على واتساب</small>
+                <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" dir="ltr" className="mt-1 block text-2xl font-black text-[#0066FF]">{waDigits}</a>
+              </>
+            ) : (
+              <small className={`block text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>خدمة العملاء على واتساب قريبًا</small>
+            )}
+          </div>
+          <div className="flex flex-col items-center gap-2.5 text-xs font-bold md:items-end">
+            <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">تتبع طلبك</button>
+            <button onClick={() => setActivePage('support')} className="text-[#0066FF] hover:underline">الأسئلة الشائعة والسياسات</button>
+            <div className="mt-1 flex items-center gap-2">
             {[
               { key: 'facebookUrl', label: 'فيسبوك', icon: <path d="M14 9h3V6h-3c-2.2 0-4 1.8-4 4v2H8v3h2v6h3v-6h2.6l.4-3H13v-2c0-.6.4-1 1-1Z" /> },
               { key: 'instagramUrl', label: 'إنستجرام', icon: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="12" cy="12" r="3.9" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="17" cy="7" r="1.1" /></> },
@@ -1333,13 +1348,11 @@ export default function App() {
                 <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">{social.icon}</svg>
               </a>
             ) : null))}
-            <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">تتبع طلبك</button>
-            <button onClick={() => setActivePage('support')} className="text-[#0066FF] hover:underline">الأسئلة الشائعة والسياسات</button>
-            {waDigits && <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" className="text-[#0066FF] hover:underline">تواصل معنا</a>}
+            </div>
           </div>
-          <div className={`text-xs ${isLight ? 'text-[#475F84]' : 'text-[#A0AEC0]'}`}>
-            © {new Date().getFullYear()} REMONTADA SPORTSWEAR
-          </div>
+        </div>
+        <div className={`border-t py-4 text-center text-[11px] ${isLight ? 'border-slate-200 text-slate-500' : 'border-white/10 text-[#8da2d1]'}`}>
+          © {new Date().getFullYear()} REMONTADA SPORTSWEAR — كل الحقوق محفوظة
         </div>
       </footer>
 
@@ -1515,9 +1528,9 @@ function HomeView({
               onClick={() => goCategory(tile.id)}
               className="rm-tap group relative overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition duration-300 hover:-translate-y-1 hover:border-sky-300/60 hover:shadow-[0_12px_30px_rgba(6,16,38,0.45)]"
             >
-              <div className="relative aspect-[287/228] w-full overflow-hidden">
+              <div className="relative aspect-[287/190] w-full overflow-hidden">
                 {tile.image
-                  ? <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                  ? <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
                   : <span className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
                 <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#061026] via-[#061026]/85 to-transparent" />
                 {!tile.image && <span className="absolute right-2.5 top-2 text-2xl drop-shadow">{tile.icon}</span>}
