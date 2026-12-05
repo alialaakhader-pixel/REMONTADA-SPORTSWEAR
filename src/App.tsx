@@ -1481,12 +1481,12 @@ function HomeView({
         <img key={activeSlide.image} src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className={`${activeSlide.cta === 'SHOP NOW' ? 'block w-full' : 'absolute inset-0 -z-20 h-full w-full object-cover object-center'} brightness-110 saturate-110 contrast-110 transition-opacity duration-700`} />
         <div className="absolute inset-0 -z-10 bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent" />
         <div className={`mx-auto flex max-w-7xl items-center px-5 ${activeSlide.cta === 'SHOP NOW' ? 'absolute inset-0' : 'min-h-[390px] py-14 sm:min-h-[470px] lg:min-h-[520px]'}`}>
-          <div key={heroIndex} className="rm-fade max-w-2xl">
+          <div key={heroIndex} className="rm-fade max-w-2xl text-white">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur">
               <Sparkles className="h-4 w-4" /> REMONTADA SPORTSWEAR
             </div>
             {activeSlide.title && (
-              <h1 className="text-4xl font-black leading-tight sm:text-6xl lg:text-7xl" style={{fontFamily:"'Chakra Petch','Cairo',sans-serif"}}>
+              <h1 className="text-4xl font-black leading-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-6xl lg:text-7xl" style={{fontFamily:"'Chakra Petch','Cairo',sans-serif"}}>
                 {activeSlide.title}
               </h1>
             )}
