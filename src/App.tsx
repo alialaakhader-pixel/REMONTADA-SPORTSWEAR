@@ -40,8 +40,8 @@ const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
 // صور أقسام جاهزة (مرفوعة من صاحب المتجر) — تُستخدم لو مفيش صورة مخصصة من لوحة الأدمن
 const DEFAULT_HERO_BANNERS = [
   { id: 'banner-default-1', title: '', subtitle: '', image: 'https://raw.githubusercontent.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/main/456515738_1795534317548662.jpg', cta: 'SHOP NOW', category: 'all' },
-  { id: 'banner-default-2', title: 'YOUR GAME. YOUR STYLE.', subtitle: 'اختار التيشيرت الرياضي المناسب ليومك', image: IMG.jersey, cta: 'اكتشف التيشيرتات', category: 'football-kits' },
-  { id: 'banner-default-3', title: 'BUILT FOR EVERY MOVE', subtitle: 'هوديز مريحة لإطلالة رياضية متكاملة', image: IMG.hoodie, cta: 'اكتشف الهوديز', category: 'tracksuits' },
+  { id: 'banner-default-2', title: 'REMONTADA STORE', subtitle: 'تيشيرتات أندية ومنتخبات — اختار تيشيرتك', image: '/hero/banner-shirts.jpg', cta: 'اكتشف التيشيرتات', category: 'football-kits' },
+  { id: 'banner-default-3', title: 'كل الأحذية في مكان واحد', subtitle: 'أحذية رياضية لكل ملعب ولكل يوم', image: '/hero/banner-shoes.jpg', cta: 'اكتشف الأحذية', category: 'shoes' },
 ];
 
 const DEFAULT_CATEGORY_IMAGES = {
