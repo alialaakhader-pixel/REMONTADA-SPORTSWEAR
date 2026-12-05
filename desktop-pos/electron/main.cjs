@@ -592,3 +592,5 @@ app.whenReady().then(() => { initDb(); createWindow(); app.on('activate',()=>{if
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
 
 // ملاحظة: أي تعديل في واجهة الكاشير (src/pos) بيتبني في نسخة Windows عن طريق الملف ده
+
+// build bump: تصنيف المنتجات (النوع + القسم) في واجهة الكاشير

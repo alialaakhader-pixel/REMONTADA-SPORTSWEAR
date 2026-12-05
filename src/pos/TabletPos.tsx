@@ -16,15 +16,28 @@ const productImageUrl = p => { const image=p?.images?.[0]; return typeof image==
 
 // أقسام المتجر نفسها المعروضة في الموقع — لتجميع المنتجات في الكاشير
 const POS_CATEGORIES=[
-  {id:'all',name:'الكل'},
-  {id:'football-kits',name:'أطقم كرة'},
-  {id:'tshirts',name:'تيشيرتات'},
-  {id:'hoodies',name:'هوديز'},
-  {id:'pants-shorts',name:'بناطيل وشورتات'},
-  {id:'shoes',name:'أحذية'},
+  {id:'all',name:'كل الأنواع'},
+  {id:'tshirts',name:'تيشيرت'},
+  {id:'hoodies',name:'هودي'},
+  {id:'tracksuits',name:'ترنج / طقم رياضي'},
+  {id:'pants-shorts',name:'بنطلون / شورت'},
+  {id:'football-kits',name:'طقم كرة'},
+  {id:'shoes',name:'حذاء'},
+  {id:'socks',name:'شرابات'},
+  {id:'caps',name:'كاب'},
+  {id:'bags',name:'شنطة'},
+  {id:'equipment',name:'أدوات رياضية'},
   {id:'accessories',name:'إكسسوارات'},
   {id:'other',name:'أخرى'},
 ];
+const POS_SECTIONS=[
+  {id:'all',name:'كل الأقسام'},
+  {id:'men',name:'رجالي'},
+  {id:'women',name:'حريمي'},
+  {id:'kids',name:'أطفال'},
+  {id:'unisex',name:'يونيسكس'},
+];
+const sectionName=g=>POS_SECTIONS.find(s=>s.id===g)?.name||'يونيسكس';
 const categoryName=cid=>POS_CATEGORIES.find(c=>c.id===cid)?.name||'أخرى';
 const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',other:'أخرى'};
 const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',product_upsert:'حفظ منتج'};
@@ -84,7 +97,7 @@ function App() {
   const [cart,setCart]=useState([]), [query,setQuery]=useState(''), [payment,setPayment]=useState('cash'), [tab,setTab]=useState('sale');
   const [lastReceipt,setLastReceipt]=useState(null), [restock,setRestock]=useState({productId:'',variantId:'',qty:'1'}), [pending,setPending]=useState(0);
   const [manageOpen,setManageOpen]=useState(false), [editingId,setEditingId]=useState('');
-  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:[],imageFile:null});
+  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[],imageFile:null});
   const [adjust,setAdjust]=useState({productId:'',variantId:'',delta:'',note:'جرد فعلي'});
   const [returnForm,setReturnForm]=useState({saleId:'',itemIndex:'0',quantity:'1',refund:'',reason:'استرجاع',restock:true});
   const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:''});
@@ -97,6 +110,7 @@ function App() {
   const [thresholds,setThresholds]=useState(()=>lsGet(LS.thresholds,{}));
   const [lowDefault,setLowDefault]=useState(()=>Number(lsGet(LS.lowDefault,3))||3);
   const [stockFilter,setStockFilter]=useState<'all'|'low'|'out'>('all');
+  const [sectionFilter,setSectionFilter]=useState('all');
   function setVariantThreshold(key:string,value:any){const v=Math.max(0,Math.floor(Number(value)||0));const next={...thresholds,[key]:v};setThresholds(next);lsSet(LS.thresholds,next);}
   const [lastSyncAt,setLastSyncAt]=useState(()=>lsGet(LS.lastSync,''));
   const [pendingEvents,setPendingEvents]=useState([]);
@@ -129,9 +143,10 @@ function App() {
     const q=query.trim().toLowerCase();
     let active=products.filter(p=>p.isActive!==false);
     if(catFilter!=='all') active=active.filter(p=>(p.categoryId||'other')===catFilter);
+    if(sectionFilter!=='all') active=active.filter(p=>(p.gender||'unisex')===sectionFilter);
     if(!q) return active;
     return active.filter(p => [p.title,p.modelCode,...(p.variants||[]).flatMap(v=>[variantCode(p,v),v.size,v.colorName,v.sku])].some(x=>String(x||'').toLowerCase().includes(q)));
-  },[products,query,catFilter]);
+  },[products,query,catFilter,sectionFilter]);
   const lowStockItems = useMemo(()=>{
     const out=[];
     for(const p of products){ if(p.isActive===false) continue;
@@ -457,7 +472,7 @@ function App() {
 
   function openProductEditor(p) {
     setEditingId(p?.id||'');
-    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageFile:null}:{title:'',modelCode:'',basePrice:'',categoryId:'football-kits',variants:['S','M','L'].map(z=>({id:id(),size:z,colorName:'أسود',qty:'0',orig:0,isNew:true})),imageFile:null});
+    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageFile:null}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:['S','M','L'].map(z=>({id:id(),size:z,colorName:'أسود',qty:'0',orig:0,isNew:true})),imageFile:null});
     setManageOpen(true);
   }
   async function saveProduct(e) {
@@ -469,7 +484,7 @@ function App() {
       const productId=editingId||id();
       const uploadedImage=productForm.imageFile?await uploadProductImage(productForm.imageFile,productId,session):null;
       const images=uploadedImage?[uploadedImage,...(p?.images||[]).filter(x=>x!==uploadedImage)]:p?.images||[];
-      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:p?.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,variants};
+      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,variants};
       let snap=await desktop.saveProduct(productPayload);
       for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(Number(r.qty)||0));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
       applySnapshot(snap);setManageOpen(false);
@@ -533,6 +548,8 @@ function App() {
   const zByPayment={}; for(const s of zSales){const k=s.payment_method||'cash';zByPayment[k]=(zByPayment[k]||0)+Number(s.total||0);}
   const zItems={}; for(const s of zSales) for(const it of s.items||[]){const k=it.product_title;zItems[k]=(zItems[k]||0)+Number(it.quantity||0);}
   const zTop=Object.entries(zItems).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const zByType=(()=>{const m={};for(const s of zSales)for(const it of s.items||[]){const p=products.find(x=>String(x.id)===String(it.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(it.quantity||0)*Number(it.unit_price||0);}return Object.entries(m).sort((a,b)=>b[1]-a[1]);})();
+  const zBySection=(()=>{const m={};for(const s of zSales)for(const it of s.items||[]){const p=products.find(x=>String(x.id)===String(it.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(it.quantity||0)*Number(it.unit_price||0);}return Object.entries(m).sort((a,b)=>b[1]-a[1]);})();
 
   const zExpectedCash=(()=>{const cash=Number(zByPayment['cash']||0);return Math.round((cash-zExpTotal)*100)/100;})();
   async function loadClosings(){
@@ -770,9 +787,10 @@ function App() {
     {tab==='sale'?<div className="workspace">
       <section className="catalog"><div className="section-head"><div><h2>المنتجات</h2><p>ابحث باسم القطعة أو رقم الموديل أو كود المقاس</p></div><span className="count">{visibleProducts.length} منتج</span></div>
         <div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){const q=query.trim().toLowerCase();const hits=products.flatMap(p=>(p.variants||[]).map(v=>({p,v})).filter(({p,v})=>[variantCode(p,v),p.modelCode,v.sku].some(x=>String(x||'').toLowerCase()===q)));if(hits.length===1){addToCart(hits[0].p,hits[0].v);setQuery('');}else if(hits.length>1)setMessage('الكود يطابق أكثر من اختيار، استخدم كود المقاس الكامل.');else if(q)setMessage('لم يتم العثور على كود مطابق.');}}} placeholder="اسم القطعة أو الكود مثل 102-L"/></div>
+        <div className="cat-chips">{POS_SECTIONS.map(s=><button key={s.id} type="button" className={sectionFilter===s.id?'chip active':'chip'} onClick={()=>setSectionFilter(s.id)}>{s.name}</button>)}</div>
         <div className="cat-chips">{POS_CATEGORIES.map(c=><button key={c.id} type="button" className={catFilter===c.id?'chip active':'chip'} onClick={()=>setCatFilter(c.id)}>{c.name}</button>)}</div>
         {lowStockItems.length>0&&<div className="low-stock-banner"><AlertCircle size={15}/> تنبيه مخزون منخفض: {lowStockItems.length} صنف وصل للحد الأدنى — راجع تبويب المنتجات والجرد.<button type="button" onClick={()=>setTab('stock')}>عرض</button></div>}
-        <div className="product-grid">{visibleProducts.map(p=><article className="product-card" key={p.id}><div className="product-info">{productImageUrl(p)&&<img className="pos-product-image" src={productImageUrl(p)} alt={p.title}/>}<div><b>{p.title}</b><small className="model-code">كود الموديل: {p.modelCode||'حسب اللون / النوع'} · {categoryName(p.categoryId||'other')}</small></div><strong>{money(p.basePrice)}</strong></div>
+        <div className="product-grid">{visibleProducts.map(p=><article className="product-card" key={p.id}><div className="product-info">{productImageUrl(p)&&<img className="pos-product-image" src={productImageUrl(p)} alt={p.title}/>}<div><b>{p.title}</b><small className="model-code">كود الموديل: {p.modelCode||'—'} · {categoryName(p.categoryId||'other')} · {sectionName(p.gender||'unisex')}</small></div><strong>{money(p.basePrice)}</strong></div>
           {(p.variants||[]).map(v=>{const key=String(p.id)+':'+String(v.id),qty=Number(stock[key]?.quantity??v.stockQty??0),code=variantCode(p,v);return <div className="variant-row" key={v.id}><div><span>{variantLabel(v)}</span><small>الكود: <b>{code}</b> · المتاح: {qty}</small></div><button className="add" disabled={qty<=0||busy} onClick={()=>addToCart(p,v)}><Plus size={16}/> إضافة</button></div>;})}
         </article>)}</div>
         {!visibleProducts.length&&<div className="empty"><Package size={32}/><b>{products.length?'لا توجد منتجات في هذا القسم':'لا توجد منتجات محفوظة'}</b><span>{products.length?'جرّب قسمًا آخر أو امسح البحث.':'اتصل بالإنترنت واضغط مزامنة لتحميل المنتجات أول مرة.'}</span></div>}
@@ -863,7 +881,9 @@ function App() {
           </div></div>:null}
       </div>
       <div className="z-split"><div className="z-panel"><h3>المبيعات حسب طريقة الدفع</h3>{Object.keys(zByPayment).length?Object.entries(zByPayment).map(([k,v])=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات في هذا اليوم.</p>}
-        <h3>الأكثر مبيعًا اليوم</h3>{zTop.length?zTop.map(([name,qty])=><div className="z-line" key={name}><span>{name}</span><b>{qty} قطعة</b></div>):<p className="muted">لا توجد قطع مباعة.</p>}</div>
+        <h3>الأكثر مبيعًا اليوم</h3>{zTop.length?zTop.map(([name,qty])=><div className="z-line" key={name}><span>{name}</span><b>{qty} قطعة</b></div>):<p className="muted">لا توجد قطع مباعة.</p>}
+        <h3>المبيعات حسب النوع</h3>{zByType.length?zByType.map(([n,v])=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
+        <h3>المبيعات حسب القسم</h3>{zBySection.length?zBySection.map(([n,v])=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}</div>
         <div className="z-panel"><h3>فواتير اليوم</h3><div className="stock-table"><div className="table-row table-head"><span>الفاتورة</span><span>العميل</span><span>الدفع</span><span>الإجمالي</span></div>
           {zSales.map(s=><div className="table-row" key={s.sale_id}><b>{s.receipt_number}</b><span>{s.customer_name||'—'}</span><span>{PAYMENT_LABELS[s.payment_method]||s.payment_method}</span><strong>{money(s.total)}</strong></div>)}
           {!zSales.length&&<div className="empty compact">لا توجد فواتير في هذا التاريخ.</div>}
@@ -994,7 +1014,8 @@ function App() {
     {manageOpen?<div className="modal-backdrop"><form className="modal" onSubmit={saveProduct}><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
       <label>اسم القطعة<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label>
       <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>
-      <label>القسم<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{POS_CATEGORIES.filter(c=>c.id!=='all').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{POS_CATEGORIES.filter(c=>c.id!=='all').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{POS_SECTIONS.filter(s=>s.id!=='all').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>السعر<input type="number" min="0" step="0.01" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
       <div className="var-editor"><b>المقاسات والألوان والكميات</b>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
         <input placeholder="المقاس" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
