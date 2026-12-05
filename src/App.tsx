@@ -751,6 +751,11 @@ export default function App() {
       if (isCartOpen && !history.state?.cart) history.pushState({ page: pageRef.current, cart: true, k: nextKey() }, '');
     } catch { /* ignore */ }
   }, [isCartOpen]);
+  // السماح بالتنبيه/التحديث التلقائي فقط في الصفحات الآمنة (الرئيسية والأقسام) وبدون سلة مفتوحة
+  useEffect(() => {
+    const safePage = activePage === 'home' || String(activePage).startsWith('category-');
+    window.__rmAllowAutoUpdate = safePage && !isCartOpen;
+  }, [activePage, isCartOpen]);
   useEffect(() => {
     const onPop = (e) => {
       const st = e.state || {};

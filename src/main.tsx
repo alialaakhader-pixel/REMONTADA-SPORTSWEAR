@@ -74,6 +74,10 @@ if (buildId && !isPosPath) {
       if (!res.ok) return;
       const data = await res.json();
       if (!data?.build || data.build === buildId) return;
+      // Never reload while the visitor is in the cart or checkout, or on any page
+      // other than the homepage and category pages.
+      if (!(window as any).__rmAllowAutoUpdate) return;
+      if (document.getElementById("rmt-checkout")) return;
       const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
       if (Date.now() - last < 30000) return;
       sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
