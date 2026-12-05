@@ -11,7 +11,7 @@ import {
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
   RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu
 } from 'lucide-react';
-import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, readCustomerSession, signInCustomerWithGoogle, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
+import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
 import { IMG } from './lib/img';
 
 // ============================================================================
@@ -605,6 +605,22 @@ export default function App() {
 
   const handleCustomerLogout = async () => {
     try {
+  const handleCustomerPasswordAuth = async (mode, email, password) => {
+    if (mode === 'signup') {
+      const created = await signUpCustomerWithPassword(email, password);
+      if (created?.access_token) {
+        setCustomerSession(readCustomerSession());
+        notify('تم إنشاء الحساب وتسجيل الدخول');
+      } else {
+        notify('تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول');
+      }
+      return;
+    }
+    await signInCustomerWithPassword(email, password);
+    setCustomerSession(readCustomerSession());
+    notify('تم تسجيل الدخول');
+  };
+
       await signOutCustomer(customerSession);
     } finally {
       setCustomerSession(null);
@@ -1154,6 +1170,10 @@ export default function App() {
             <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
               <Search className="h-5 w-5" />
             </button>
+            <button onClick={() => setActivePage('account')} aria-label="تسجيل الدخول" className={`flex h-10 items-center gap-1.5 rounded-xl px-2 text-[#0066FF] transition hover:bg-[#0066FF]/10 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
+              <User className="h-5 w-5" />
+              <span className="hidden text-[11px] font-black sm:inline">{customerUser ? 'حسابي' : 'تسجيل الدخول'}</span>
+            </button>
             <button onClick={() => setIsCartOpen(true)} aria-label="سلة المشتريات" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF]">
               <ShoppingBag className="h-5 w-5" />
               {totalCartCount > 0 && (
@@ -1348,6 +1368,7 @@ export default function App() {
             onViewReceipt={(ord) => setReceiptOrder(ord)}
             notify={notify}
             customerUser={customerUser}
+            onPasswordAuth={handleCustomerPasswordAuth}
             customerAuthLoading={customerAuthLoading}
             onGoogleSignIn={handleCustomerGoogleLogin}
             onCustomerSignOut={handleCustomerLogout}
@@ -3330,8 +3351,13 @@ function CartDrawer({
 
 const ORDER_STEPS = ['جديد', 'قيد التجهيز', 'تم الشحن', 'تم التسليم'];
 
-function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify, customerUser, customerAuthLoading, onGoogleSignIn, onCustomerSignOut, onBuyAgain }) {
+function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify, customerUser, customerAuthLoading, onGoogleSignIn, onCustomerSignOut, onBuyAgain, onPasswordAuth }) {
   const [ratingDrafts, setRatingDrafts] = useState({});
+  const [authMode, setAuthMode] = useState('signin');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   const handleConfirmReceipt = (orderId) => {
     setStore((prev) => ({
@@ -3407,9 +3433,36 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
         ) : (
           <div className="flex flex-col items-center gap-3 text-center">
             <div>
-              <h2 className="text-base font-black">سجّل دخولك لحساب العميل</h2>
-              <p className="mt-1 text-xs text-[#A0AEC0]">استخدم حساب Google لتسجيل الدخول بسهولة وأمان.</p>
+              <h2 className="text-base font-black">{authMode === 'signup' ? 'أنشئ حساب عميل جديد' : 'سجّل دخولك لحساب العميل'}</h2>
+              <p className="mt-1 text-xs text-[#A0AEC0]">بالإيميل وكلمة المرور، أو بحساب Google. من غير حساب تقدر تكمل الشراء عادي.</p>
             </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!authEmail.trim() || !authPassword) { setAuthError('اكتب الإيميل وكلمة المرور'); return; }
+                setAuthBusy(true); setAuthError('');
+                try {
+                  await onPasswordAuth(authMode, authEmail.trim(), authPassword);
+                  setAuthPassword('');
+                } catch (err) {
+                  setAuthError(authMode === 'signup' ? 'تعذر إنشاء الحساب. جرّب إيميل تاني أو كلمة مرور 6 حروف على الأقل' : 'الإيميل أو كلمة المرور غير صحيحة');
+                } finally {
+                  setAuthBusy(false);
+                }
+              }}
+              className="w-full max-w-sm space-y-2 text-right"
+            >
+              <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="البريد الإلكتروني" dir="ltr" className={`h-11 w-full rounded-xl border border-[#0066FF]/35 px-3 text-sm outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="كلمة المرور" dir="ltr" className={`h-11 w-full rounded-xl border border-[#0066FF]/35 px-3 text-sm outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              {authError && <p className="text-[11px] font-bold text-red-400">{authError}</p>}
+              <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-[#0066FF] px-5 py-3 text-sm font-black text-white transition hover:bg-[#0052cc] disabled:opacity-60">
+                {authBusy ? 'لحظة...' : authMode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول'}
+              </button>
+              <button type="button" onClick={() => { setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); setAuthError(''); }} className="w-full text-[11px] font-bold text-[#0066FF]">
+                {authMode === 'signup' ? 'عندك حساب بالفعل؟ سجّل الدخول' : 'معندكش حساب؟ أنشئ حساب جديد'}
+              </button>
+            </form>
+            <div className="text-[11px] font-bold text-[#A0AEC0]">أو</div>
             <button type="button" onClick={onGoogleSignIn} disabled={customerAuthLoading} className="inline-flex w-full max-w-sm items-center justify-center gap-3 rounded-xl bg-white px-5 py-3 text-sm font-black text-[#202124] shadow-lg transition hover:bg-slate-100 disabled:opacity-60">
               <span className="text-xl font-black text-[#4285F4]">G</span>
               {customerAuthLoading ? 'جاري التحويل إلى Google...' : 'المتابعة باستخدام Google'}

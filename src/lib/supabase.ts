@@ -65,6 +65,24 @@ export async function signInCustomerWithGoogle() {
   window.location.assign(authorizeUrl.toString());
 }
 
+export async function signInCustomerWithPassword(email, password) {
+  const session = await request("/auth/v1/token?grant_type=password", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  saveCustomerSession(session);
+  return session;
+}
+
+export async function signUpCustomerWithPassword(email, password) {
+  const data = await request("/auth/v1/signup", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (data?.access_token) saveCustomerSession(data);
+  return data;
+}
+
 export async function getCurrentCustomer(session) {
   if (!session?.access_token) throw new Error("لا توجد جلسة عميل");
   let activeSession = session;
