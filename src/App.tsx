@@ -1650,8 +1650,6 @@ function HomeView({
 
 
 
-      <TodayMatches />
-
       <section aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {categoryTiles.map((tile, i) => (
@@ -1686,7 +1684,6 @@ function HomeView({
         </section>
       )}
 
-      <LeagueTable />
 
       {(() => {
         const recentProducts = (recentIds || []).map((id) => visibleProducts.find((p) => p.id === id)).filter(Boolean).slice(0, 8);
@@ -1763,6 +1760,10 @@ function HomeView({
           ))}
         </div>
       </section>
+
+      {/* الماتشات والترتيب في آخر الصفحة زي ما طلب العميل */}
+      <TodayMatches />
+      <LeagueTable />
 
     </div>
   );
