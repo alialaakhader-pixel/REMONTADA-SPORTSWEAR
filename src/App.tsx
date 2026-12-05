@@ -58,6 +58,9 @@ const INITIAL_STATE = {
     announcementConfigured: false,
     freeShippingMin: 1500,
     whatsappNumber: '',
+    facebookUrl: 'https://www.facebook.com/share/1CprhnrTwK/',
+    instagramUrl: 'https://www.instagram.com/remontada.store22',
+    tiktokUrl: 'https://www.tiktok.com/@remontada.store93',
     codEnabled: true,
     cardEnabled: false,
     walletEnabled: false,
@@ -1289,6 +1292,16 @@ export default function App() {
             isLight={isLight}
           />
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-bold">
+            {[
+              { key: 'facebookUrl', label: 'فيسبوك', icon: <path d="M14 9h3V6h-3c-2.2 0-4 1.8-4 4v2H8v3h2v6h3v-6h2.6l.4-3H13v-2c0-.6.4-1 1-1Z" /> },
+              { key: 'instagramUrl', label: 'إنستجرام', icon: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="12" cy="12" r="3.9" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="17" cy="7" r="1.1" /></> },
+              { key: 'tiktokUrl', label: 'تيك توك', icon: <path d="M16.7 3h-2.6v11.6a2.5 2.5 0 1 1-2.5-2.5c.2 0 .4 0 .6.1V9.4a5.3 5.3 0 1 0 4.5 5.2V8.5a5.2 5.2 0 0 0 3 1V6.8a2.9 2.9 0 0 1-3-2.9V3Z" /> },
+            ].map((social) => (store.settings[social.key] ? (
+              <a key={social.key} href={store.settings[social.key]} target="_blank" rel="noreferrer" aria-label={social.label}
+                className="rm-tap flex h-9 w-9 items-center justify-center rounded-full border border-[#0066FF]/40 bg-[#0066FF]/10 text-[#0066FF] transition hover:-translate-y-0.5 hover:bg-[#0066FF] hover:text-white">
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">{social.icon}</svg>
+              </a>
+            ) : null))}
             <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">تتبع طلبك</button>
             <button onClick={() => setActivePage('support')} className="text-[#0066FF] hover:underline">الأسئلة الشائعة والسياسات</button>
             {waDigits && <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" className="text-[#0066FF] hover:underline">تواصل معنا</a>}
@@ -5698,6 +5711,24 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             />
             <span>تفعيل شريط الإعلانات العلوي</span>
           </label>
+          {[
+            { key: 'facebookUrl', placeholder: 'لينك فيسبوك (https://www.facebook.com/...)' },
+            { key: 'instagramUrl', placeholder: 'لينك إنستجرام (https://www.instagram.com/...)' },
+            { key: 'tiktokUrl', placeholder: 'لينك تيك توك (https://www.tiktok.com/@...)' },
+          ].map((field) => (
+            <input
+              key={field.key}
+              type="text"
+              placeholder={field.placeholder}
+              value={store.settings[field.key] || ''}
+              onChange={(e) =>
+                setStore((prev) => ({ ...prev, settings: { ...prev.settings, [field.key]: e.target.value } }))
+              }
+              className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2 text-xs outline-none ${
+                isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
+              }`}
+            />
+          ))}
           <label className="flex items-center gap-2 text-xs font-bold md:col-span-2">
             <span>شحن مجاني لو إجمالي الطلب أكثر من (ج.م، 0 = بدون):</span>
             <input
