@@ -1141,7 +1141,14 @@ export default function App() {
               <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
             </span>
           </button>
-          <div className="relative mx-2 hidden min-w-0 flex-1 md:block">
+          <nav aria-label="منيو سريع" className="hidden items-center gap-0.5 text-[13px] font-extrabold lg:flex">
+            <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>
+            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('categories-strip')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الفئات</button>
+            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">المباريات</button>
+            <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الخصومات</button>
+            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('league-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الإحصائيات</button>
+          </nav>
+          <div className="relative mx-2 hidden w-40 min-w-0 md:block lg:w-52">
             <div className={`flex h-11 items-center gap-2 rounded-full border px-4 ${isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0A192F]/70'}`}>
               <Search className="h-4 w-4 shrink-0 text-[#0066FF]" />
               <input
@@ -1203,7 +1210,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav aria-label="أقسام المتجر" className={`hidden border-t lg:block ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+        <nav aria-label="أقسام المتجر" className={`hidden border-t lg:hidden ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
           <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-3 py-1.5 text-xs font-bold">
             <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>
             {(store.categories || PRODUCT_CATEGORIES).map((category) => (
@@ -1650,7 +1657,7 @@ function HomeView({
 
 
 
-      <section aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
+      <section id="categories-strip" aria-label="الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {categoryTiles.map((tile, i) => (
             <button
