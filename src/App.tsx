@@ -1733,7 +1733,7 @@ function HomeView({
       <section className={`rm-reveal mx-auto max-w-7xl px-4 pb-14 `}>
         <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">أحدث المنتجات</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
         {visibleProducts.length === 0 ? (
-          <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">المنتجات هتظهر هنا أول ما تضيفها</h3><p className={`mt-2 text-xs ${mutedClass}`}>تقدر تضيف المنتجات وصورها وأسعارها ومقاساتها من لوحة الإدارة.</p></div>
+          <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">لا توجد منتجات حالياً</h3><p className={`mt-2 text-xs ${mutedClass}`}>القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.</p></div>
         ) : (
           <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
             {visibleProducts.slice(0,10).map((product) => (
@@ -2269,14 +2269,8 @@ function ShopView({
               }`}
             >
               <Package className="mx-auto mb-3 h-12 w-12 text-[#0066FF]" />
-              <h3 className="text-lg font-black">مفيش منتجات في القسم ده لسه</h3>
-              <button
-                onClick={onGoAdmin}
-                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-[#0A192F]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>أضف منتجات من اللوحة</span>
-              </button>
+              <h3 className="text-lg font-black">لا توجد منتجات حالياً</h3>
+              <p className="mt-2 text-xs font-bold text-slate-400">القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-3">
