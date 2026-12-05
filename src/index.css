@@ -23,6 +23,7 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -30,6 +31,7 @@ body {
   color: #FFFFFF;
   font-family: "Cairo", system-ui, sans-serif;
   overflow-x: hidden;
+  overflow-x: clip;
   font-feature-settings: "tnum";
 }
 
