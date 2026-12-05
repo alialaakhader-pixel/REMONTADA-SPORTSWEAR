@@ -574,7 +574,24 @@ export default function App() {
     document.head.appendChild(link);
   }, []);
 
-  const isLight = store.theme === 'light';
+  // تفضيل الوضع (فاتح/غامق) بيتحفظ على جهاز العميل نفسه ومش بيغيّر إعدادات المتجر
+  const [themePref, setThemePref] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('remontada_theme_pref');
+    } catch {
+      return null;
+    }
+  });
+  const isLight = (themePref ?? store.theme) === 'light';
+  const flipTheme = () => {
+    const next = isLight ? 'dark' : 'light';
+    try {
+      localStorage.setItem('remontada_theme_pref', next);
+    } catch {
+      /* ignore */
+    }
+    setThemePref(next);
+  };
 
   // الصفحات: 'home' | 'shop' | 'account' | 'courier' | 'admin'
   const [activePage, setActivePage] = useState(() => {
@@ -1171,6 +1188,9 @@ export default function App() {
             <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
               <Search className="h-5 w-5" />
             </button>
+            <button onClick={flipTheme} aria-label={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} title={isLight ? 'الوضع الليلي' : 'الوضع النهاري'} className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${isLight ? 'text-[#0A192F] hover:bg-black/5' : 'text-[#E6F0FF] hover:bg-white/10'}`}>
+              {isLight ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+            </button>
             <button onClick={() => setActivePage('account')} aria-label="تسجيل الدخول" className={`flex h-10 items-center gap-1.5 rounded-xl px-2 text-[#0066FF] transition hover:bg-[#0066FF]/10 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
               <User className="h-5 w-5" />
               <span className="hidden text-[11px] font-black sm:inline">{customerUser ? 'حسابي' : 'تسجيل الدخول'}</span>
@@ -1189,7 +1209,8 @@ export default function App() {
             {(store.categories || PRODUCT_CATEGORIES).map((category) => (
               <button key={category.id} onClick={() => { setFilterCategory(category.id); setFilterDiscountOnly(false); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">{category.name}</button>
             ))}
-            <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">العروض</button>
+            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">المباريات</button>
+            <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">الخصومات</button>
             <button onClick={() => setActivePage('track')} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">تتبع طلبك</button>
             <button onClick={() => setActivePage('support')} className="ms-auto whitespace-nowrap rounded-lg px-3 py-2 font-black text-[#0066FF]">تواصل معنا</button>
           </div>

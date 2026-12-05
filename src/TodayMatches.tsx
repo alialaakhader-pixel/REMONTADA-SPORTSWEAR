@@ -189,7 +189,7 @@ export default function TodayMatches() {
   if (failed || (matches !== null && matches.length === 0)) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pb-10">
+    <section id="today-matches" className="mx-auto max-w-7xl scroll-mt-28 px-4 pb-10">
       <div className="rounded-3xl border border-[#0066FF]/25 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
