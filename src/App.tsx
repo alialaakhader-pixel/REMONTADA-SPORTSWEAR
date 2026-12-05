@@ -440,8 +440,15 @@ export default function App() {
     };
     scan();
     const lateScan = window.setTimeout(scan, 500);
+    // أي قسم بيتضاف بعد كده (تغيير صفحة/قسم) لازم يترصد برضه
+    let mo = null;
+    if ('MutationObserver' in window) {
+      mo = new MutationObserver(() => scan());
+      mo.observe(document.body, { childList: true, subtree: true });
+    }
     return () => {
       window.clearTimeout(lateScan);
+      if (mo) mo.disconnect();
       if (observer) observer.disconnect();
     };
   }, []);
