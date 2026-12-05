@@ -1398,6 +1398,25 @@ export default function App() {
         )}
       </main>
 
+      {/* شريط الثقة: آخر حاجة في الصفحة قبل الفوتر */}
+      {activePage === 'home' && (
+        <section className={`mt-10 w-full border-t ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#f8fafc]'} text-[#101a2c]`}>
+          <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
+            {[
+              { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },
+              { icon: <CheckCircle2 className="h-7 w-7" />, title: 'استبدال سهل', detail: 'خدمة ما بعد البيع' },
+              { icon: <CreditCard className="h-7 w-7" />, title: 'طرق دفع متعددة', detail: 'اختيارات دفع مرنة' },
+              { icon: <Truck className="h-7 w-7" />, title: 'شحن لكل مصر', detail: 'توصيل للمحافظات' },
+            ].map((item) => (
+              <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
+                <span className="text-[#087cf0]">{item.icon}</span>
+                <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className="mt-1 block text-[10px] text-slate-500 sm:text-xs">{item.detail}</small></span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* الفوتر الاحترافي */}
       <footer
         className={`rm-reveal flex w-full self-stretch flex-col mt-16 border-t border-[#0066FF]/25 ${
@@ -1562,12 +1581,6 @@ function HomeView({
     image: c.image || DEFAULT_CATEGORY_IMAGES[c.id] || '',
     icon: c.icon || '🏷️',
   }));
-  const featureItems = [
-    { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },
-    { icon: <CheckCircle2 className="h-7 w-7" />, title: 'استبدال سهل', detail: 'خدمة ما بعد البيع' },
-    { icon: <CreditCard className="h-7 w-7" />, title: 'طرق دفع متعددة', detail: 'اختيارات دفع مرنة' },
-    { icon: <Truck className="h-7 w-7" />, title: 'شحن لكل مصر', detail: 'توصيل للمحافظات' },
-  ];
   const sectionClass = isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0B1930] text-white';
   const mutedClass = isLight ? 'text-slate-600' : 'text-slate-300';
   const goCategory = (id) => onSelectCategory(id);
@@ -1627,17 +1640,6 @@ function HomeView({
           ))}
         </div>
       </section>
-      <section className={`border-b ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#f8fafc] text-[#101a2c]'}`}>
-        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
-          {featureItems.map((item) => (
-            <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
-              <span className="text-[#087cf0]">{item.icon}</span>
-              <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className="mt-1 block text-[10px] text-slate-500 sm:text-xs">{item.detail}</small></span>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {activePromotions.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-10">
           <div className="rounded-3xl border border-sky-500/30 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
