@@ -28,7 +28,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: bo
   render() {
     if (this.state.hasError) {
       return (
-        <main dir="rtl" style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#05050F", color: "#fff", fontFamily: "Cairo, sans-serif", textAlign: "center" }}>
+        <main dir="rtl" data-render-error={this.state.errorMessage} style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#05050F", color: "#fff", fontFamily: "Cairo, sans-serif", textAlign: "center" }}>
           <section style={{ maxWidth: 420 }}>
             <h1 style={{ color: "#00D4FF", fontSize: 24, fontWeight: 900 }}>REMONTADA SPORTSWEAR</h1>
             <p style={{ margin: "16px 0", lineHeight: 1.9 }}>حصل خطأ أثناء عرض المتجر. بياناتك المحفوظة على قاعدة البيانات لم تُحذف.</p>
