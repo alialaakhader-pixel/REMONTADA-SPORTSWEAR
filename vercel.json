@@ -7,6 +7,14 @@
     {
       "source": "/pos-tablet/",
       "destination": "/"
+    },
+    {
+      "source": "/download",
+      "destination": "/download.html"
+    },
+    {
+      "source": "/download/",
+      "destination": "/download.html"
     }
   ],
   "headers": [
