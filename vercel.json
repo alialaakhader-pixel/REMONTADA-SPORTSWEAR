@@ -15,6 +15,10 @@
     {
       "source": "/download/",
       "destination": "/download.html"
+    },
+    {
+      "source": "/api/pos-windows",
+      "destination": "https://github.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/releases/download/pos-windows-latest/REMONTADA.POS.Setup.1.2.65.exe"
     }
   ],
   "headers": [
