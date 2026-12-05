@@ -53,8 +53,10 @@ const INITIAL_STATE = {
       'أداء رياضي فائق بتصميم مستقبلي — أضف منتجاتك وصورك وعروضك الخاصة من لوحة التحكم لتظهر هنا مباشرة.',
     heroCtaText: 'استكشف التشكيلة',
     customHeroImage: '',
-    announcementText: '',
-    announcementActive: false,
+    announcementText: 'شحن مجاني لأي أوردر أكثر من 1500 ج.م 🚛',
+    announcementActive: true,
+    announcementConfigured: false,
+    freeShippingMin: 1500,
     whatsappNumber: '',
     codEnabled: true,
     cardEnabled: false,
@@ -124,7 +126,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
     ...INITIAL_STATE,
     ...source,
     theme: source.theme === 'light' ? 'light' : 'dark',
-    settings: { ...INITIAL_STATE.settings, ...sourceSettings, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber },
+    settings: { ...INITIAL_STATE.settings, ...sourceSettings, ...(sourceSettings.announcementConfigured ? {} : { announcementText: INITIAL_STATE.settings.announcementText, announcementActive: true }), freeShippingMin: Number.isFinite(Number(sourceSettings.freeShippingMin)) ? Number(sourceSettings.freeShippingMin) : 1500, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber },
     sports: objectArray(source.sports).length
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
@@ -978,7 +980,7 @@ export default function App() {
 
       {/* شريط إعلانات مخصص أو شريط العروض الخاصة المفعلة */}
       {store.settings.announcementActive && store.settings.announcementText ? (
-        <div className="border-b border-[#0066FF]/35 bg-[#0A192F] px-4 py-2 text-center text-xs font-extrabold text-[#0066FF]">
+        <div data-rm-topbar className="bg-[#0066FF] px-4 py-2 text-center text-xs font-black text-white sm:text-sm">
           {store.settings.announcementText}
         </div>
       ) : (
@@ -997,14 +999,6 @@ export default function App() {
           </div>
         )
       )}
-
-      <div data-rm-topbar className="bg-[#0A192F] px-4 py-2 text-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-[11px] font-bold sm:text-xs"><span>توصيل سريع لجميع أنحاء مصر　|　جودة أصلية 100%　|　دعم فني متواصل</span><div className="flex items-center gap-3 text-white/80">
-            <a href="https://www.instagram.com/" target="_blank" rel="noreferrer" aria-label="إنستغرام" className="hover:text-[#0066FF]"><span className="text-sm font-black">◎</span></a>
-            <a href="https://www.tiktok.com/" target="_blank" rel="noreferrer" aria-label="تيك توك" className="text-[10px] font-black hover:text-[#0066FF]">TikTok</a>
-            <a href="https://www.facebook.com/" target="_blank" rel="noreferrer" aria-label="فيسبوك" className="hover:text-[#0066FF]"><span className="text-sm font-black">f</span></a>
-            <a href="https://www.youtube.com/" target="_blank" rel="noreferrer" aria-label="يوتيوب" className="hover:text-[#0066FF]"><span className="text-sm font-black">▶</span></a>
-            {waDigits && (<a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" aria-label="واتساب المتجر" className="font-black hover:text-[#25D366]">واتساب: {store.settings.whatsappNumber}</a>)}
-          </div></div></div>
 
       {/* الهيدر الثابت */}
       <header
@@ -2575,7 +2569,7 @@ function CartDrawer({
   }, 0);
 
   const selectedGov = activeGovs.find((g) => g.id === govId) || activeGovs[0];
-  const shippingFee = Math.max(1, Number(selectedGov?.fee || 65));
+  const baseShippingFee = Math.max(1, Number(selectedGov?.fee || 65));
 
   const couponDiscount = useMemo(() => {
     if (!appliedCoupon || !appliedCoupon.isActive) return 0;
@@ -2584,6 +2578,9 @@ function CartDrawer({
       : Math.min(cartSubtotal, Number(appliedCoupon.discountValue));
   }, [appliedCoupon, cartSubtotal]);
 
+  const freeShipMin = Number(store.settings?.freeShippingMin || 0);
+  const freeShipping = freeShipMin > 0 && (cartSubtotal - couponDiscount) > freeShipMin;
+  const shippingFee = freeShipping ? 0 : baseShippingFee;
   const grandTotal = Math.max(0, cartSubtotal - couponDiscount) + shippingFee + printingTotal;
 
   const handleApplyCoupon = () => {
@@ -2946,9 +2943,12 @@ function CartDrawer({
             )}
             {printingTotal > 0 && <div className="flex justify-between font-bold"><span>طباعة الأسماء:</span><span className="text-[#0066FF]">{formatEGP(printingTotal)}</span></div>}
             <div className="flex justify-between font-bold">
-              <span>تكلفة التوصيل ({selectedGov?.name}) — مدفوع:</span>
-              <span className="text-[#0066FF]">{formatEGP(shippingFee)}</span>
+              <span>التوصيل ({selectedGov?.name}):</span>
+              <span className="text-[#0066FF]">{freeShipping ? 'مجاني 🎉' : formatEGP(shippingFee)}</span>
             </div>
+            {freeShipMin > 0 && !freeShipping && (
+              <div className="text-[11px] font-bold text-[#A0AEC0]">أضف {formatEGP(Math.max(0, freeShipMin + 1 - (cartSubtotal - couponDiscount)))} وهيبقى الشحن مجاني</div>
+            )}
             <div className="flex justify-between pt-2 text-base font-black">
               <span>الإجمالي النهائي:</span>
               <span style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-[#0066FF]">
@@ -4145,12 +4145,15 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   const [editId, setEditId] = useState('');
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
-  const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditDesc(cat.description || ''); };
+  const [editIcon, setEditIcon] = useState('');
+  const [editImage, setEditImage] = useState('');
+  const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditDesc(cat.description || ''); setEditIcon(cat.icon || ''); setEditImage(cat.image || ''); };
+  const pickImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setEditImage(await compressImageFile(f, 700, 0.72)); } catch { notify('تعذر قراءة الصورة'); } };
   const saveEdit = () => {
     const clean = editName.trim();
     if (!clean) { notify('اسم القسم مطلوب'); return; }
     if (categories.some((c) => c.id !== editId && c.name.trim() === clean)) { notify('القسم موجود بالفعل'); return; }
-    setStore((prev) => ({ ...prev, categories: (prev.categories || DEFAULT_CATEGORIES).map((c) => c.id === editId ? { ...c, name: clean, description: editDesc.trim() } : c) }));
+    setStore((prev) => ({ ...prev, categories: (prev.categories || DEFAULT_CATEGORIES).map((c) => c.id === editId ? { ...c, name: clean, description: editDesc.trim(), icon: editIcon.trim() || c.icon || '', image: editImage } : c) }));
     setEditId('');
     notify('تم تعديل القسم');
   };
@@ -4198,7 +4201,12 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
             {editId === cat.id ? (
               <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                 <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className={`${inputCls} min-w-0 flex-1`} />
-                <input type="text" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="وصف" className={`${inputCls} min-w-0 flex-1`} />
+                <input type="text" value={editIcon} onChange={(e) => setEditIcon(e.target.value)} placeholder="أيقونة" maxLength={4} className={`${inputCls} w-16`} />
+                <div className="flex items-center gap-2">
+                  {editImage ? <img src={editImage} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="flex h-10 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#0A2A5E] to-[#061026] text-[10px] text-white/70">بدون</span>}
+                  <label className="cursor-pointer rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">صورة الخلفية<input type="file" accept="image/*" onChange={pickImage} className="hidden" /></label>
+                  {editImage && <button type="button" onClick={() => setEditImage('')} className="rounded-lg border border-[#0066FF]/40 px-2 py-2 text-[11px] font-black text-[#A0AEC0]">حذف الصورة</button>}
+                </div>
                 <div className="flex gap-2">
                   <button type="button" onClick={saveEdit} className="rounded-lg bg-[#0066FF] px-3 py-2 text-xs font-black text-white">حفظ</button>
                   <button type="button" onClick={() => setEditId('')} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-xs font-black text-[#A0AEC0]">إلغاء</button>
@@ -5604,12 +5612,12 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
         <div className="grid grid-cols-1 gap-3 pt-2 md:grid-cols-2">
           <input
             type="text"
-            placeholder="نص الشريط العلوي (اختياري)"
+            placeholder="نص الشريط العلوي (مثال: شحن مجاني لأي أوردر أكثر من 1500 ج.م)"
             value={store.settings.announcementText}
             onChange={(e) =>
               setStore((prev) => ({
                 ...prev,
-                settings: { ...prev.settings, announcementText: e.target.value },
+                settings: { ...prev.settings, announcementText: e.target.value, announcementConfigured: true },
               }))
             }
             className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2 text-xs outline-none ${
@@ -5623,12 +5631,22 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               onChange={(e) =>
                 setStore((prev) => ({
                   ...prev,
-                  settings: { ...prev.settings, announcementActive: e.target.checked },
+                  settings: { ...prev.settings, announcementActive: e.target.checked, announcementConfigured: true },
                 }))
               }
               className="accent-[#0066FF]"
             />
             <span>تفعيل شريط الإعلانات العلوي</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold md:col-span-2">
+            <span>شحن مجاني لو إجمالي الطلب أكثر من (ج.م، 0 = بدون):</span>
+            <input
+              type="number"
+              min="0"
+              value={store.settings.freeShippingMin ?? 1500}
+              onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, freeShippingMin: Math.max(0, Number(e.target.value) || 0) } }))}
+              className={`w-28 rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}
+            />
           </label>
 
           <input
