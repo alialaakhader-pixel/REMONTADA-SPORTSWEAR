@@ -1018,8 +1018,8 @@ export default function App() {
 
       {/* شريط إعلانات مخصص أو شريط العروض الخاصة المفعلة */}
       {store.settings.announcementActive && store.settings.announcementText ? (
-        <div data-rm-topbar className="rm-marquee bg-[#0066FF] py-2 text-xs font-black text-white sm:text-sm">
-          <div className="rm-marquee-track" dir="ltr">
+        <div data-rm-topbar dir="ltr" className="rm-marquee bg-[#0066FF] py-2 text-left text-xs font-black text-white sm:text-sm">
+          <div className="rm-marquee-track">
             {[0, 1].map((half) => (
               <div key={half} className="flex shrink-0 items-center" aria-hidden={half === 1}>
                 {[0, 1, 2, 3].map((k) => (
@@ -1765,9 +1765,9 @@ function ProductCard({
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-[#0066FF]/15 px-4 py-3.5">
+      <div className="flex items-center justify-between gap-2 border-t border-[#0066FF]/15 px-3 py-3 sm:px-4 sm:py-3.5">
         <div>
-          <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-base font-black text-[#0066FF]">
+          <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="whitespace-nowrap text-sm font-black text-[#0066FF] sm:text-base">
             {formatEGP(pricing.finalPrice)}
           </div>
           {pricing.hasDiscount && (
@@ -1778,7 +1778,7 @@ function ProductCard({
         <button
           disabled={totalStock === 0}
           onClick={onAddToCart}
-          className="rounded-xl bg-[#0066FF] px-3.5 py-2 text-xs font-black text-[#0A192F] transition hover:bg-[#0066FF] disabled:opacity-35"
+          className="whitespace-nowrap rounded-xl bg-[#0066FF] px-2.5 py-2 text-[11px] font-black text-[#0A192F] transition hover:bg-[#0066FF] disabled:opacity-35 sm:px-3.5 sm:text-xs"
         >
           {totalStock === 0 ? 'غير متوفر' : 'أضف للسلة'}
         </button>
