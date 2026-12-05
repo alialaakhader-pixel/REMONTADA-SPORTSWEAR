@@ -195,3 +195,10 @@ html.light .inv-quick .ghost.on{border-color:#0aa8d6;background:#e2f6fb;color:#0
 html.light .danger{background:#fdeaea!important;border-color:#e6b4b4!important;color:#a52a2a!important}
 html.light footer{color:#63798d}
 html.light .print-receipt{color:#111}
+
+/* الوضع الفاتح: حقول فاتورة البيع والملصقات */
+html.light .checkout input,html.light .settle-box input,html.light .var-row input,html.light .manage-card input,html.light .manage-card textarea,html.light .coupon-row input{background:#fff;border-color:#cfdbe8;color:#12202f}
+html.light .checkout label,html.light .login-card label,html.light .modal label,html.light .z-panel label,html.light .z-date label,html.light .restock-form label,html.light .inv-date,html.light .count-bar label{color:#3a5065}
+html.light .checkout input::placeholder,html.light .search input::placeholder,html.light .modal input::placeholder{color:#8fa3b6}
+html.light .total,html.light .checkout .total span{color:#12202f}
+html.light .held-box button,html.light .inv-actions .ghost{color:#25415a}
