@@ -603,8 +603,6 @@ export default function App() {
     }
   };
 
-  const handleCustomerLogout = async () => {
-    try {
   const handleCustomerPasswordAuth = async (mode, email, password) => {
     if (mode === 'signup') {
       const created = await signUpCustomerWithPassword(email, password);
@@ -621,6 +619,8 @@ export default function App() {
     notify('تم تسجيل الدخول');
   };
 
+  const handleCustomerLogout = async () => {
+    try {
       await signOutCustomer(customerSession);
     } finally {
       setCustomerSession(null);
@@ -3398,7 +3398,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
         if (ord.id !== orderId) return ord;
         return {
           ...ord,
-          items: ord.items.map((it) =>
+          items: (ord.items || []).map((it) =>
             it.productId === item.productId ? { ...it, rated: true } : it
           ),
         };
