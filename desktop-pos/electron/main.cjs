@@ -13,6 +13,8 @@ const UPDATE_FEED_FILE = 'https://github.com/alialaakhader-pixel/REMONTADA-SPORT
 try {
   app.commandLine.appendSwitch('dns-over-https-mode', 'secure');
   app.commandLine.appendSwitch('dns-over-https-templates', 'https://1.1.1.1/dns-query https://8.8.8.8/dns-query');
+  // نفس المشكلة تخص فحص التحديثات لأنه يستخدم مترجم الأسماء في Node لا في Chromium
+  require('node:dns').setServers(['1.1.1.1', '8.8.8.8']);
 } catch {}
 
 let db;
