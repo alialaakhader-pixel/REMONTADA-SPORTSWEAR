@@ -2,9 +2,16 @@ name: Verify build
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
-  build:
+  store-and-admin:
+    name: Build storefront and admin dashboard
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,5 +19,51 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
+      - name: Build storefront
+        run: npm run build
+      - name: Build admin dashboard
+        env:
+          VITE_APP_MODE: admin
+        run: npm run build
+
+  windows-pos-web:
+    name: Build Windows POS renderer
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop-pos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-pos/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  android-pos-web:
+    name: Build Android POS renderer
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-pos
+    env:
+      VITE_APP_VERSION: 1.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile-pos/package-lock.json
+      - name: Sync shared POS source
+        run: |
+          mkdir -p src/pos
+          cp ../src/pos/TabletPos.tsx src/pos/
+          cp ../src/pos/browserDesktop.ts src/pos/
+          cp ../src/pos/webSupabase.ts src/pos/
+          cp ../src/pos/pos.css src/pos/
       - run: npm ci
       - run: npm run build

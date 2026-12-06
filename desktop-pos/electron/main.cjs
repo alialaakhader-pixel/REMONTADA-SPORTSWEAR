@@ -99,7 +99,9 @@ function initDb() {
       counted_cash REAL NOT NULL DEFAULT 0, difference REAL NOT NULL DEFAULT 0,
       sales_total REAL NOT NULL DEFAULT 0, returns_total REAL NOT NULL DEFAULT 0,
       expenses_total REAL NOT NULL DEFAULT 0, net REAL NOT NULL DEFAULT 0,
-      note TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+      note TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+      opening_cash REAL NOT NULL DEFAULT 0, cash_refunds REAL NOT NULL DEFAULT 0,
+      drawer_expenses REAL NOT NULL DEFAULT 0, basis TEXT NOT NULL DEFAULT 'estimated'
     );
     CREATE TABLE IF NOT EXISTS sale_edits (
       edit_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, at TEXT NOT NULL,
@@ -300,8 +302,13 @@ ipcMain.handle('pos:replace-catalog', (_e, { products, stockRows }) => {
     if (ev.event_type === 'sale') for (const item of (p.items || [])) {
       const k = item.product_id + ':' + item.variant_id; deltas.set(k, (deltas.get(k) || 0) - Number(item.quantity || 0));
     }
-    if (ev.event_type === 'restock') {
-      const k = p.product_id + ':' + p.variant_id; deltas.set(k, (deltas.get(k) || 0) + Number(p.quantity_delta || 0));
+    if (['restock', 'adjustment'].includes(ev.event_type)) {
+      const k = p.product_id + ':' + p.variant_id;
+      deltas.set(k, (deltas.get(k) || 0) + Number(p.quantity_delta || 0));
+    }
+    if (ev.event_type === 'return' && p.restock) {
+      const k = p.product_id + ':' + p.variant_id;
+      deltas.set(k, (deltas.get(k) || 0) + Number(p.quantity || 0));
     }
   }
   const tx = db.transaction(() => {
