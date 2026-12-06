@@ -6,7 +6,7 @@ import {
   Power, X, Truck, CreditCard, Wallet, Banknote, Zap,
   Package, BarChart3, Percent, Settings, ChevronLeft, Printer,
   SlidersHorizontal, Image as ImageIcon, Upload, Sparkles,
-  CheckCircle2, Sun, Moon, User, Scale, Eye, Ruler, Star,
+  CheckCircle2, Sun, Moon, User, Eye, Ruler, Star,
   Lock, KeyRound, Camera, CheckSquare, Copy, Download,
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
   RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu
@@ -717,7 +717,6 @@ export default function App() {
       console.warn('تعذر حفظ صفحة الرجوع:', error);
     }
   }, [activePage]);
-  const [compareIds, setCompareIds] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   useEffect(() => {
@@ -725,7 +724,6 @@ export default function App() {
     window.addEventListener('rm:update-available', onUpdate);
     return () => window.removeEventListener('rm:update-available', onUpdate);
   }, []);
-  const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedProductModal, setSelectedProductModalState] = useState(null);
@@ -1031,17 +1029,6 @@ export default function App() {
     );
   };
 
-  const toggleCompare = (productId) => {
-    setCompareIds((prev) => {
-      if (prev.includes(productId)) return prev.filter((id) => id !== productId);
-      if (prev.length >= 3) {
-        notify('يمكن مقارنة حتى 3 منتجات كحد أقصى');
-        return prev;
-      }
-      return [...prev, productId];
-    });
-  };
-
   const filteredProducts = useMemo(() => {
     return store.products
       .filter((p) => {
@@ -1314,9 +1301,6 @@ export default function App() {
               <button key={c.id} onClick={() => { setFilterSport('all'); setSearchQuery(''); setFilterCategory(c.id); setFilterDiscountOnly(false); setActivePage('category-' + c.id); setMenuOpen(false); }} className="rounded-xl px-3 py-2.5 text-right text-sm font-bold hover:bg-[#0066FF]/15">{c.name}</button>
             ))}
             <div className="mt-2 border-t border-[#0066FF]/20 pt-2" />
-            {compareIds.length > 0 && (
-              <button onClick={() => { setIsCompareOpen(true); setMenuOpen(false); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">مقارنة المنتجات ({compareIds.length})</button>
-            )}
             
             {!HIDE_PUBLIC_ADMIN && (adminSession?.access_token || activePage === 'admin') && (
               <button onClick={() => { setActivePage('admin'); setMenuOpen(false); }} className="mt-1 flex items-center gap-2 rounded-xl bg-[#0066FF] px-3 py-3 text-right text-sm font-black text-white">
@@ -1358,8 +1342,6 @@ export default function App() {
             onAddToCart={handleAddToCart}
             wishlist={wishlist}
             onToggleWishlist={toggleWishlist}
-            compareIds={compareIds}
-            onToggleCompare={toggleCompare}
             recentIds={recentIds}
             bestsellerTitles={bestsellerTitles}
           />
@@ -1399,8 +1381,6 @@ export default function App() {
             onAddToCart={handleAddToCart}
             wishlist={wishlist}
             onToggleWishlist={toggleWishlist}
-            compareIds={compareIds}
-            onToggleCompare={toggleCompare}
             onGoAdmin={() => {
               setAdminTab('products');
               setActivePage('admin');
@@ -1554,18 +1534,6 @@ export default function App() {
         />
       )}
 
-      {/* نافذة مقارنة المنتجات */}
-      {isCompareOpen && (
-        <CompareModal
-          products={store.products.filter((p) => compareIds.includes(p.id))}
-          promotions={store.promotions}
-          reviews={store.reviews}
-          onRemove={(id) => toggleCompare(id)}
-          onAddToCart={(id) => handleAddToCart(id)}
-          onClose={() => setIsCompareOpen(false)}
-        />
-      )}
-
       {/* سلة المشتريات وإتمام الطلب */}
       {isCartOpen && (
         <CartDrawer
@@ -1606,8 +1574,6 @@ function HomeView({
   onAddToCart,
   wishlist,
   onToggleWishlist,
-  compareIds,
-  onToggleCompare,
   recentIds,
   bestsellerTitles,
 }) {
@@ -1758,7 +1724,6 @@ function HomeView({
                 <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
                   onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
                   isWishlisted={wishlist.includes(product.id)} onToggleWishlist={() => onToggleWishlist(product.id)}
-                  isCompared={compareIds.includes(product.id)} onToggleCompare={() => onToggleCompare(product.id)}
                   isBestseller={true} /></div>
               ))}
             </div>
@@ -1777,7 +1742,6 @@ function HomeView({
               <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
                 onOpen={() => onOpenProduct(product)} onAddToCart={() => onAddToCart(product.id)}
                 isWishlisted={wishlist.includes(product.id)} onToggleWishlist={() => onToggleWishlist(product.id)}
-                isCompared={compareIds.includes(product.id)} onToggleCompare={() => onToggleCompare(product.id)}
                 isBestseller={(bestsellerTitles || []).includes(product.title)} /></div>
             ))}
           </div>
@@ -1876,8 +1840,6 @@ function ProductCard({
   onAddToCart,
   isWishlisted,
   onToggleWishlist,
-  isCompared,
-  onToggleCompare,
   isBestseller,
 }) {
   const pricing = getEffectivePrice(product.basePrice, product.id, product.sportId, promotions);
@@ -1967,20 +1929,6 @@ function ProductCard({
               title="المفضلة"
             >
               <Heart className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleCompare();
-              }}
-              className={`rounded-xl border p-2 backdrop-blur-md transition ${
-                isCompared
-                  ? 'border-[#0066FF] bg-[#0066FF] text-[#0A192F]'
-                  : 'border-[#0066FF]/30 bg-[#0A192F]/75 text-white hover:border-[#0066FF]'
-              }`}
-              title="مقارنة"
-            >
-              <Scale className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -2152,8 +2100,6 @@ function ShopView({
   onAddToCart,
   wishlist,
   onToggleWishlist,
-  compareIds,
-  onToggleCompare,
   onGoAdmin,
   bestsellerTitles,
   filtersActive,
@@ -2325,8 +2271,6 @@ function ShopView({
                   onAddToCart={() => onAddToCart(product.id)}
                   isWishlisted={wishlist.includes(product.id)}
                   onToggleWishlist={() => onToggleWishlist(product.id)}
-                  isCompared={compareIds.includes(product.id)}
-                  onToggleCompare={() => onToggleCompare(product.id)}
                   isBestseller={(bestsellerTitles || []).includes(product.title)}
                 />
               ))}
@@ -2916,63 +2860,6 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
         </div>
       )}
 
-    </div>
-  );
-}
-
-// ============================================================================
-// 10. نافذة مقارنة المنتجات (CompareModal)
-// ============================================================================
-
-function CompareModal({ products, promotions, reviews, onRemove, onAddToCart, onClose }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md">
-      <div className="w-full max-w-4xl rounded-3xl border border-[#0066FF]/45 bg-[#0A192F] p-6 text-white">
-        <div className="flex items-center justify-between border-b border-[#0066FF]/25 pb-4">
-          <h2 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-lg font-black text-[#0066FF]">
-            مقارنة المنتجات ({products.length})
-          </h2>
-          <button onClick={onClose} className="rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF]">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {products.map((p) => {
-            const pr = getEffectivePrice(p.basePrice, p.id, p.sportId, promotions);
-            const st = getProductRatingStats(p.id, reviews);
-            return (
-              <div key={p.id} className="space-y-3 rounded-2xl border border-[#0066FF]/30 bg-[#0A192F]/60 p-4">
-                <div className="aspect-square overflow-hidden rounded-xl bg-[#0A192F]">
-                  {p.images?.[0] && <img loading="lazy" decoding="async" src={p.images[0]} alt="" className="h-full w-full object-cover" />}
-                </div>
-                <div className="text-sm font-black">{p.title}</div>
-                <div className="text-xs text-[#A0AEC0]">الماركة: {p.brand || 'REMONTADA'}</div>
-                <div className="text-xs text-[#0066FF]">
-                  التقييم: {st.count > 0 ? `${st.avg} / 5 (${st.count})` : 'غير مقيّم بعد'}
-                </div>
-                <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-base font-black text-[#0066FF]">
-                  {formatEGP(pr.finalPrice)}
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    onClick={() => onAddToCart(p.id)}
-                    className="flex-1 rounded-xl bg-[#0066FF] py-2 text-xs font-black text-[#0A192F]"
-                  >
-                    أضف للسلة
-                  </button>
-                  <button
-                    onClick={() => onRemove(p.id)}
-                    className="rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs text-[#A0AEC0]"
-                  >
-                    إزالة
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 }
