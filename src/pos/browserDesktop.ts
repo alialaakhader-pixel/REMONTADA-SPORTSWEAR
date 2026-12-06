@@ -34,6 +34,17 @@ const browserDesktop={
  saleEdits:async(saleId)=>{const s=await read();return (s.edits||[]).filter(e=>String(e.sale_id||'')===String(saleId)).slice(0,20);},
  invoices:async({from,to,query,limit}:any={})=>{const s:any=await read();const q=String(query||'').trim().toLowerCase();const rows=((s.sales||[]) as any[]).filter(x=>{const t=new Date(x.created_at).getTime();if(from&&t<new Date(from).getTime())return false;if(to&&t>=new Date(to).getTime())return false;if(q&&![x.receipt_number,x.customer_name,x.customer_phone].some((v:any)=>String(v||'').toLowerCase().includes(q)))return false;return true;});return copy(rows.slice(0,Math.min(1000,Number(limit)||300)));},
 
+ queueInvoiceEdit:(p:any)=>update((s:any)=>{
+   const sale=(s.sales||[]).find((x:any)=>String(x.sale_id)===String(p?.sale_id));
+   if(!sale)return s;
+   const items=(sale.items||[]).map((it:any)=>({product_id:it.product_id,variant_id:it.variant_id,product_title:it.product_title||'',variant_label:it.variant_label||'',quantity:Number(it.quantity),unit_price:Number(it.unit_price),line_total:Number(it.line_total),item_discount:Number(it.item_discount||0)}));
+   const payload:any={sale_id:String(sale.sale_id),items,subtotal:Number(sale.subtotal||0),discount:Number(sale.discount||0),total:Number(sale.total||0),customer_name:String(sale.customer_name||''),customer_phone:String(sale.customer_phone||'')};
+   const existing=(s.queue||[]).find((x:any)=>x.event_type==='invoice_edit'&&!x.synced&&String(x.payload&&x.payload.sale_id)===String(sale.sale_id));
+   if(existing){existing.payload={event_id:existing.event_id,...payload};existing.created_at=now();return s;}
+   const eventId=crypto.randomUUID();
+   s.queue=[...(s.queue||[]),{event_id:eventId,event_type:'invoice_edit',payload:{event_id:eventId,...payload},created_at:now(),synced:false}];
+   return s;
+ }),
  saveClosing:(p:any)=>update((s:any)=>{const day=String(p.day||'').slice(0,10);const row:any={closing_id:crypto.randomUUID(),day,expected_cash:Number(p.expected_cash||0),counted_cash:Number(p.counted_cash||0),sales_total:Number(p.sales_total||0),returns_total:Number(p.returns_total||0),expenses_total:Number(p.expenses_total||0),net:Number(p.net||0),note:String(p.note||'').slice(0,300),actor:String(p.actor||'').slice(0,120),created_at:now()};row.difference=Math.round((row.counted_cash-row.expected_cash)*100)/100;s.closings=[row,...(s.closings||[])].slice(0,500);return s;}),
  closings:async(p:any={})=>{const s:any=await read();return copy((s.closings||[]).slice(0,Math.min(200,Number(p?.limit)||60)));}, updateSaleCustomer:(p)=>update(s=>{const x=s.sales.find(v=>v.sale_id===p.sale_id);if(x){x.customer_name=String(p.customer_name||'').trim();x.customer_phone=String(p.customer_phone||'').trim();}return s;}),
  updateExpense:(p)=>update(s=>{const x=s.expenses.find(v=>v.expense_id===p.expense_id);if(x){x.title=String(p.title||'مصروف');x.category=String(p.category||'عام');x.note=String(p.note||'');}return s;}),

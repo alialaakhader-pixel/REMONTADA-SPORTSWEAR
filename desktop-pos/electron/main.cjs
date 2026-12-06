@@ -352,6 +352,38 @@ function queueStockAdjustment(productId, variantId, delta, note) {
   db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
     .run(eventId,'adjustment',JSON.stringify({ event_id: eventId, product_id: String(productId), variant_id: String(variantId), product_title: product?.title||'', variant_label: variant?.label||'', sku: variant?.sku||'', quantity_delta: Number(delta), note }), new Date().toISOString());
 }
+// تعديل الفاتورة يتسجل كحركة واحدة في الطابور (invoice_edit)، ولو فيه حركة تعديل
+// لنفس الفاتورة لسه ما اترفعتش بنحدّثها بدل ما نكررها — عشان ما نزحمش المزامنة
+function queueInvoiceEdit(saleId) {
+  const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(String(saleId));
+  if (!sale) return;
+  const items = db.prepare('SELECT product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount FROM sale_items WHERE sale_id=? ORDER BY id').all(String(saleId))
+    .map(it => ({
+      product_id: it.product_id, variant_id: it.variant_id,
+      product_title: it.product_title || '', variant_label: it.variant_label || '',
+      quantity: Number(it.quantity), unit_price: Number(it.unit_price),
+      line_total: Number(it.line_total), item_discount: Number(it.item_discount || 0)
+    }));
+  const payload = {
+    sale_id: String(saleId), items,
+    subtotal: Number(sale.subtotal || 0), discount: Number(sale.discount || 0), total: Number(sale.total || 0),
+    customer_name: String(sale.customer_name || ''), customer_phone: String(sale.customer_phone || '')
+  };
+  const existing = db.prepare("SELECT event_id FROM sync_queue WHERE event_type='invoice_edit' AND synced=0 AND json_extract(payload,'$.sale_id')=?").get(String(saleId));
+  if (existing) {
+    db.prepare('UPDATE sync_queue SET payload=?, created_at=? WHERE event_id=?')
+      .run(JSON.stringify({ event_id: existing.event_id, ...payload }), new Date().toISOString(), existing.event_id);
+    return;
+  }
+  const eventId = randomUUID();
+  db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+    .run(eventId, 'invoice_edit', JSON.stringify({ event_id: eventId, ...payload }), new Date().toISOString());
+}
+ipcMain.handle('pos:queue-invoice-edit', (_e, p = {}) => {
+  initDb();
+  queueInvoiceEdit((p || {}).sale_id);
+  return { queued: true };
+});
 ipcMain.handle('pos:add-sale-item', (_e,p) => {
   initDb();
   const saleId = String(p.sale_id);

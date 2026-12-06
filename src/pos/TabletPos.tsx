@@ -257,7 +257,9 @@ function App() {
     let allSynced=true;
     for(const ev of queue) {
       try {
-        const {error}=await supabase.rpc('pos_apply_offline_event',{p_event_id:ev.event_id,p_event_type:ev.event_type,p_payload:ev.payload});
+        const {error}=ev.event_type==='invoice_edit'
+          ? await supabase.rpc('pos_apply_invoice_edit',{p_event_id:ev.event_id,p_payload:ev.payload})
+          : await supabase.rpc('pos_apply_offline_event',{p_event_id:ev.event_id,p_event_type:ev.event_type,p_payload:ev.payload});
         if(error) throw error;
         const snap=await desktop.markSynced(ev.event_id); applySnapshot(snap);
       } catch(err) {
@@ -595,7 +597,10 @@ function App() {
   }
   async function saveInvCustomer(){
     if(!editInv)return;
-    try{const snap=await desktop.updateSaleCustomer({sale_id:editInv.id,customer_name:editInv.name,customer_phone:editInv.phone});applySnapshot(snap);setEditInv(null);setInvTick(n=>n+1);setMessage('تم تعديل بيانات العميل على الفاتورة (على هذا الجهاز).');}
+    try{const snap=await desktop.updateSaleCustomer({sale_id:editInv.id,customer_name:editInv.name,customer_phone:editInv.phone});applySnapshot(snap);setEditInv(null);setInvTick(n=>n+1);
+      await (desktop as any)?.queueInvoiceEdit?.({sale_id:editInv.id});
+      if(session&&navigator.onLine){await syncPending(session);}
+      setMessage('تم تعديل بيانات العميل على الفاتورة.');}
     catch(err){setMessage(err.message||'تعذر التعديل');}
   }
   async function loadInvEdits(saleId){
@@ -612,7 +617,10 @@ function App() {
     setBusy(true);
     try{
       const snap=await desktop.setSaleDiscount({sale_id:sale.sale_id,type:clear?'amount':discForm.type,value,actor:email||'admin'});
-      applySnapshot(snap);setInvTick(n=>n+1);setDiscForm({type:'amount',value:''});
+      applySnapshot(snap);setInvTick(n=>n+1);
+      await (desktop as any)?.queueInvoiceEdit?.({sale_id:sale.sale_id});
+      if(session&&navigator.onLine){await syncPending(session);}
+      setDiscForm({type:'amount',value:''});
       setMessage(clear?'تم إزالة خصم الفاتورة.':'تم تطبيق خصم الفاتورة وتحديث الإجمالي.');
       await loadInvEdits(sale.sale_id);
     }catch(err){setMessage(err.message||'تعذر تطبيق الخصم');}
@@ -631,6 +639,8 @@ function App() {
     try{
       const snap=await desktop.addSaleItem({sale_id:sale.sale_id,product_id:p.id,variant_id:v.id,quantity:qty,unit_price:price,actor:email||'admin'});
       applySnapshot(snap);setInvTick(n=>n+1);setAddLine({productId:'',variantId:'',qty:'1',price:''});
+      await (desktop as any)?.queueInvoiceEdit?.({sale_id:sale.sale_id});
+      if(session&&navigator.onLine){await syncPending(session);}
       setMessage('تمت إضافة الصنف للفاتورة، واتخصم من المخزون.');
       await loadInvEdits(sale.sale_id);
     }catch(err){setMessage(err.message||'تعذر إضافة الصنف');}
@@ -642,7 +652,10 @@ function App() {
     setBusy(true);
     try{
       const snap=await desktop.deleteSaleItem({sale_id:sale.sale_id,index,restock:true,actor:email||'admin'});
-      applySnapshot(snap);setInvTick(n=>n+1);setMessage('تم حذف الصنف من الفاتورة ورجوعه للمخزون.');
+      applySnapshot(snap);setInvTick(n=>n+1);
+      await (desktop as any)?.queueInvoiceEdit?.({sale_id:sale.sale_id});
+      if(session&&navigator.onLine){await syncPending(session);}
+      setMessage('تم حذف الصنف من الفاتورة ورجوعه للمخزون.');
       await loadInvEdits(sale.sale_id);
     }catch(err){setMessage(err.message||'تعذر حذف الصنف');}
     finally{setBusy(false);}
@@ -657,6 +670,8 @@ function App() {
     try{
       const snap=await desktop.updateSaleItem({sale_id:editItem.sale_id,index:editItem.index,unit_price:price,item_discount:disc,actor:email||'admin'});
       applySnapshot(snap);setEditItem(null);setInvTick(n=>n+1);
+      await (desktop as any)?.queueInvoiceEdit?.({sale_id:editItem.sale_id});
+      if(session&&navigator.onLine){await syncPending(session);}
       setMessage(snap&&snap.editSynced===false
         ? 'تم تعديل الصنف في الفاتورة على هذا الجهاز. الفاتورة كانت اترفعت للموقع قبل التعديل، فالمبلغ المركزي عندنا لسه القديم لحد ما نفعّل مزامنة تعديل الفواتير.'
         : 'تم تعديل الصنف في الفاتورة، ولو لسه ما اترفعتش هتترفع بالمبلغ الجديد.');
