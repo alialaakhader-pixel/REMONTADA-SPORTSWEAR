@@ -128,6 +128,8 @@ function App() {
   const [addLine,setAddLine]=useState({productId:'',variantId:'',qty:'1',price:''});
   const [discForm,setDiscForm]=useState({type:'amount',value:''});
   const [invEdits,setInvEdits]=useState([]);
+  const [rptFrom,setRptFrom]=useState(()=>dateStr(-30)),[rptTo,setRptTo]=useState(()=>todayStr());
+  const [rptRows,setRptRows]=useState<any[]|null>(null),[rptBusy,setRptBusy]=useState(false);
   const [light,setLight]=useState(()=>lsGet('remontada-pos-theme','light')!=='dark');
   const [counts,setCounts]=useState(()=>lsGet('remontada.pos.count',{}));
   const [countQuery,setCountQuery]=useState('');
@@ -579,6 +581,54 @@ function App() {
     exportTextFile('remontada-zreport-'+zDate+'.csv',csv,'text/csv;charset=utf-8');
   }
 
+  // ===== تقارير أي فترة: مبيعات وأفضل أصناف وأفضل عملاء =====
+  async function loadReport(){
+    setRptBusy(true);
+    try{
+      const from=rptFrom?rptFrom+'T00:00:00':'';
+      const to=rptTo?new Date(new Date(rptTo+'T00:00:00').getTime()+86400000).toISOString():'';
+      const api:any=desktop;
+      let rows:any=null;
+      if(api?.invoices){ try{ rows=await api.invoices({from,to,limit:1000}); }catch{ rows=null; } }
+      if(!Array.isArray(rows)){
+        const f=from?new Date(from).getTime():0, t=to?new Date(to).getTime():Infinity;
+        rows=((sales as any[])||[]).filter(x=>{const ts=new Date(x.created_at).getTime();return ts>=f&&ts<t;});
+      }
+      setRptRows(rows);
+    }catch(err){ setMessage(err.message||'تعذر تحميل التقرير'); }
+    finally{ setRptBusy(false); }
+  }
+  useEffect(()=>{ if(tab==='analytics') void loadReport(); },[tab,rptFrom,rptTo]);
+  const rptRangeOk=(()=>{ if(rptFrom&&rptTo&&rptFrom>rptTo) return false; return true; })();
+  const rptSales=useMemo(()=>((rptRows||[]) as any[]).filter(x=>!x.voided_at&&!x.cancelled_at),[rptRows]);
+  const rptInRange=useMemo(()=>{ const f=rptFrom?new Date(rptFrom+'T00:00:00').getTime():0; const t=rptTo?new Date(rptTo+'T00:00:00').getTime()+86400000:Infinity; return (arr:any[])=>arr.filter(x=>{const ts=new Date(x.created_at).getTime();return ts>=f&&ts<t;}); },[rptFrom,rptTo]);
+  const rptReturns=rptInRange(returns as any[]), rptExpenses=rptInRange(expenses as any[]);
+  const rptGross=rptSales.reduce((n:number,x:any)=>n+Number(x.total||0),0);
+  const rptDisc=rptSales.reduce((n:number,x:any)=>n+Number(x.discount||0),0);
+  const rptRefunds=rptReturns.reduce((n:number,x:any)=>n+Number(x.refund_amount||0),0);
+  const rptExp=rptExpenses.reduce((n:number,x:any)=>n+Number(x.amount||0),0);
+  const rptPieces=rptSales.reduce((n:number,x:any)=>n+(x.items||[]).reduce((m:number,i:any)=>m+Number(i.quantity||0),0),0);
+  const rptAvg=rptSales.length?rptGross/rptSales.length:0;
+  const rptPay=(()=>{const m:any={};for(const x of rptSales as any[]){const k=x.payment_method||'cash';m[k]=(m[k]||0)+Number(x.total||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]);})();
+  const rptTopProducts=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const k=(i.product_title||'صنف')+(i.variant_label?' — '+i.variant_label:'');const o=m[k]||(m[k]={qty:0,value:0});o.qty+=Number(i.quantity||0);o.value+=Number(i.quantity||0)*Number(i.unit_price||0)-Number(i.item_discount||0);}return Object.entries(m).sort((a:any,b:any)=>b[1].qty-a[1].qty).slice(0,12) as any[];})();
+  const rptCustomers=(()=>{const m:any={};for(const x of rptSales as any[]){const name=String(x.customer_name||'').trim(),phone=String(x.customer_phone||'').trim();if(!name&&!phone)continue;const k=phone||name;const o=m[k]||(m[k]={name:name||'—',phone,count:0,total:0,last:x.created_at});o.count++;o.total+=Number(x.total||0);if(new Date(x.created_at)>new Date(o.last))o.last=x.created_at;if(name)o.name=name;}return Object.entries(m).sort((a:any,b:any)=>b[1].total-a[1].total).slice(0,12) as any[];})();
+  const rptByType=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
+  const rptBySection=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
+  function rptLabel(){ const f=(d:string)=>new Date(d+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'}); if(rptFrom&&rptTo) return rptFrom===rptTo?'يوم '+f(rptFrom):'من '+f(rptFrom)+' إلى '+f(rptTo); if(rptFrom) return 'من '+f(rptFrom); if(rptTo) return 'لحد '+f(rptTo); return 'كل الفترات'; }
+  function exportReportCsv(){
+    const rows:any[]=[['تقرير',rptLabel()],[],['عدد الفواتير',rptSales.length],['إجمالي المبيعات',rptGross],['الخصومات',rptDisc],['المرتجعات',rptRefunds],['المصروفات',rptExp],['الصافي',rptGross-rptRefunds-rptExp],['عدد القطع',rptPieces],['متوسط الفاتورة',Math.round(rptAvg*100)/100],[],['طريقة الدفع','الإجمالي']];
+    for(const [k,v] of rptPay as any[]) rows.push([PAYMENT_LABELS[k]||k,v]);
+    rows.push([],['الصنف','الكمية','القيمة']);
+    for(const [k,v] of rptTopProducts as any[]) rows.push([k,v.qty,v.value]);
+    rows.push([],['العميل','الموبايل','عدد الفواتير','الإجمالي','آخر فاتورة']);
+    for(const [k,v] of rptCustomers as any[]) rows.push([v.name,v.phone,v.count,v.total,new Date(v.last).toLocaleDateString('ar-EG')]);
+    rows.push([],['النوع','القيمة']);
+    for(const [k,v] of rptByType as any[]) rows.push([k,v]);
+    rows.push([],['القسم','القيمة']);
+    for(const [k,v] of rptBySection as any[]) rows.push([k,v]);
+    downloadCsv('remontada-report-'+(rptFrom||'all')+'_'+(rptTo||'all'),rows);
+  }
+
   // الجرد: عدّ فعلي لكل صنف ثم تطبيق الفروقات كتسويات جرد عادية (نفس نوع حركة الجرد الموجود)
 
   function saveHeld(list){setHeld(list);lsSet('remontada-pos-held',list);}
@@ -791,6 +841,7 @@ function App() {
       <button className={tab==='invoices'?'active':''} onClick={()=>setTab('invoices')}>الفواتير</button>
       <button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button>
       <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
+      <button className={tab==='analytics'?'active':''} onClick={()=>setTab('analytics')}><BarChart3 size={17}/> التقارير</button>
       <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
       <button className={tab==='count'?'active':''} onClick={()=>setTab('count')}><Boxes size={17}/> الجرد</button>
       <button className={tab==='monthly'?'active':''} onClick={()=>setTab('monthly')}><BarChart3 size={17}/> التقفيل الشهري</button>
@@ -955,6 +1006,38 @@ function App() {
           <label>حد تنبيه المخزون المنخفض (افتراضي للأصناف بلا حد على الموقع)<input type="number" min="0" step="1" value={lowDefault} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setLowDefault(v);lsSet(LS_LOW,v);}}/></label>
           <button className="primary" onClick={backupNow}><Download size={15}/> نسخة احتياطية الآن (نسخة كاملة من بيانات الجهاز)</button>
           <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وحركات المزامنة.</p>
+        </div>
+      </div>
+    </section>:null}
+    {tab==='analytics'?<section className="stock-page">
+      <div className="section-head"><div><h2>التقارير</h2><p>اختار أي فترة بتاريخ من/إلى — المبيعات وأفضل الأصناف وأفضل العملاء والنوع والقسم. كل الأرقام من فواتير الجهاز نفسها.</p></div><button className="ghost" onClick={exportReportCsv}><Download size={15}/> تصدير CSV</button></div>
+      <div className="inv-filters">
+        <label className="inv-date">من تاريخ<input type="date" value={rptFrom} onChange={e=>setRptFrom(e.target.value)}/></label>
+        <label className="inv-date">إلى تاريخ<input type="date" value={rptTo} onChange={e=>setRptTo(e.target.value)}/></label>
+        <div className="inv-quick">
+          <button type="button" className={rptFrom===todayStr()&&rptTo===todayStr()?'ghost on':'ghost'} onClick={()=>{setRptFrom(todayStr());setRptTo(todayStr());}}>اليوم</button>
+          <button type="button" className={rptFrom===dateStr(-1)&&rptTo===dateStr(-1)?'ghost on':'ghost'} onClick={()=>{setRptFrom(dateStr(-1));setRptTo(dateStr(-1));}}>أمس</button>
+          <button type="button" className={rptFrom===dateStr(-7)&&rptTo===todayStr()?'ghost on':'ghost'} onClick={()=>{setRptFrom(dateStr(-7));setRptTo(todayStr());}}>آخر أسبوع</button>
+          <button type="button" className={rptFrom===dateStr(-30)&&rptTo===todayStr()?'ghost on':'ghost'} onClick={()=>{setRptFrom(dateStr(-30));setRptTo(todayStr());}}>آخر شهر</button>
+          <button type="button" className={rptFrom===todayStr().slice(0,8)+'01'&&rptTo===todayStr()?'ghost on':'ghost'} onClick={()=>{setRptFrom(todayStr().slice(0,8)+'01');setRptTo(todayStr());}}>الشهر الحالي</button>
+        </div>
+      </div>
+      {!rptRangeOk?<p className="inv-summary">تاريخ البداية بعد تاريخ النهاية — ظبط الفترة.</p>:<p className="inv-summary">{rptLabel()} — {rptSales.length} فاتورة{rptBusy?' (بيحمّل…)':''}</p>}
+      <div className="z-cards">
+        <div className="z-card"><span>إجمالي المبيعات</span><b>{money(rptGross)}</b><small>{rptSales.length} فاتورة</small></div>
+        <div className="z-card"><span>الصافي</span><b>{money(rptGross-rptRefunds-rptExp)}</b><small>بعد المرتجعات والمصروفات</small></div>
+        <div className="z-card"><span>الخصومات</span><b>{money(rptDisc)}</b><small>خصم فواتير وأصناف</small></div>
+        <div className="z-card"><span>عدد القطع</span><b>{rptPieces}</b><small>متوسط الفاتورة {money(rptAvg)}</small></div>
+        <div className="z-card"><span>المرتجعات</span><b>{money(rptRefunds)}</b><small>{rptReturns.length} مرتجع</small></div>
+        <div className="z-card"><span>المصروفات</span><b>{money(rptExp)}</b><small>{rptExpenses.length} مصروف</small></div>
+      </div>
+      <div className="z-split">
+        <div className="z-panel"><h3>أفضل الأصناف</h3>{rptTopProducts.length?<div className="stock-table"><div className="table-row table-head"><span>الصنف</span><span>الكمية</span><span>القيمة</span></div>{rptTopProducts.map(([k,v]:any)=><div className="table-row" key={k}><b>{k}</b><span>{v.qty}</span><strong>{money(v.value)}</strong></div>)}</div>:<p className="muted">لا توجد مبيعات في الفترة دي.</p>}
+          <h3>حسب طريقة الدفع</h3>{rptPay.length?rptPay.map(([k,v]:any)=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
+        </div>
+        <div className="z-panel"><h3>أفضل العملاء</h3>{rptCustomers.length?<div className="stock-table"><div className="table-row table-head"><span>العميل</span><span>فواتير</span><span>الإجمالي</span></div>{rptCustomers.map(([k,v]:any)=><div className="table-row" key={k}><b>{v.name}<small className="model-code" dir="ltr">{v.phone||''}</small></b><span>{v.count}</span><strong>{money(v.total)}</strong></div>)}</div>:<p className="muted">مفيش فواتير عليها اسم عميل في الفترة دي.</p>}
+          <h3>حسب النوع</h3>{rptByType.length?rptByType.map(([n,v]:any)=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
+          <h3>حسب القسم</h3>{rptBySection.length?rptBySection.map(([n,v]:any)=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
         </div>
       </div>
     </section>:null}
