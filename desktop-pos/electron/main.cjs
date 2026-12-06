@@ -302,8 +302,13 @@ ipcMain.handle('pos:replace-catalog', (_e, { products, stockRows }) => {
     if (ev.event_type === 'sale') for (const item of (p.items || [])) {
       const k = item.product_id + ':' + item.variant_id; deltas.set(k, (deltas.get(k) || 0) - Number(item.quantity || 0));
     }
-    if (ev.event_type === 'restock') {
-      const k = p.product_id + ':' + p.variant_id; deltas.set(k, (deltas.get(k) || 0) + Number(p.quantity_delta || 0));
+    if (['restock', 'adjustment'].includes(ev.event_type)) {
+      const k = p.product_id + ':' + p.variant_id;
+      deltas.set(k, (deltas.get(k) || 0) + Number(p.quantity_delta || 0));
+    }
+    if (ev.event_type === 'return' && p.restock) {
+      const k = p.product_id + ':' + p.variant_id;
+      deltas.set(k, (deltas.get(k) || 0) + Number(p.quantity || 0));
     }
   }
   const tx = db.transaction(() => {
