@@ -256,7 +256,7 @@ function App() {
   const [cart,setCart]=useState([]), [query,setQuery]=useState(''), [payment,setPayment]=useState('cash'), [tab,setTab]=useState('sale');
   const [lastReceipt,setLastReceipt]=useState(null), [restock,setRestock]=useState({productId:'',variantId:'',qty:'1'}), [pending,setPending]=useState(0);
   const [manageOpen,setManageOpen]=useState(false), [editingId,setEditingId]=useState('');
-  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[],imageItems:[],mainIndex:0});
+  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[],imageItems:[],mainIndex:0,supportsNamePrinting:false});
   const [adjust,setAdjust]=useState({productId:'',variantId:'',delta:'',note:'جرد فعلي'});
   const [retQuery,setRetQuery]=useState(''),[retList,setRetList]=useState<any[]|null>(null);
   const [retExtra,setRetExtra]=useState<any[]>([]);
@@ -827,7 +827,7 @@ function App() {
 
   function openProductEditor(p) {
     setEditingId(p?.id||'');
-    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',colorHex:v.colorHex||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageItems:(p?.images||[]).map((u:any,k:number)=>({id:'old-'+k,url:typeof u==='string'?u:(u?.url||''),file:null})),mainIndex:0}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}],imageItems:[],mainIndex:0});
+    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',colorHex:v.colorHex||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageItems:(p?.images||[]).map((u:any,k:number)=>({id:'old-'+k,url:typeof u==='string'?u:(u?.url||''),file:null})),mainIndex:0,supportsNamePrinting:p?.supportsNamePrinting===true}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}],imageItems:[],mainIndex:0,supportsNamePrinting:false});
     setManageOpen(true);
   }
   async function saveProduct(e) {
@@ -851,7 +851,7 @@ function App() {
         else if(it?.url)images.push(it.url);
       }
       if(session&&navigator.onLine) await ensureStoreCategory(productForm.categoryId,session);
-      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,variants};
+      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,supportsNamePrinting:!!productForm.supportsNamePrinting,variants};
       let snap=await desktop.saveProduct(productPayload);
       for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(Number(r.qty)||0));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
       applySnapshot(snap);setManageOpen(false);
@@ -1669,6 +1669,7 @@ function App() {
         <input type="number" min="0" step="1" placeholder="الكمية" value={r.qty} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,qty:e.target.value}:z)}))}/>
         {r.isNew?<button type="button" className="ghost danger" onClick={()=>setProductForm(x=>({...x,variants:x.variants.filter((z,j)=>j!==i)}))}>حذف</button>:<span className="muted">محفوظ</span>}</div>)}
         <button type="button" className="ghost" onClick={()=>setProductForm(x=>({...x,variants:[...x.variants,{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}]}))}><Plus size={14}/> إضافة مقاس / لون</button></div>
+      <label className="check-line"><input type="checkbox" checked={!!productForm.supportsNamePrinting} onChange={e=>setProductForm(x=>({...x,supportsNamePrinting:e.target.checked}))}/> طباعة الاسم على القطعة (العميل بيشوف الخيار ده على الموقع)</label>
       <div className="img-editor">
         <b>صور المنتج — أي عدد من الصور، والرئيسية هي اللي تظهر في كارت المنتج</b>
         <div className="img-grid">
