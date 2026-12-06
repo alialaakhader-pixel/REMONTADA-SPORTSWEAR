@@ -69,6 +69,17 @@ function initDb() {
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id); CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at); CREATE INDEX IF NOT EXISTS idx_returns_created ON returns(created_at); CREATE INDEX IF NOT EXISTS idx_expenses_created ON expenses(created_at);'); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''"); } catch {}
+  // إصلاح مرة واحدة: فواتير اتسجلت قبل كده من غير اسم/موبايل العميل — بنجيبهم من حركة المزامنة المحفوظة
+  try {
+    const fixRow = db.prepare("UPDATE sales SET customer_name=?, customer_phone=? WHERE sale_id=? AND trim(coalesce(customer_name,''))='' AND trim(coalesce(customer_phone,''))=''");
+    for (const row of db.prepare("SELECT payload FROM sync_queue WHERE event_type='sale'").all()) {
+      try {
+        const p = JSON.parse(row.payload || '{}');
+        const name = String(p.customer_name || '').trim(), phone = String(p.customer_phone || '').trim();
+        if ((name || phone) && p.sale_id) fixRow.run(name, phone, String(p.sale_id));
+      } catch {}
+    }
+  } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN coupon_code TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sale_items ADD COLUMN item_discount REAL NOT NULL DEFAULT 0"); } catch {}
   // تقفيل الدرج: من فين اتدفع المصروف، وهل المرتجع اترد كاش، ورصيد أول اليوم
@@ -326,8 +337,8 @@ ipcMain.handle('pos:create-sale', (_e, payload) => {
       db.prepare('UPDATE variants SET quantity=quantity-? WHERE product_id=? AND variant_id=?')
         .run(Number(item.quantity),String(item.product_id),String(item.variant_id));
     }
-    db.prepare('INSERT INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,created_at,synced) VALUES(?,?,?,?,?,?,?,0)')
-      .run(payload.sale_id,payload.receipt_number,payload.subtotal,payload.discount,payload.total,payload.payment_method,new Date().toISOString());
+    db.prepare('INSERT INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at,synced) VALUES(?,?,?,?,?,?,?,?,?,0)')
+      .run(payload.sale_id,payload.receipt_number,payload.subtotal,payload.discount,payload.total,payload.payment_method,String(payload.customer_name||'').trim(),String(payload.customer_phone||'').trim(),new Date().toISOString());
     const insertItem = db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount) VALUES(?,?,?,?,?,?,?,?,?)');
     for (const item of payload.items) insertItem.run(payload.sale_id,String(item.product_id),String(item.variant_id),item.product_title,item.variant_label,Number(item.quantity),Number(item.unit_price),Number(item.quantity)*Number(item.unit_price),Math.max(0,Number(item.item_discount||0)));
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')

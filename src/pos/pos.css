@@ -279,3 +279,16 @@ html.light .palette{background:#f4f8fc;border-color:#d5e0ec}html.light .swatch{b
 .was{opacity:.55;font-size:12px;margin-inline-end:6px}
 .line-disc-note{color:#0d9488;font-weight:700}
 .ret-search{grid-column:1/-1}
+
+/* ===== صور المنتج: أي عدد، واختيار الصورة الرئيسية ===== */
+.img-editor{display:grid;gap:10px;margin-top:14px}
+.img-editor>b{color:#c5d5e8;font-size:13px;font-weight:800}
+.img-grid{display:flex;flex-wrap:wrap;gap:10px}
+.img-cell{position:relative;display:grid;gap:6px;width:118px;padding:8px;border:1px solid #28415e;border-radius:14px;background:#081321}
+.img-cell.main{border-color:#0066ff;box-shadow:0 0 0 1px #0066ff inset}
+.img-cell img{width:100%;height:86px;object-fit:cover;border-radius:10px;background:#0b1a2b}
+.img-cell button{font-size:11px;padding:6px 4px}
+.img-main-tag{display:block;text-align:center;padding:5px 4px;border-radius:9px;background:#0066ff;color:#04101f;font-size:11px;font-weight:900}
+.img-add{position:relative;display:block;color:#c5d5e8;font-size:13px;font-weight:700}
+.img-add-btn{display:inline-block;padding:12px 16px;border:1px dashed #2c4a6b;border-radius:12px;background:#081321;color:#dbe8f7;font-weight:800;cursor:pointer}
+.img-add input[type=file]{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;overflow:hidden}
