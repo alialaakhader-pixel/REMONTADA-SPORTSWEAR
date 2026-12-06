@@ -1085,10 +1085,13 @@ export default function App() {
       )}
 
       {updateReady && (
-        <div className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full border border-[#0066FF]/40 bg-[#0A192F] px-3 py-2 text-[11px] font-black text-white shadow-2xl">
-          <span>فيه تحديث جديد للمتجر</span>
-          <button onClick={() => window.location.reload()} className="rounded-full bg-[#0066FF] px-3 py-1 text-[11px] font-black text-white">تحديث</button>
-        </div>
+        <button
+          onClick={() => window.location.reload()}
+          className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full border border-[#0066FF]/40 bg-[#0A192F] px-4 py-2.5 text-[11px] font-black text-white shadow-2xl"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          فيه نسخة أحدث من المتجر — اضغط للتحديث
+        </button>
       )}
 
       {/* زر تواصل واتساب ثابت - يظهر فقط بعد أن يضيف صاحب المتجر رقمه من لوحة الإدارة */}
@@ -1638,7 +1641,7 @@ function HomeView({
             )}
             {activeSlide.subtitle && <p className="mt-4 max-w-xl text-base font-bold leading-8 text-white/90 sm:text-xl">{activeSlide.subtitle}</p>}
             <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.title ? '' : 'md:hidden '}${activeSlide.cta === 'SHOP NOW' ? 'mt-4 inline-flex items-center gap-2 rounded-lg border border-white/70 bg-[#061026]/65 px-4 py-2 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:bg-[#087cf0]/90 md:absolute md:bottom-16 md:left-1/2 md:z-10 md:-translate-x-1/2 md:whitespace-nowrap md:hover:scale-105' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
-              <ShoppingBag className={activeSlide.cta === 'SHOP NOW' ? 'h-3.5 w-3.5' : 'h-5 w-5'} /> {activeSlide.cta} <span aria-hidden="true">←</span>
+              <ShoppingBag className={activeSlide.cta === 'SHOP NOW' ? 'h-3.5 w-3.5' : 'h-5 w-5'} /> {activeSlide.cta === 'SHOP NOW' ? 'تسوّق الآن' : activeSlide.cta} <span aria-hidden="true">←</span>
             </button>
           </div>
         </div>
@@ -1698,7 +1701,7 @@ function HomeView({
         if (recentProducts.length === 0) return null;
         return (
           <section style={sectionOrder('recent')} className="mx-auto max-w-7xl px-4 pb-10">
-            <div className="mb-4"><p className="text-xs font-black tracking-[.2em] text-sky-500">PICK UP WHERE YOU LEFT OFF</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.recent || 'شفتها مؤخرًا'}</h2></div>
+            <div className="mb-4"><p className="text-xs font-black text-sky-500">من آخر زيارة</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.recent || 'شفتها مؤخرًا'}</h2></div>
             <div className="flex gap-3 overflow-x-auto pb-2">
               {recentProducts.map((p) => (
                 <button key={p.id} onClick={() => onOpenProduct(p)} className={`w-36 shrink-0 overflow-hidden rounded-2xl border border-[#0066FF]/30 text-right transition hover:border-[#0066FF] ${isLight ? 'bg-white' : 'bg-[#0A192F]/85'}`}>
@@ -1718,7 +1721,7 @@ function HomeView({
         if (bestProducts.length === 0) return null;
         return (
           <section style={sectionOrder('bestsellers')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
-            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">BEST SELLERS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.bestsellers || 'الأكثر مبيعاً'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black text-sky-500">اختيار العملاء</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.bestsellers || 'الأكثر مبيعاً'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
             <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
               {bestProducts.map((product) => (
                 <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
@@ -1733,7 +1736,7 @@ function HomeView({
 
       {sectionOn('latest') && (
       <section style={sectionOrder('latest')} className={`rm-reveal mx-auto max-w-7xl px-4 pb-14 `}>
-        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-sky-500">JUST DROPPED</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.latest || 'أحدث المنتجات'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black text-sky-500">وصل حديثًا</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.latest || 'أحدث المنتجات'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
         {visibleProducts.length === 0 ? (
           <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">لا توجد منتجات حالياً</h3><p className={`mt-2 text-xs ${mutedClass}`}>القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.</p></div>
         ) : (
@@ -1752,7 +1755,7 @@ function HomeView({
       {sectionOn('howto') && (
       <section style={sectionOrder('howto')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
         <div className="mb-5">
-          <p className="text-xs font-black tracking-[.2em] text-sky-500">HOW TO ORDER</p>
+          <p className="text-xs font-black text-sky-500">خطوات الطلب</p>
           <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.howto || 'اطلب في 3 خطوات'}</h2>
           <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
         </div>

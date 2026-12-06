@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 /**
  * قسم "مباريات اليوم" — بيانات مجانية بدون أي مفتاح أو تسجيل.
- * المصدر: ESPN scoreboards (site.api.espn.com) — مجاني، مفتوح للـ CORS، بدون تسجيل.
+ * المصدر: ESPN scoreboards عن طريق وسيط السيرفر /api/espn (المتصفح ممنوع يكلم ESPN مباشرة بسبب CORS).
  * بيتحدّث كل 60 ثانية، ولو المصدر وقع القسم بيختفي بدل ما يعرض بيانات غلط.
  */
 
@@ -136,7 +136,7 @@ export default function TodayMatches() {
       try {
         const results = await Promise.all(
           LEAGUES.map(async (lg) => {
-            const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg.slug}/scoreboard`, { cache: 'no-store' });
+            const res = await fetch(`/api/espn?kind=scoreboard&league=${encodeURIComponent(lg.slug)}`, { cache: 'no-store' });
             if (!res.ok) throw new Error(String(res.status));
             const data = (await res.json()) as { events?: EspnEvent[] };
             const out: Match[] = [];
@@ -193,7 +193,7 @@ export default function TodayMatches() {
       <div className="rounded-3xl border border-[#0066FF]/25 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-black tracking-[.2em] text-sky-400">TODAY'S MATCHES</p>
+            <p className="text-xs font-black text-sky-400">ملعب النهاردة</p>
             <h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">مباريات اليوم</h2>
             <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
           </div>

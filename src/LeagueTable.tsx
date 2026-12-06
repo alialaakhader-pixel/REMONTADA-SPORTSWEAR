@@ -89,7 +89,7 @@ export default function LeagueTable() {
     setFailed(false);
     (async () => {
       try {
-        const res = await fetch(`https://site.api.espn.com/apis/v2/sports/soccer/${slug}/standings`, { cache: 'no-store' });
+        const res = await fetch(`/api/espn?kind=standings&league=${encodeURIComponent(slug)}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(String(res.status));
         const data = (await res.json()) as { children?: Array<{ standings?: { entries?: Entry[] } }>; standings?: { entries?: Entry[] } };
         const entries = data.children?.[0]?.standings?.entries || data.standings?.entries || [];
@@ -111,7 +111,7 @@ export default function LeagueTable() {
       <div className="rounded-3xl border border-[#0066FF]/25 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-black tracking-[.2em] text-sky-400">LEAGUE TABLE</p>
+            <p className="text-xs font-black text-sky-400">الترتيب</p>
             <h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">ترتيب الدوري</h2>
             <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
           </div>
