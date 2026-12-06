@@ -23,9 +23,6 @@ export default async function handler(req, res) {
     const user = await u.json().catch(() => null);
     if (user?.app_metadata?.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
     const sql = neon(process.env.DATABASE_URL);
-    await sql`alter table remontada_orders add column if not exists lat double precision`;
-    await sql`alter table remontada_orders add column if not exists lng double precision`;
-    await sql`alter table remontada_orders add column if not exists address text`;
     const rows = await sql`select order_number, lat, lng, address, created_at from remontada_orders order by created_at desc limit 500`;
     res.setHeader('cache-control', 'no-store');
     return res.status(200).json({ orders: rows });

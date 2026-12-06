@@ -27,9 +27,10 @@ export default async function handler(req, res) {
     const status = String(req.body?.status || '').trim();
     if (!orderNumber || !ALLOWED.includes(status)) return res.status(400).json({ error: 'invalid' });
     const sql = neon(process.env.DATABASE_URL);
-    await sql`alter table remontada_orders add column if not exists status text`;
-    await sql`update remontada_orders set status = ${status} where order_number = ${orderNumber}`;
-    return res.status(200).json({ ok: true });
+    const updated = await sql`update remontada_orders set status = ${status} where order_number = ${orderNumber} returning order_number`;
+    if (!updated.length) return res.status(404).json({ error: 'order not found' });
+    res.setHeader('cache-control', 'no-store');
+    return res.status(200).json({ ok: true, orderNumber: updated[0].order_number, status });
   } catch (e) {
     return res.status(500).json({ error: 'failed' });
   }

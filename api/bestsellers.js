@@ -16,6 +16,8 @@ export default async function handler(req, res) {
     res.setHeader('cache-control', 'public, max-age=300');
     return res.status(200).json({ top });
   } catch (e) {
-    return res.status(200).json({ top: [] });
+    console.error('[bestsellers] query failed', e?.message || e);
+    res.setHeader('cache-control', 'no-store');
+    return res.status(503).json({ top: [], degraded: true });
   }
 }

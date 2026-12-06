@@ -166,6 +166,9 @@ export async function changeAdminPassword(session, password) {
   }, session.access_token);
 }
 
+// آخر نسخة من صف المتجر اتقرأت — بتُستخدم لمنع إن كتابة قديمة تمسح تعديل أحدث اتحفظ من جهاز تاني.
+let storeRowVersion = null;
+
 export async function loadStoreState(session = null) {
   // Public visitors must never request the private_state column.
   const columns = session?.access_token
@@ -177,6 +180,7 @@ export async function loadStoreState(session = null) {
     session?.access_token || null
   );
   const row = rows?.[0] || null;
+  storeRowVersion = row?.updated_at || null;
   if (!row?.public_state) return row;
   try {
     const stockRows = await request(
@@ -277,11 +281,20 @@ export async function saveStoreState(store, session) {
     customerProfile: store.customerProfile || {},
     reviews: store.reviews || [],
   };
-  await request("/rest/v1/store_state?id=eq.1", {
+  // قفل تفاؤلي: التعديل يتحفظ بس لو الصف لسه بنفس النسخة اللي اتقرأت.
+  // لو حد تاني حفظ قبلك، الصف مش هيتطابق ومش هنكتب فوق شغله — بنطلب منه يعيد التحميل.
+  const filter = storeRowVersion
+    ? `/rest/v1/store_state?id=eq.1&updated_at=eq.${encodeURIComponent(storeRowVersion)}`
+    : "/rest/v1/store_state?id=eq.1";
+  const saved = await request(filter, {
     method: "PATCH",
-    headers: { Prefer: "return=minimal" },
+    headers: { Prefer: "return=representation" },
     body: JSON.stringify({ public_state: publicState, private_state: privateState, updated_at: new Date().toISOString() }),
   }, session.access_token);
+  if (!Array.isArray(saved) || saved.length === 0) {
+    throw new Error("في تعديل أحدث اتحفظ على المتجر بعد ما فتحت الصفحة. اعمل تحديث للصفحة وراجع شغلك قبل الحفظ.");
+  }
+  storeRowVersion = saved[0]?.updated_at || new Date().toISOString();
 }
 
 export async function releaseOnlineInventory(orderId) {

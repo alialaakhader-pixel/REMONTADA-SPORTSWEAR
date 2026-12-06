@@ -2,6 +2,8 @@ import { neon } from '@neondatabase/serverless';
 
 // ملخص المبيعات الأسبوعي (قراءة فقط، محمي بمفتاح).
 export default async function handler(req, res) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
+  res.setHeader('cache-control', 'no-store, private');
   const auth = req.headers.authorization || '';
   if (!process.env.SUMMARY_TOKEN || auth !== `Bearer ${process.env.SUMMARY_TOKEN}`) {
     return res.status(401).json({ error: 'unauthorized' });
