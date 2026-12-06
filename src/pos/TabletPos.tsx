@@ -619,6 +619,17 @@ function App() {
   const rptCustomers=(()=>{const m:any={};for(const x of rptSales as any[]){const name=String(x.customer_name||'').trim(),phone=String(x.customer_phone||'').trim();if(!name&&!phone)continue;const k=phone||name;const o=m[k]||(m[k]={name:name||'—',phone,count:0,total:0,last:x.created_at});o.count++;o.total+=Number(x.total||0);if(new Date(x.created_at)>new Date(o.last))o.last=x.created_at;if(name)o.name=name;}return Object.entries(m).sort((a:any,b:any)=>b[1].total-a[1].total).slice(0,12) as any[];})();
   const rptByType=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
   const rptBySection=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
+  async function restoreBackup(){
+    if(!window.confirm('استرجاع نسخة احتياطية هيستبدل بيانات الجهاز الحالي باللي في الملف. البرنامج بياخد نسخة أمان من الوضع الحالي الأول. نكمل؟')) return;
+    setBusy(true);
+    try{
+      const res=await (desktop as any)?.backupRestore?.();
+      if(!res||res.canceled){setBusy(false);return;}
+      applySnapshot(res);
+      setMessage('تم استرجاع النسخة الاحتياطية: '+(res.restored?.sales||0)+' فاتورة و'+(res.restored?.products||0)+' منتج. نسخة الأمان اتحفظت في: '+(res.safety||''));
+    }catch(err){setMessage(err.message||'تعذر استرجاع النسخة');}
+    finally{setBusy(false);}
+  }
   async function loadPurchases(){ try{ const rows=await (desktop as any)?.purchases?.({limit:100}); setPurList(Array.isArray(rows)?rows:[]); }catch{ setPurList([]); } }
   useEffect(()=>{ if(tab==='purchases') void loadPurchases(); },[tab]);
   const purTotal=purLines.reduce((n,l)=>n+Number(l.qty)*Number(l.cost),0);
@@ -1039,7 +1050,8 @@ function App() {
         <div className="z-panel"><h3>المخزون والنسخ الاحتياطي</h3>
           <label>حد تنبيه المخزون المنخفض (افتراضي للأصناف بلا حد على الموقع)<input type="number" min="0" step="1" value={lowDefault} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setLowDefault(v);lsSet(LS_LOW,v);}}/></label>
           <button className="primary" onClick={backupNow}><Download size={15}/> نسخة احتياطية الآن (نسخة كاملة من بيانات الجهاز)</button>
-          <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وحركات المزامنة.</p>
+          <button className="ghost" onClick={restoreBackup} disabled={busy}><RefreshCw size={15}/> استرجاع نسخة احتياطية</button>
+          <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وفواتير الشراء وحركات المزامنة. الاسترجاع بياخد نسخة أمان من الوضع الحالي الأول.</p>
         </div>
       </div>
     </section>:null}

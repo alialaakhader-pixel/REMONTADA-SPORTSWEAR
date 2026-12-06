@@ -671,6 +671,47 @@ ipcMain.handle('pos:backup-export', async () => {
   fs.writeFileSync(filePath, JSON.stringify(dump, null, 2), 'utf-8');
   return { path: filePath };
 });
+// استرجاع نسخة احتياطية: بتاخد نسخة أمان من الوضع الحالي الأول، وبعدين ترجّع البيانات
+const BACKUP_TABLES = ['products','variants','sales','sale_items','returns','expenses','stock_movements','customer_payments','sync_queue','purchases','purchase_items','variant_costs','closings','sale_edits'];
+// طابور المزامنة مش بنرجعه: الحركات القديمة اترفعت خلاص للسيرفر، ورجوعها كان ممكن يزوّد المبيعات مرتين
+const RESTORE_INSERT = ['products','variants','sales','sale_items','returns','expenses','stock_movements','customer_payments','purchases','purchase_items','variant_costs','closings','sale_edits'];
+// الحذف لازم يبدأ من الجداول اللي بتشاور على غيرها، وإلا قيد المفتاح الأجنبي هيرفض
+const RESTORE_DELETE = ['sale_items','purchase_items','purchases','variant_costs','variants','products','sales','returns','expenses','stock_movements','customer_payments','closings','sale_edits'];
+ipcMain.handle('pos:backup-restore', async () => {
+  initDb();
+  const win = BrowserWindow.getAllWindows()[0];
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'اختار ملف النسخة الاحتياطية',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (canceled || !filePaths || !filePaths[0]) return { canceled: true };
+  const raw = JSON.parse(fs.readFileSync(filePaths[0], 'utf-8'));
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.products)) throw new Error('الملف ده مش نسخة احتياطية صحيحة من البرنامج');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const safetyPath = path.join(app.getPath('userData'), 'before-restore-' + stamp + '.json');
+  const safety = {};
+  for (const t of BACKUP_TABLES) { try { safety[t] = db.prepare('SELECT * FROM ' + t).all(); } catch { safety[t] = []; } }
+  fs.writeFileSync(safetyPath, JSON.stringify({ exported_at: new Date().toISOString(), app: 'REMONTADA POS', ...safety }, null, 2), 'utf-8');
+  const counts = {};
+  const tx = db.transaction(() => {
+    for (const t of RESTORE_DELETE) db.prepare('DELETE FROM ' + t).run();
+    for (const t of RESTORE_INSERT) {
+      const rows = raw[t];
+      counts[t] = 0;
+      if (!Array.isArray(rows) || !rows.length) continue;
+      for (const row of rows) {
+        const cols = Object.keys(row).filter(k => row[k] !== undefined);
+        if (!cols.length) continue;
+        db.prepare('INSERT OR REPLACE INTO ' + t + '(' + cols.join(',') + ') VALUES(' + cols.map(() => '?').join(',') + ')')
+          .run(...cols.map(k => row[k]));
+      }
+      counts[t] = rows.length;
+    }
+  });
+  tx();
+  return { ...snapshot(), restored: counts, from: filePaths[0], safety: safetyPath };
+});
 
 function createWindow() {
   const win = new BrowserWindow({

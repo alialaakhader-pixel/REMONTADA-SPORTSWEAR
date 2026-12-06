@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('remontadaDesktop', {
   printReceipt: (data) => ipcRenderer.invoke('pos:print-receipt', data),
   monthHistory: (range) => ipcRenderer.invoke('pos:month-history', range),
   backupExport: () => ipcRenderer.invoke('pos:backup-export'),
+  backupRestore: () => ipcRenderer.invoke('pos:backup-restore'),
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   netDiag: () => ipcRenderer.invoke('app:net-diag'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),
