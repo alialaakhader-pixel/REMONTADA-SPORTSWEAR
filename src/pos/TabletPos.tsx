@@ -12,6 +12,19 @@ const id = () => crypto.randomUUID();
 const desktop = window.remontadaDesktop || browserDesktop;
 const variantLabel = v => [v.size,v.colorName].filter(Boolean).join(' / ') || 'بدون مقاس';
 const lineDiscOf=(price:number,qty:number,dv:any)=>{const t=String(dv??'').trim();if(!t)return 0;const n=parseFloat(t.replace('%','').replace(',','.'));if(!(n>0))return 0;const gross=price*qty;return Math.min(gross,t.endsWith('%')?Math.round(gross*Math.min(n,100))/100:n);};
+/* صافي المبيعات لكل تصنيف = (سعر×كمية − خصم الصنف − نصيب الصنف من خصم الفاتورة) − المرتجعات؛ فمجموع التصنيفات = صافي الفواتير − المرتجعات */
+function netBreakdown(salesArr:any[],returnsArr:any[],keyOf:(productId:any)=>string){
+  const m:any={};
+  for(const sx of salesArr){
+    const its=sx.items||[];const nets=its.map((i:any)=>Math.max(0,Number(i.quantity||0)*Number(i.unit_price||0)-Number(i.item_discount||0)));
+    const base=nets.reduce((n:number,x:number)=>n+x,0);const disc=Math.min(base,Number(sx.discount||0));
+    its.forEach((i:any,ix:number)=>{const k=keyOf(i.product_id);const share=base>0?disc*nets[ix]/base:0;m[k]=(m[k]||0)+nets[ix]-share;});
+  }
+  for(const r of returnsArr){const k=keyOf(r.product_id);m[k]=(m[k]||0)-Number(r.refund_amount||0);}
+  const rows=Object.entries(m).map(([k,v]:any)=>[k,Math.round(v*100)/100]).sort((a:any,b:any)=>b[1]-a[1]);
+  return {rows,total:Math.round(rows.reduce((n:number,x:any)=>n+x[1],0)*100)/100};
+}
+
 const LTR=(c:any)=>'\u2066'+String(c??'')+'\u2069';
 const variantCode = (p,v) => v.variantCode || v.sku || (p.modelCode ? String(p.modelCode)+(v.size?'-'+v.size:'') : String(v.id));
 const productImageUrl = p => { const image=p?.images?.[0]; return typeof image==='string'?image:(image?.url||''); };
@@ -788,8 +801,9 @@ function App() {
   const zByPayment={}; for(const s of zSales){const k=s.payment_method||'cash';zByPayment[k]=(zByPayment[k]||0)+Number(s.total||0);}
   const zItems={}; for(const s of zSales) for(const it of s.items||[]){const k=it.product_title;zItems[k]=(zItems[k]||0)+Number(it.quantity||0);}
   const zTop=Object.entries(zItems).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  const zByType=(()=>{const m={};for(const s of zSales)for(const it of s.items||[]){const p=products.find(x=>String(x.id)===String(it.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(it.quantity||0)*Number(it.unit_price||0);}return Object.entries(m).sort((a,b)=>b[1]-a[1]);})();
-  const zBySection=(()=>{const m={};for(const s of zSales)for(const it of s.items||[]){const p=products.find(x=>String(x.id)===String(it.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(it.quantity||0)*Number(it.unit_price||0);}return Object.entries(m).sort((a,b)=>b[1]-a[1]);})();
+  const zNetType=netBreakdown(zSales,zReturns,(pid:any)=>categoryName(products.find((x:any)=>String(x.id)===String(pid))?.categoryId||'other'));
+  const zNetSection=netBreakdown(zSales,zReturns,(pid:any)=>sectionName(products.find((x:any)=>String(x.id)===String(pid))?.gender||'unisex'));
+  const zByType=zNetType.rows,zBySection=zNetSection.rows;
 
   // الدرج: رصيد أول اليوم + كاش المبيعات − مرتجعات الكاش − المصروفات المدفوعة من الدرج
   const zCashSales=Number(zByPayment['cash']||0);
@@ -800,6 +814,8 @@ function App() {
   const zUnknownExp=zExpenses.filter((x:any)=>String(x.paid_from||'unknown')==='unknown').reduce((n:number,x:any)=>n+Number(x.amount||0),0);
   const zOpening=Number(closeForm.opening||0)||0;
   const zExpectedCash=Math.round((zOpening+zCashSales-zCashRefunds-zDrawerExp)*100)/100;
+  const zUnknownRefunds=zReturns.filter((r:any)=>!['cash','other'].includes(String(r.refund_method||'unknown'))).length;
+  const zEstimate=zUnknownRefunds>0||zUnknownExp>0;
   const zDiff=closeForm.counted===''?null:Math.round((Number(closeForm.counted)-zExpectedCash)*100)/100;
   async function loadClosings(){
     try{ const rows=await (desktop as any)?.closings?.({limit:60}); if(Array.isArray(rows)) setCloseList(rows); }catch{}
@@ -810,10 +826,10 @@ function App() {
     if(!Number.isFinite(counted)||counted<0){setMessage('اكتب المبلغ المعدود.');return;}
     setBusy(true);
     try{
-      await (desktop as any).saveClosing({day:zDate,expected_cash:zExpectedCash,counted_cash:counted,sales_total:zGross,returns_total:zRefunds,expenses_total:zExpTotal,net:zGross-zRefunds-zExpTotal,note:closeForm.note,actor:email||'admin',opening_cash:zOpening,cash_refunds:zCashRefunds,drawer_expenses:zDrawerExp,basis:'drawer'});
+      await (desktop as any).saveClosing({day:zDate,expected_cash:zExpectedCash,counted_cash:counted,sales_total:zGross,returns_total:zRefunds,expenses_total:zExpTotal,net:zGross-zRefunds-zExpTotal,note:closeForm.note,actor:email||'admin',opening_cash:zOpening,cash_refunds:zCashRefunds,drawer_expenses:zDrawerExp,basis:zEstimate?'estimated':'drawer'});
       setCloseForm({opening:'',counted:'',note:''});
       await loadClosings();
-      setMessage('تم حفظ تقفيلة '+zDate+' — المتوقع '+money(zExpectedCash)+' والمعدود '+money(counted)+'.');
+      setMessage('تم حفظ تقفيلة '+zDate+(zEstimate?' — المتوقع (تقديري) ':' — المتوقع ')+money(zExpectedCash)+' والمعدود '+money(counted)+'.');
     }catch(err){setMessage(err.message||'تعذر حفظ التقفيلة');}
     finally{setBusy(false);}
   }
@@ -857,8 +873,9 @@ function App() {
   const rptPay=(()=>{const m:any={};for(const x of rptSales as any[]){const k=x.payment_method||'cash';m[k]=(m[k]||0)+Number(x.total||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]);})();
   const rptTopProducts=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const k=(i.product_title||'صنف')+(i.variant_label?' — '+i.variant_label:'');const o=m[k]||(m[k]={qty:0,value:0});o.qty+=Number(i.quantity||0);o.value+=Number(i.quantity||0)*Number(i.unit_price||0)-Number(i.item_discount||0);}return Object.entries(m).sort((a:any,b:any)=>b[1].qty-a[1].qty).slice(0,12) as any[];})();
   const rptCustomers=(()=>{const m:any={};for(const x of rptSales as any[]){const name=String(x.customer_name||'').trim(),phone=String(x.customer_phone||'').trim();if(!name&&!phone)continue;const k=phone||name;const o=m[k]||(m[k]={name:name||'—',phone,count:0,total:0,last:x.created_at});o.count++;o.total+=Number(x.total||0);if(new Date(x.created_at)>new Date(o.last))o.last=x.created_at;if(name)o.name=name;}return Object.entries(m).sort((a:any,b:any)=>b[1].total-a[1].total).slice(0,12) as any[];})();
-  const rptByType=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
-  const rptBySection=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
+  const rptNetType=netBreakdown(rptSales as any[],rptReturns as any[],(pid:any)=>categoryName(products.find((z:any)=>String(z.id)===String(pid))?.categoryId||'other'));
+  const rptNetSection=netBreakdown(rptSales as any[],rptReturns as any[],(pid:any)=>sectionName(products.find((z:any)=>String(z.id)===String(pid))?.gender||'unisex'));
+  const rptByType=rptNetType.rows as any[],rptBySection=rptNetSection.rows as any[];
   useEffect(()=>{ (async()=>{ try{ const i=await (desktop as any)?.pinInfo?.(); setHasPin(!!i?.hasPin); }catch{} })(); },[]);
   // باسورد لوحة الإدارة: بيتطلب قبل تعديل الفواتير وإلغائها وتطبيق الجرد
   async function askPin(what:string){
@@ -1270,7 +1287,7 @@ function App() {
         <h3>تقفيل الدرج — {zDate}</h3>
         <p className="muted" style={{marginTop:0}}>الحساب: رصيد أول اليوم + كاش المبيعات − مرتجعات الكاش − المصروفات المدفوعة من الدرج. المصروفات المدفوعة بتحويل/بطاقة أو من جيب صاحب المحل مش بتخصم من الدرج{zNonDrawerExp?(' — مستبعد اليوم '+money(zNonDrawerExp)):''}.</p>
         <div className="close-grid">
-          <div><span>المتوقع في الدرج (كاش)</span><b>{money(zExpectedCash)}</b><small>رصيد أول اليوم {money(zOpening)} + كاش المبيعات {money(zCashSales)} − مرتجعات كاش {money(zCashRefunds)} − مصروفات من الدرج {money(zDrawerExp)}</small></div>
+          <div><span>{zEstimate?'المتوقع التقديري في الدرج (كاش)':'المتوقع في الدرج (كاش)'}</span><b>{money(zExpectedCash)}</b>{zEstimate?<small className="low">تقديري: في {zUnknownRefunds?zUnknownRefunds+' مرتجع ':''}{zUnknownRefunds&&zUnknownExp?'و ':''}{zUnknownExp?'مصروفات ('+money(zUnknownExp)+') ':''}قديمة من غير تحديد مدفوعة منين (الدرج ولا غيره)، فمش محسوبة في الدرج. راجعها قبل ما تعتمد الفرق.</small>:null}<small>رصيد أول اليوم {money(zOpening)} + كاش المبيعات {money(zCashSales)} − مرتجعات كاش {money(zCashRefunds)} − مصروفات من الدرج {money(zDrawerExp)}</small></div>
           <label>رصيد أول اليوم في الدرج<input type="number" min="0" step="0.01" value={closeForm.opening} onChange={e=>setCloseForm(x=>({...x,opening:e.target.value}))} placeholder="0"/></label>
           <label>المبلغ المعدود فعليًا<input type="number" min="0" step="0.01" value={closeForm.counted} onChange={e=>setCloseForm(x=>({...x,counted:e.target.value}))} placeholder="اكتب اللي عدّيته"/></label>
           <div><span>الفرق</span><b className={zDiff===null?'':(Math.abs(zDiff)<0.01?'ok':'low')}>{zDiff===null?'—':money(zDiff)}</b><small>{zDiff===null?'':(Math.abs(zDiff)<0.01?'مطابق':(zDiff>0?'زيادة في الدرج':'عجز في الدرج'))}</small></div>
@@ -1284,8 +1301,8 @@ function App() {
       </div>
       <div className="z-split"><div className="z-panel"><h3>المبيعات حسب طريقة الدفع</h3>{Object.keys(zByPayment).length?Object.entries(zByPayment).map(([k,v])=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات في هذا اليوم.</p>}
         <h3>الأكثر مبيعًا اليوم</h3>{zTop.length?zTop.map(([name,qty])=><div className="z-line" key={name}><span>{name}</span><b>{qty} قطعة</b></div>):<p className="muted">لا توجد قطع مباعة.</p>}
-        <h3>المبيعات حسب النوع</h3>{zByType.length?zByType.map(([n,v])=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
-        <h3>المبيعات حسب القسم</h3>{zBySection.length?zBySection.map(([n,v])=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}</div>
+        <h3>المبيعات حسب النوع <small className="muted">(صافي بعد الخصومات والمرتجعات)</small></h3>{zByType.length?<>{zByType.map(([n,v])=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>)}<div className="z-line"><span><b>المجموع</b> (= مبيعات {money(zGross)} − مرتجعات {money(zRefunds)})</span><b>{money(zNetType.total)}</b></div></>:<p className="muted">لا توجد مبيعات.</p>}
+        <h3>المبيعات حسب القسم <small className="muted">(صافي بعد الخصومات والمرتجعات)</small></h3>{zBySection.length?<>{zBySection.map(([n,v])=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>)}<div className="z-line"><span><b>المجموع</b></span><b>{money(zNetSection.total)}</b></div></>:<p className="muted">لا توجد مبيعات.</p>}</div>
         <div className="z-panel"><h3>فواتير اليوم</h3><div className="stock-table"><div className="table-row table-head"><span>الفاتورة</span><span>العميل</span><span>الدفع</span><span>الإجمالي</span></div>
           {zSales.map(s=><div className="table-row" key={s.sale_id}><b>{s.receipt_number}</b><span>{s.customer_name||'—'}</span><span>{PAYMENT_LABELS[s.payment_method]||s.payment_method}</span><strong>{money(s.total)}</strong></div>)}
           {!zSales.length&&<div className="empty compact">لا توجد فواتير في هذا التاريخ.</div>}
@@ -1423,8 +1440,8 @@ function App() {
           <h3>حسب طريقة الدفع</h3>{rptPay.length?rptPay.map(([k,v]:any)=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
         </div>
         <div className="z-panel"><h3>أفضل العملاء</h3>{rptCustomers.length?<div className="stock-table"><div className="table-row table-head"><span>العميل</span><span>فواتير</span><span>الإجمالي</span></div>{rptCustomers.map(([k,v]:any)=><div className="table-row" key={k}><b>{v.name}<small className="model-code" dir="ltr">{v.phone||''}</small></b><span>{v.count}</span><strong>{money(v.total)}</strong></div>)}</div>:<p className="muted">مفيش فواتير عليها اسم عميل في الفترة دي.</p>}
-          <h3>حسب النوع</h3>{rptByType.length?rptByType.map(([n,v]:any)=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
-          <h3>حسب القسم</h3>{rptBySection.length?rptBySection.map(([n,v]:any)=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات.</p>}
+          <h3>حسب النوع <small className="muted">(صافي بعد الخصومات والمرتجعات)</small></h3>{rptByType.length?<>{rptByType.map(([n,v]:any)=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>)}<div className="z-line"><span><b>المجموع</b> (= مبيعات {money(rptGross)} − مرتجعات {money(rptRefunds)})</span><b>{money(rptNetType.total)}</b></div></>:<p className="muted">لا توجد مبيعات.</p>}
+          <h3>حسب القسم <small className="muted">(صافي بعد الخصومات والمرتجعات)</small></h3>{rptBySection.length?<>{rptBySection.map(([n,v]:any)=><div className="z-line" key={n}><span>{n}</span><b>{money(v)}</b></div>)}<div className="z-line"><span><b>المجموع</b></span><b>{money(rptNetSection.total)}</b></div></>:<p className="muted">لا توجد مبيعات.</p>}
         </div>
       </div>
     </section>:null}
