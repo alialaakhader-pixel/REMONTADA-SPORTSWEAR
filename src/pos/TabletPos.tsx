@@ -130,6 +130,11 @@ function App() {
   const [invEdits,setInvEdits]=useState([]);
   const [rptFrom,setRptFrom]=useState(()=>dateStr(-30)),[rptTo,setRptTo]=useState(()=>todayStr());
   const [rptRows,setRptRows]=useState<any[]|null>(null),[rptBusy,setRptBusy]=useState(false);
+  const [purForm,setPurForm]=useState({supplier:'',invoice_no:'',note:'',paid:''});
+  const [purLine,setPurLine]=useState({productId:'',variantId:'',qty:'1',cost:''});
+  const [purLines,setPurLines]=useState<any[]>([]);
+  const [purList,setPurList]=useState<any[]>([]);
+  const [costs,setCosts]=useState<Record<string,number>>({});
   const [light,setLight]=useState(()=>lsGet('remontada-pos-theme','light')!=='dark');
   const [counts,setCounts]=useState(()=>lsGet('remontada.pos.count',{}));
   const [countQuery,setCountQuery]=useState('');
@@ -163,7 +168,7 @@ function App() {
 
   function applySnapshot(s) {
     if(!s) return;
-    setProducts(s.products||[]); setStock(s.stock||{}); setPending(s.pending||0); setSales(s.sales||[]);setReturns(s.returns||[]);setExpenses(s.expenses||[]);setPayments(s.payments||[]);
+    setProducts(s.products||[]); setStock(s.stock||{}); setCosts(s.costs||{}); setPending(s.pending||0); setSales(s.sales||[]);setReturns(s.returns||[]);setExpenses(s.expenses||[]);setPayments(s.payments||[]);
   }
   async function loadPending(){ try{ setPendingEvents(await desktop?.pending?.()||[]); }catch{ setPendingEvents([]); } }
 
@@ -614,6 +619,34 @@ function App() {
   const rptCustomers=(()=>{const m:any={};for(const x of rptSales as any[]){const name=String(x.customer_name||'').trim(),phone=String(x.customer_phone||'').trim();if(!name&&!phone)continue;const k=phone||name;const o=m[k]||(m[k]={name:name||'—',phone,count:0,total:0,last:x.created_at});o.count++;o.total+=Number(x.total||0);if(new Date(x.created_at)>new Date(o.last))o.last=x.created_at;if(name)o.name=name;}return Object.entries(m).sort((a:any,b:any)=>b[1].total-a[1].total).slice(0,12) as any[];})();
   const rptByType=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
   const rptBySection=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
+  async function loadPurchases(){ try{ const rows=await (desktop as any)?.purchases?.({limit:100}); setPurList(Array.isArray(rows)?rows:[]); }catch{ setPurList([]); } }
+  useEffect(()=>{ if(tab==='purchases') void loadPurchases(); },[tab]);
+  const purTotal=purLines.reduce((n,l)=>n+Number(l.qty)*Number(l.cost),0);
+  function addPurLine(){
+    const p=products.find(z=>String(z.id)===String(purLine.productId));
+    const v=(p?.variants||[]).find(z=>String(z.id)===String(purLine.variantId));
+    if(!p||!v){setMessage('اختار الصنف والمقاس.');return;}
+    const qty=Math.floor(Number(purLine.qty)||0);
+    if(qty<=0){setMessage('اكتب كمية صحيحة.');return;}
+    const cost=purLine.cost===''?Number((costs as any)[p.id+':'+v.id]||p.basePrice||0):Number(purLine.cost);
+    if(!Number.isFinite(cost)||cost<0){setMessage('اكتب سعر شراء صحيح.');return;}
+    setPurLines(ls=>[...ls,{product_id:String(p.id),variant_id:String(v.id),product_title:p.title,variant_label:[v.size,v.colorName].filter(Boolean).join(' / ')||'بدون مقاس',qty,cost}]);
+    setPurLine({productId:'',variantId:'',qty:'1',cost:''});
+  }
+  async function savePurchaseNow(){
+    if(!purForm.supplier.trim()){setMessage('اكتب اسم المورد.');return;}
+    if(!purLines.length){setMessage('ضيف صنف واحد على الأقل.');return;}
+    setBusy(true);
+    try{
+      const snap=await (desktop as any).savePurchase({supplier:purForm.supplier,invoice_no:purForm.invoice_no,note:purForm.note,paid:Number(purForm.paid||0),items:purLines.map(l=>({product_id:l.product_id,variant_id:l.variant_id,product_title:l.product_title,variant_label:l.variant_label,quantity:l.qty,cost:l.cost}))});
+      applySnapshot(snap);
+      setPurForm({supplier:'',invoice_no:'',note:'',paid:''});setPurLines([]);
+      await loadPurchases();
+      if(session&&navigator.onLine){const ok=await syncPending(session);setMessage(ok?'تم حفظ فاتورة الشراء وزاد المخزون واتزامن مع الموقع.':'تم حفظ الفاتورة محليًا والمزامنة معلقة.');}
+      else setMessage('تم حفظ الفاتورة محليًا وزاد المخزون، وهتتزامن مع الموقع لما النت يرجع.');
+    }catch(err){setMessage(err.message||'تعذر حفظ فاتورة الشراء');}
+    finally{setBusy(false);}
+  }
   function rptLabel(){ const f=(d:string)=>new Date(d+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'}); if(rptFrom&&rptTo) return rptFrom===rptTo?'يوم '+f(rptFrom):'من '+f(rptFrom)+' إلى '+f(rptTo); if(rptFrom) return 'من '+f(rptFrom); if(rptTo) return 'لحد '+f(rptTo); return 'كل الفترات'; }
   function exportReportCsv(){
     const rows:any[]=[['تقرير',rptLabel()],[],['عدد الفواتير',rptSales.length],['إجمالي المبيعات',rptGross],['الخصومات',rptDisc],['المرتجعات',rptRefunds],['المصروفات',rptExp],['الصافي',rptGross-rptRefunds-rptExp],['عدد القطع',rptPieces],['متوسط الفاتورة',Math.round(rptAvg*100)/100],[],['طريقة الدفع','الإجمالي']];
@@ -841,6 +874,7 @@ function App() {
       <button className={tab==='invoices'?'active':''} onClick={()=>setTab('invoices')}>الفواتير</button>
       <button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button>
       <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
+      <button className={tab==='purchases'?'active':''} onClick={()=>setTab('purchases')}><Boxes size={17}/> فواتير الشراء</button>
       <button className={tab==='analytics'?'active':''} onClick={()=>setTab('analytics')}><BarChart3 size={17}/> التقارير</button>
       <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
       <button className={tab==='count'?'active':''} onClick={()=>setTab('count')}><Boxes size={17}/> الجرد</button>
@@ -1007,6 +1041,34 @@ function App() {
           <button className="primary" onClick={backupNow}><Download size={15}/> نسخة احتياطية الآن (نسخة كاملة من بيانات الجهاز)</button>
           <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وحركات المزامنة.</p>
         </div>
+      </div>
+    </section>:null}
+    {tab==='purchases'?<section className="stock-page">
+      <div className="section-head"><div><h2>فواتير الشراء من الموردين</h2><p>سجّل اللي اشتريته من المورد: المخزون بيزيد أوتوماتيك، وسعر الشراء بيتحفظ لكل صنف عشان تقرير المكسب بعد كده.</p></div></div>
+      <div className="z-panel">
+        <div className="close-grid">
+          <label>المورد<input value={purForm.supplier} onChange={e=>setPurForm(x=>({...x,supplier:e.target.value}))} placeholder="اسم المورد"/></label>
+          <label>رقم الفاتورة<input value={purForm.invoice_no} onChange={e=>setPurForm(x=>({...x,invoice_no:e.target.value}))} placeholder="مثال: 1145"/></label>
+          <label>مدفوع للمورد<input type="number" min="0" step="0.01" value={purForm.paid} onChange={e=>setPurForm(x=>({...x,paid:e.target.value}))} placeholder="0"/></label>
+          <label>ملاحظة<input value={purForm.note} onChange={e=>setPurForm(x=>({...x,note:e.target.value}))} placeholder="مثال: بضاعة الصيف"/></label>
+        </div>
+        <div className="coupon-row">
+          <select value={purLine.productId} onChange={e=>setPurLine(x=>({...x,productId:e.target.value,variantId:''}))}><option value="">اختار الصنف</option>{products.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select>
+          <select value={purLine.variantId} onChange={e=>setPurLine(x=>({...x,variantId:e.target.value}))}><option value="">المقاس/اللون</option>{(products.find(p=>String(p.id)===String(purLine.productId))?.variants||[]).map(v=><option key={v.id} value={v.id}>{[v.size,v.colorName].filter(Boolean).join(' / ')||'بدون مقاس'}</option>)}</select>
+          <input type="number" min="1" step="1" value={purLine.qty} onChange={e=>setPurLine(x=>({...x,qty:e.target.value}))} placeholder="الكمية"/>
+          <input type="number" min="0" step="0.01" value={purLine.cost} onChange={e=>setPurLine(x=>({...x,cost:e.target.value}))} placeholder={purLine.productId&&purLine.variantId?('سعر الشراء '+(costs[purLine.productId+':'+purLine.variantId]??'')):'سعر الشراء'}/>
+          <button type="button" className="ghost" onClick={addPurLine}>إضافة صنف</button>
+        </div>
+        {purLines.length?<div className="stock-table pur-table"><div className="table-row table-head"><span>الصنف</span><span>الكمية</span><span>سعر الشراء</span><span>الإجمالي</span><span>حذف</span></div>
+          {purLines.map((l,i)=><div className="table-row" key={i}><b>{l.product_title}<small className="model-code">{l.variant_label}</small></b><span>{l.qty}</span><span>{money(l.cost)}</span><strong>{money(Number(l.qty)*Number(l.cost))}</strong><button className="ghost danger" style={{padding:'4px 10px',fontSize:11,height:28,minHeight:0}} onClick={()=>setPurLines(ls=>ls.filter((x,n)=>n!==i))}>حذف</button></div>)}
+        </div>:<p className="muted">لسه مفيش أصناف في الفاتورة.</p>}
+        <div className="z-line"><span>إجمالي الفاتورة</span><b>{money(purTotal)}</b></div>
+        <button className="primary" disabled={busy||!purLines.length||!purForm.supplier.trim()} onClick={savePurchaseNow}>حفظ فاتورة الشراء (زيادة المخزون)</button>
+      </div>
+      <div className="z-panel" style={{marginTop:16}}><h3>فواتير الشراء المحفوظة</h3>
+        {purList.length?<div className="stock-table pur-hist"><div className="table-row table-head"><span>المورد</span><span>رقم الفاتورة</span><span>التاريخ</span><span>الإجمالي</span><span>مدفوع</span></div>
+          {purList.slice(0,40).map((r:any)=><div className="table-row" key={r.purchase_id}><b>{r.supplier}<small className="model-code">{(r.items||[]).length} صنف</small></b><span>{r.invoice_no||'—'}</span><span>{new Date(r.created_at).toLocaleDateString('ar-EG')}</span><strong>{money(r.total)}</strong><span>{money(r.paid)}</span></div>)}
+        </div>:<p className="muted">مفيش فواتير شراء مسجلة على الجهاز ده لحد الآن.</p>}
       </div>
     </section>:null}
     {tab==='analytics'?<section className="stock-page">

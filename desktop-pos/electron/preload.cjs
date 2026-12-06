@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('remontadaDesktop', {
   setSaleDiscount: (payload) => ipcRenderer.invoke('pos:set-sale-discount', payload),
   saleEdits: (saleId) => ipcRenderer.invoke('pos:sale-edits', saleId),
   invoices: (opts) => ipcRenderer.invoke('pos:invoices', opts),
+  savePurchase: (payload) => ipcRenderer.invoke('pos:save-purchase', payload),
+  purchases: (opts) => ipcRenderer.invoke('pos:purchases', opts),
   saveClosing: (payload) => ipcRenderer.invoke('pos:save-closing', payload),
   queueInvoiceEdit: (payload) => ipcRenderer.invoke('pos:queue-invoice-edit', payload),
   closings: (opts) => ipcRenderer.invoke('pos:closings', opts),

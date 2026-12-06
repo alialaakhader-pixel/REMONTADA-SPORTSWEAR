@@ -88,6 +88,22 @@ function initDb() {
       actor TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
     );
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS purchases (
+      purchase_id TEXT PRIMARY KEY, supplier TEXT NOT NULL, invoice_no TEXT NOT NULL DEFAULT '',
+      total REAL NOT NULL DEFAULT 0, paid REAL NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS purchase_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id TEXT NOT NULL, product_id TEXT NOT NULL,
+      variant_id TEXT NOT NULL, product_title TEXT NOT NULL DEFAULT '', variant_label TEXT NOT NULL DEFAULT '',
+      quantity INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS variant_costs (
+      product_id TEXT NOT NULL, variant_id TEXT NOT NULL, cost REAL NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL, PRIMARY KEY(product_id,variant_id)
+    );
+  `);
 }
 function withItems(rows) {
   if (!rows.length) return rows;
@@ -109,6 +125,8 @@ function snapshot() {
   for (const row of db.prepare('SELECT product_id,variant_id,quantity,sku FROM variants').all()) {
     stock[row.product_id + ':' + row.variant_id] = { quantity: row.quantity, sku: row.sku };
   }
+  const costs = {};
+  for (const row of db.prepare('SELECT product_id,variant_id,cost FROM variant_costs').all()) costs[row.product_id + ':' + row.variant_id] = row.cost;
   const pending = db.prepare('SELECT count(*) AS n FROM sync_queue WHERE synced=0').get().n;
   // آخر 400 يوم فقط في الذاكرة للسرعة؛ الأقدم متاح عبر pos:month-history ومحفوظ كاملاً في SQLite
   const since = new Date(Date.now() - 400 * 86400000).toISOString();
@@ -117,7 +135,7 @@ function snapshot() {
   const expenses = db.prepare('SELECT * FROM expenses WHERE created_at >= ? ORDER BY created_at DESC').all(since);
   const movements = db.prepare('SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 200').all();
   const payments = db.prepare('SELECT * FROM customer_payments WHERE created_at >= ? ORDER BY created_at DESC').all(since);
-  return { products, stock, pending, sales, returns, expenses, movements, payments, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
+  return { products, stock, pending, sales, returns, expenses, movements, payments, costs, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
 }
 ipcMain.handle('pos:init', () => snapshot());
 ipcMain.handle('pos:month-history', (_e, { start, end }) => {
@@ -139,6 +157,48 @@ ipcMain.handle('pos:invoices', (_e, opts = {}) => {
   const lim = Math.min(1000, Math.max(1, Number(limit) || 300));
   const sql = 'SELECT * FROM sales' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT ' + lim;
   return withItems(db.prepare(sql).all(...args));
+});
+// فاتورة شراء من المورد: بتزود المخزون وبتسجّل سعر الشراء لكل صنف (كل ده محلي + حركة توريد للمخزون المركزي)
+ipcMain.handle('pos:save-purchase', (_e, p = {}) => {
+  initDb();
+  const items = Array.isArray(p.items) ? p.items : [];
+  if (!items.length) throw new Error('ضيف صنف واحد على الأقل للفاتورة');
+  const supplier = String(p.supplier || '').trim();
+  if (!supplier) throw new Error('اكتب اسم المورد');
+  const purchase_id = String(p.purchase_id || randomUUID());
+  const created_at = new Date().toISOString();
+  const invoiceNo = String(p.invoice_no || '').trim().slice(0, 60);
+  const tx = db.transaction(() => {
+    let total = 0;
+    for (const it of items) {
+      const qty = Math.max(1, Math.trunc(Number(it.quantity) || 0));
+      const cost = Math.max(0, Number(it.cost) || 0);
+      const pid = String(it.product_id), vid = String(it.variant_id);
+      const row = db.prepare('SELECT quantity FROM variants WHERE product_id=? AND variant_id=?').get(pid, vid);
+      if (!row) throw new Error('الصنف غير موجود في قاعدة البيانات المحلية: ' + String(it.product_title || ''));
+      total += qty * cost;
+      db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(qty, pid, vid);
+      db.prepare('INSERT INTO purchase_items(purchase_id,product_id,variant_id,product_title,variant_label,quantity,cost) VALUES(?,?,?,?,?,?,?)')
+        .run(purchase_id, pid, vid, String(it.product_title || ''), String(it.variant_label || ''), qty, cost);
+      db.prepare('INSERT INTO stock_movements(movement_id,product_id,variant_id,quantity_delta,movement_type,note,created_at) VALUES(?,?,?,?,?,?,?)')
+        .run(randomUUID(), pid, vid, qty, 'purchase', 'فاتورة شراء' + (invoiceNo ? ' ' + invoiceNo : '') + ' من ' + supplier, created_at);
+      db.prepare('INSERT INTO variant_costs(product_id,variant_id,cost,updated_at) VALUES(?,?,?,?) ON CONFLICT(product_id,variant_id) DO UPDATE SET cost=excluded.cost,updated_at=excluded.updated_at')
+        .run(pid, vid, cost, created_at);
+      const evId = randomUUID();
+      db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+        .run(evId, 'restock', JSON.stringify({ event_id: evId, product_id: pid, variant_id: vid, quantity_delta: qty, note: 'فاتورة شراء' + (invoiceNo ? ' ' + invoiceNo : '') }), created_at);
+    }
+    db.prepare('INSERT INTO purchases(purchase_id,supplier,invoice_no,total,paid,note,created_at) VALUES(?,?,?,?,?,?,?)')
+      .run(purchase_id, supplier, invoiceNo, Math.round(total * 100) / 100, Math.max(0, Number(p.paid) || 0), String(p.note || '').slice(0, 300), created_at);
+  });
+  tx();
+  return snapshot();
+});
+ipcMain.handle('pos:purchases', (_e, p = {}) => {
+  initDb();
+  const lim = Math.min(300, Math.max(1, Number((p || {}).limit) || 60));
+  return db.prepare('SELECT * FROM purchases ORDER BY created_at DESC LIMIT ' + lim).all()
+    .map(r => ({ ...r, items: db.prepare('SELECT * FROM purchase_items WHERE purchase_id=? ORDER BY id').all(r.purchase_id) }));
 });
 ipcMain.handle('pos:save-closing', (_e, p = {}) => {
   initDb();
