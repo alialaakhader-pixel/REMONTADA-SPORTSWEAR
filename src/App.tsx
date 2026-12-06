@@ -1678,8 +1678,8 @@ function HomeView({
         </div>
         <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-[#061026]/55 px-1.5 backdrop-blur-sm sm:bottom-4">
           {heroSlides.map((slide, index) => (
-            <button key={slide.title} aria-label={`الشريحة ${index + 1}`} onClick={() => setHeroIndex(index)} className="flex h-11 items-center px-1.5 sm:h-9">
-              <span className={`block h-3 rounded-full transition-all sm:h-2.5 ${heroIndex === index ? 'w-10 bg-sky-400 sm:w-9' : 'w-3 bg-white/60 sm:w-2.5'}`} />
+            <button key={slide.title} aria-label={`الشريحة ${index + 1}`} onClick={() => setHeroIndex(index)} className="flex h-11 items-center px-1.5 md:h-9">
+              <span className={`block h-3 rounded-full transition-all md:h-2.5 ${heroIndex === index ? 'w-10 bg-sky-400 md:w-9' : 'w-3 bg-white/60 md:w-2.5'}`} />
             </button>
           ))}
         </div>
@@ -1912,22 +1912,22 @@ function ProductCard({
 
           <div className="absolute top-3 right-3 flex flex-col gap-1.5">
             {totalStock > 0 && totalStock <= 5 && (
-              <span className="rounded-lg border border-amber-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] sm:text-[10px] font-black text-amber-300">
+              <span className="rounded-lg border border-amber-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-amber-300">
                 باقي {totalStock} فقط!
               </span>
             )}
             {totalStock > 5 && (
-              <span className="rounded-lg border border-emerald-400/40 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] sm:text-[10px] font-bold text-emerald-300">
+              <span className="rounded-lg border border-emerald-400/40 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-bold text-emerald-300">
                 متاح {totalStock} قطعة
               </span>
             )}
             {isNew && (
-              <span className="rounded-lg border border-sky-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] sm:text-[10px] font-black text-sky-300">
+              <span className="rounded-lg border border-sky-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-sky-300">
                 جديد
               </span>
             )}
             {isBestseller && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] sm:text-[10px] font-black text-[#0A192F]">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-[#0A192F]">
                 <Zap className="h-3 w-3" />
                 الأكثر مبيعًا
               </span>
@@ -1941,13 +1941,13 @@ function ProductCard({
               </span>
             )}
             {ratingStats.count > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-lg border border-[#0066FF]/50 bg-[#0A192F]/90 px-2 py-0.5 text-[11px] sm:text-[10px] font-extrabold text-[#0066FF]">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-[#0066FF]/50 bg-[#0A192F]/90 px-2 py-0.5 text-[11px] md:text-[10px] font-extrabold text-[#0066FF]">
                 <Star className="h-3 w-3 fill-[#0066FF]" />
                 <span>{ratingStats.avg} ({ratingStats.count})</span>
               </span>
             )}
             {totalStock === 0 && (
-              <span className="rounded-lg border border-white/30 bg-[#0A192F]/90 px-2.5 py-0.5 text-[11px] sm:text-[10px] font-bold text-[#A0AEC0]">
+              <span className="rounded-lg border border-white/30 bg-[#0A192F]/90 px-2.5 py-0.5 text-[11px] md:text-[10px] font-bold text-[#A0AEC0]">
                 نفد المخزون
               </span>
             )}
