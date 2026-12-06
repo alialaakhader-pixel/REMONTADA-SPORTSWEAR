@@ -723,6 +723,90 @@ ipcMain.handle('pos:backup-export', async () => {
   fs.writeFileSync(filePath, JSON.stringify(dump, null, 2), 'utf-8');
   return { path: filePath };
 });
+// تصفير البيانات: نسخة احتياطية كاملة الأول (باسم فيه التاريخ والوقت)، وبعدها مسح الحركة المالية فقط
+ipcMain.handle('pos:reset-data', async (_e, scope = {}) => {
+  initDb();
+  const sc = {
+    sales: scope.sales !== false,
+    returns: scope.returns !== false,
+    expenses: scope.expenses !== false,
+    closings: scope.closings !== false,
+    products: !!scope.products,
+    purchases: !!scope.purchases,
+  };
+  const win = BrowserWindow.getAllWindows()[0];
+  const now = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const stamp = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()) + '_' + p2(now.getHours()) + '-' + p2(now.getMinutes());
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'نسخة احتياطية كاملة قبل تصفير البيانات',
+    defaultPath: `remontada-pos-backup-${stamp}.json`,
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (canceled || !filePath) return { canceled: true };
+  const dump = {
+    exported_at: now.toISOString(),
+    app: 'REMONTADA POS',
+    reason: 'backup before reset',
+    products: db.prepare('SELECT * FROM products').all(),
+    variants: db.prepare('SELECT * FROM variants').all(),
+    sales: db.prepare('SELECT * FROM sales').all(),
+    sale_items: db.prepare('SELECT * FROM sale_items').all(),
+    returns: db.prepare('SELECT * FROM returns').all(),
+    expenses: db.prepare('SELECT * FROM expenses').all(),
+    stock_movements: db.prepare('SELECT * FROM stock_movements').all(),
+    customer_payments: db.prepare('SELECT * FROM customer_payments').all(),
+    purchases: db.prepare('SELECT * FROM purchases').all(),
+    purchase_items: db.prepare('SELECT * FROM purchase_items').all(),
+    variant_costs: db.prepare('SELECT * FROM variant_costs').all(),
+    closings: db.prepare('SELECT * FROM closings').all(),
+    sale_edits: db.prepare('SELECT * FROM sale_edits').all(),
+    sync_queue: db.prepare('SELECT * FROM sync_queue').all(),
+  };
+  fs.writeFileSync(filePath, JSON.stringify(dump, null, 2), 'utf-8');
+  const cleared = [];
+  const countOf = (sql) => { try { return db.prepare(sql).get().n; } catch { return 0; } };
+  const tx = db.transaction(() => {
+    if (sc.sales) {
+      cleared.push({ label: 'فواتير المبيعات', count: countOf('SELECT count(*) n FROM sales') });
+      cleared.push({ label: 'دفعات العملاء', count: countOf('SELECT count(*) n FROM customer_payments') });
+      db.prepare('DELETE FROM sale_items').run();
+      db.prepare('DELETE FROM sales').run();
+      db.prepare('DELETE FROM sale_edits').run();
+      db.prepare('DELETE FROM customer_payments').run();
+      db.prepare("DELETE FROM sync_queue WHERE event_type IN ('sale','invoice_edit')").run();
+    }
+    if (sc.returns) {
+      cleared.push({ label: 'المرتجعات', count: countOf('SELECT count(*) n FROM returns') });
+      db.prepare('DELETE FROM returns').run();
+      db.prepare("DELETE FROM sync_queue WHERE event_type='return'").run();
+    }
+    if (sc.expenses) {
+      cleared.push({ label: 'المصروفات', count: countOf('SELECT count(*) n FROM expenses') });
+      db.prepare('DELETE FROM expenses').run();
+      db.prepare("DELETE FROM sync_queue WHERE event_type='expense'").run();
+    }
+    if (sc.closings) {
+      cleared.push({ label: 'تقفيل اليوم والشهر', count: countOf('SELECT count(*) n FROM closings') });
+      db.prepare('DELETE FROM closings').run();
+    }
+    if (sc.purchases) {
+      cleared.push({ label: 'فواتير الشراء', count: countOf('SELECT count(*) n FROM purchases') });
+      db.prepare('DELETE FROM purchase_items').run();
+      db.prepare('DELETE FROM purchases').run();
+      db.prepare('DELETE FROM variant_costs').run();
+    }
+    if (sc.products) {
+      cleared.push({ label: 'المنتجات والمقاسات', count: countOf('SELECT count(*) n FROM products') });
+      db.prepare('DELETE FROM stock_movements').run();
+      db.prepare('DELETE FROM variants').run();
+      db.prepare('DELETE FROM products').run();
+      db.prepare("DELETE FROM sync_queue WHERE event_type IN ('product_upsert','restock','adjustment')").run();
+    }
+  });
+  tx();
+  return { path: filePath, cleared, scope: sc, snapshot: snapshot() };
+});
 // استرجاع نسخة احتياطية: بتاخد نسخة أمان من الوضع الحالي الأول، وبعدين ترجّع البيانات
 const BACKUP_TABLES = ['products','variants','sales','sale_items','returns','expenses','stock_movements','customer_payments','sync_queue','purchases','purchase_items','variant_costs','closings','sale_edits'];
 // طابور المزامنة مش بنرجعه: الحركات القديمة اترفعت خلاص للسيرفر، ورجوعها كان ممكن يزوّد المبيعات مرتين

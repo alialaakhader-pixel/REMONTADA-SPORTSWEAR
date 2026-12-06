@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createWebSupabaseClient } from './webSupabase';
 import { browserDesktop } from './browserDesktop';
-import { ShoppingCart, Package, RefreshCw, LogOut, Plus, Minus, Search, Printer, AlertCircle, CheckCircle2, Boxes, Wifi, WifiOff, CloudUpload, Tag, Users, BarChart3, Settings, Share2, Download, Banknote } from 'lucide-react';
+import { ShoppingCart, Package, RefreshCw, LogOut, Plus, Minus, Search, Printer, AlertCircle, CheckCircle2, Boxes, Wifi, WifiOff, CloudUpload, Tag, Users, BarChart3, Settings, Share2, Download, Banknote, Trash2 } from 'lucide-react';
 import './pos.css';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
@@ -262,6 +262,7 @@ function App() {
   const [retExtra,setRetExtra]=useState<any[]>([]);
   const [returnForm,setReturnForm]=useState({saleId:'',itemIndex:'0',quantity:'1',refund:'',reason:'استرجاع',restock:true,refund_method:'cash'});
   const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:'',paid_from:'drawer'});
+  const [resetOpen,setResetOpen]=useState(false),[resetWord,setResetWord]=useState(''),[resetScope,setResetScope]=useState<any>({sales:true,returns:true,expenses:true,closings:true,purchases:false,products:false});
   const [sales,setSales]=useState([]),[returns,setReturns]=useState([]),[expenses,setExpenses]=useState([]),[payments,setPayments]=useState([]);
   // الترقيات الجديدة
   const [catFilter,setCatFilter]=useState('all');
@@ -764,6 +765,35 @@ function App() {
       await exportTextFile('remontada-pos-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({exported_at:new Date().toISOString(),app:'REMONTADA POS',...data},null,2));
     } catch(err){ setMessage(err.message||'تعذر إنشاء النسخة الاحتياطية'); }
   }
+
+  async function doReset(){
+    if(resetWord.trim()!=='تصفير'){setMessage('اكتب كلمة «تصفير» بالظبط للتأكيد.');return;}
+    setBusy(true);
+    try{
+      const bridge=window.remontadaDesktop;
+      let backupPath='';let cleared:any[]=[];
+      if(bridge?.resetData){
+        const res:any=await bridge.resetData(resetScope);
+        if(res?.canceled){setMessage('اتلغى التصفير — لازم تختار مكان النسخة الاحتياطية الأول.');setBusy(false);return;}
+        backupPath=res?.path||'';cleared=res?.cleared||[];
+        if(res?.snapshot)applySnapshot(res.snapshot);
+      } else {
+        const data=await (desktop as any).exportData?.();
+        const d=new Date(),p2=(n:number)=>String(n).padStart(2,'0');
+        const stamp=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'_'+p2(d.getHours())+'-'+p2(d.getMinutes());
+        await exportTextFile('remontada-pos-backup-'+stamp+'.json',JSON.stringify({exported_at:d.toISOString(),app:'REMONTADA POS',...(data||{})},null,2));
+        const res:any=await (desktop as any).resetData?.(resetScope);
+        cleared=res?.cleared||[];
+        if(res?.snapshot)applySnapshot(res.snapshot);
+      }
+      const lines=cleared.filter(x=>x.count>0).map(x=>x.label+': '+x.count).join(' · ');
+      setResetOpen(false);setResetWord('');
+      setMessage('تم التصفير. النسخة الاحتياطية محفوظة في: '+(backupPath||'ملف على الجهاز')+' — اللي اتمسح: '+(lines||'مفيش حاجة كانت متسجلة')+'. ملاحظة: بيانات الموقع (المتجر والتقارير المركزية) ما اتمسحتش.');
+      try{await loadPending();}catch{}
+    }catch(err:any){setMessage(err?.message||'تعذر تصفير البيانات');}
+    finally{setBusy(false);}
+  }
+
 
   async function loadPrinters() {
     try {
@@ -1472,6 +1502,11 @@ function App() {
           {hasPin?<button className="ghost" onClick={clearPinNow}>إزالة الباسورد</button>:null}
           <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وفواتير الشراء وحركات المزامنة. الاسترجاع بياخد نسخة أمان من الوضع الحالي الأول.</p>
         </div>
+        <div className="z-panel"><h3>تصفير البيانات</h3>
+          <p className="muted">بيمسح حركة الفلوس (فواتير ومرتجعات ومصروفات وتقفيل) عشان أرقام اليوم والشهر ترجع صفر. بياخد نسخة احتياطية كاملة الأول في ملف إنت بتختار مكانه. المنتجات والمخزون والأسعار والأقسام وإعدادات الجهاز بتفضل زي ما هي.</p>
+          <button className="ghost danger" onClick={()=>{setResetWord('');setResetOpen(true);}}><Trash2 size={15}/> تصفير البيانات</button>
+          <p className="muted">اللي بيتمسح على الجهاز ده بس — المتجر والتقارير المركزية على الموقع مش بيتأثروا من هنا.</p>
+        </div>
       </div>
     </section>:null}
     {tab==='taxo'?<section className="stock-page" data-t={taxoTick}>
@@ -1652,6 +1687,18 @@ function App() {
       </div>
       <div className="modal-actions"><button className="ghost" type="button" onClick={()=>setManageOpen(false)}>إلغاء</button><button className="primary" type="submit">حفظ ومزامنة مع الموقع</button></div>
     </form></div>:null}
+    {resetOpen?<div className="modal-backdrop"><div className="modal">
+      <h3>تصفير البيانات</h3>
+      <p className="muted">هيتعمل نسخة احتياطية كاملة الأول في ملف تختار مكانه. لو ألغيت النسخة، التصفير مش هيحصل.</p>
+      <div className="reset-scope">
+        {[['sales','فواتير المبيعات ودفعات العملاء'],['returns','المرتجعات'],['expenses','المصروفات'],['closings','تقفيل اليوم والشهر'],['purchases','فواتير الشراء وتكاليف البضاعة'],['products','المنتجات والمخزون (هيرجعوا من الموقع عند أول مزامنة)']].map(([k,label])=>(
+          <label className="check-line" key={k}><input type="checkbox" checked={!!(resetScope as any)[k]} onChange={e=>setResetScope((x:any)=>({...x,[k]:e.target.checked}))}/> {label}</label>))}
+      </div>
+      <p className="muted">اكتب كلمة «تصفير» للتأكيد</p>
+      <input value={resetWord} onChange={e=>setResetWord(e.target.value)} placeholder="تصفير"/>
+      <p className="muted">تنبيه: ده بيصفّر بيانات الجهاز بس. التقارير المركزية والمتجر على الموقع مش بيتأثروا من الشاشة دي.</p>
+      <div className="modal-actions"><button type="button" className="ghost" onClick={()=>setResetOpen(false)}>إلغاء</button><button type="button" className="primary" disabled={busy||resetWord.trim()!=='تصفير'} onClick={doReset}>اعمل نسخة احتياطية وصفّر</button></div>
+    </div></div>:null}
     <div className="print-receipt">{lastReceipt&&<>
       <h2>REMONTADA</h2><div>فاتورة {lastReceipt.receiptNumber}</div><div>{lastReceipt.date}</div>
       {lastReceipt.customerName&&<div>العميل: {lastReceipt.customerName} {lastReceipt.customerPhone}</div>}

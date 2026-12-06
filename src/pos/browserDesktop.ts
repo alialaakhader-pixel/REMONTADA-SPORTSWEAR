@@ -57,6 +57,21 @@ const browserDesktop={
  addExpense:(p)=>update(s=>{const e={...copy(p),paid_from:String(p.paid_from||'drawer'),created_at:now()};s.expenses.unshift(e);s.queue.push({event_id:p.event_id,event_type:'expense',payload:copy(p),created_at:now(),synced:false});return s;}),
  // تسديدات الآجل: محلية فقط على الجهاز — لا تدخل قائمة المزامنة حتى لا توقفها (الخادم لا يدعم نوع حركة جديد)
  addCustomerPayment:(p)=>update(s=>{const sale=s.sales.find(x=>x.sale_id===p.sale_id);if(!sale)throw Error('الفاتورة غير موجودة على هذا الجهاز');const paid=s.payments.filter(x=>x.sale_id===p.sale_id).reduce((n,x)=>n+Number(x.amount||0),0);const outstanding=Number(sale.total||0)-paid;if(Number(p.amount)<=0||Number(p.amount)>outstanding)throw Error('مبلغ التسديد غير صحيح — المتبقي: '+outstanding);s.payments.unshift({payment_id:p.payment_id,sale_id:p.sale_id,amount:Number(p.amount),note:String(p.note||''),created_at:now()});return s;}),
- exportData:async()=>copy(await read())
+ exportData:async()=>copy(await read()),
+ resetData:async(scope={})=>{
+   const sc={sales:scope.sales!==false,returns:scope.returns!==false,expenses:scope.expenses!==false,closings:scope.closings!==false,products:!!scope.products,purchases:!!scope.purchases};
+   let cleared=[];
+   const out=await update(s=>{
+     cleared=[];
+     if(sc.sales){cleared.push({label:'فواتير المبيعات',count:(s.sales||[]).length});cleared.push({label:'دفعات العملاء',count:(s.payments||[]).length});s.sales=[];s.payments=[];s.edits=[];s.queue=(s.queue||[]).filter(e=>e.event_type!=='sale'&&e.event_type!=='invoice_edit');}
+     if(sc.returns){cleared.push({label:'المرتجعات',count:(s.returns||[]).length});s.returns=[];s.queue=(s.queue||[]).filter(e=>e.event_type!=='return');}
+     if(sc.expenses){cleared.push({label:'المصروفات',count:(s.expenses||[]).length});s.expenses=[];s.queue=(s.queue||[]).filter(e=>e.event_type!=='expense');}
+     if(sc.closings){cleared.push({label:'تقفيل اليوم والشهر',count:(s.closings||[]).length});s.closings=[];}
+     if(sc.purchases){cleared.push({label:'فواتير الشراء',count:(s.purchases||[]).length});s.purchases=[];s.costs={};}
+     if(sc.products){cleared.push({label:'المنتجات والمقاسات',count:(s.products||[]).length});s.products=[];s.stock={};s.movements=[];s.queue=(s.queue||[]).filter(e=>!['product_upsert','restock','adjustment'].includes(e.event_type));}
+     return s;
+   });
+   return {path:'',cleared,scope:sc,snapshot:out};
+ }
 };
 export {browserDesktop};
