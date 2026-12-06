@@ -328,8 +328,8 @@ ipcMain.handle('pos:create-sale', (_e, payload) => {
     }
     db.prepare('INSERT INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,created_at,synced) VALUES(?,?,?,?,?,?,?,0)')
       .run(payload.sale_id,payload.receipt_number,payload.subtotal,payload.discount,payload.total,payload.payment_method,new Date().toISOString());
-    const insertItem = db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?,?,?)');
-    for (const item of payload.items) insertItem.run(payload.sale_id,String(item.product_id),String(item.variant_id),item.product_title,item.variant_label,Number(item.quantity),Number(item.unit_price),Number(item.quantity)*Number(item.unit_price));
+    const insertItem = db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount) VALUES(?,?,?,?,?,?,?,?,?)');
+    for (const item of payload.items) insertItem.run(payload.sale_id,String(item.product_id),String(item.variant_id),item.product_title,item.variant_label,Number(item.quantity),Number(item.unit_price),Number(item.quantity)*Number(item.unit_price),Math.max(0,Number(item.item_discount||0)));
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
       .run(payload.event_id,'sale',JSON.stringify(payload),new Date().toISOString());
   });

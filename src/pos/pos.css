@@ -274,3 +274,8 @@ html.light .palette{background:#f4f8fc;border-color:#d5e0ec}html.light .swatch{b
 .upd-bar{height:20px;background:#ffffff40;border-radius:10px;margin-top:6px;position:relative;overflow:hidden;min-width:220px}
 .upd-bar i{position:absolute;inset:0 auto 0 0;background:#fff;border-radius:10px}
 .upd-bar small{position:relative;text-align:center;color:#0f4f49;font-weight:700;line-height:20px;margin:0}
+
+.line-disc{width:100%;margin-top:4px;padding:5px 8px;font-size:12px;border:1px dashed #94a3b8;border-radius:8px;background:transparent;color:inherit}
+.was{opacity:.55;font-size:12px;margin-inline-end:6px}
+.line-disc-note{color:#0d9488;font-weight:700}
+.ret-search{grid-column:1/-1}
