@@ -154,6 +154,9 @@ const waNumber=(raw:string)=>{let d=String(raw||'').replace(/\D/g,'');if(d.start
 /* ===== تحديث البرنامج: إشعار + زر «تحديث» (ويندوز: تنزيل وتثبيت — أندرويد: فتح رابط الـ APK) ===== */
 const UPD_REPO='alialaakhader-pixel/REMONTADA-SPORTSWEAR';
 const updCmp=(a:string,b:string)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;};
+const updValid=(v:any)=>/^\d+(\.\d+){1,3}$/.test(String(v||'').trim());
+// البانر يظهر بس لو النسخة المنشورة أحدث رقميًا (مش نصيًا) من المثبتة، والاتنين أرقام صحيحة
+const updIsNewer=(pub:any,cur:any)=>updValid(pub)&&updValid(cur)&&updCmp(String(pub).trim(),String(cur).trim())>0;
 const updStore:{st:any;ver:string;subs:Set<()=>void>;dismissed:boolean;manual:boolean}={st:{state:'idle'},ver:'',subs:new Set(),dismissed:false,manual:false};
 const updSet=(patch:any)=>{updStore.st={...updStore.st,...patch};updStore.subs.forEach(f=>f());};
 const updWin=()=>typeof window!=='undefined'&&!!(window as any).remontadaDesktop?.onUpdateStatus;
@@ -174,8 +177,8 @@ async function updCheck(manual:boolean){
       const rel:any[]=await r.json();
       const latest=rel.find(x=>!x.draft&&!x.prerelease&&String(x.tag_name||'').startsWith('pos-android-')&&(x.assets||[]).some((a:any)=>a.name==='REMONTADA-POS-Android.apk'));
       if(latest){const v=String(latest.tag_name).replace('pos-android-v','');
-        if(updCmp(v,updStore.ver)>0)updSet({state:'available',version:v,url:latest.assets.find((a:any)=>a.name==='REMONTADA-POS-Android.apk').browser_download_url,message:''});
-        else updSet({state:'current',message:'إنت على آخر نسخة ('+updStore.ver+').'});}
+        if(updIsNewer(v,updStore.ver))updSet({state:'available',version:v,url:latest.assets.find((a:any)=>a.name==='REMONTADA-POS-Android.apk').browser_download_url,message:''});
+        else updSet({state:'current',message:'إنت على آخر نسخة'+(updValid(updStore.ver)?' ('+updStore.ver+')':'')+'.'});}
       else updSet({state:'current',message:'مفيش تحديث جديد.'});
     }catch(e:any){updSet({state:'error',message:e?.message||'مقدرناش نفحص التحديث'});}
   }
@@ -186,7 +189,13 @@ function updBoot(){
   const d:any=(window as any).remontadaDesktop;
   if(updWin()){
     d.appVersion?.().then((v:string)=>{updStore.ver=v;updSet({});}).catch(()=>{});
-    d.onUpdateStatus((s:any)=>{updSet(s);});
+    d.onUpdateStatus(async(s:any)=>{
+      if(s&&(s.state==='available'||s.state==='downloaded')){
+        if(!updValid(updStore.ver)){try{updStore.ver=await d.appVersion();}catch{}}
+        if(!updIsNewer(s.version,updStore.ver)){updSet({state:'current',version:undefined,message:'إنت على آخر نسخة'+(updStore.ver?' ('+updStore.ver+')':'')+'.'});return;}
+      }
+      updSet(s);
+    });
     setTimeout(()=>updCheck(false),6000);
   }else if(isNative()){
     updStore.ver=document.querySelector('meta[name="app-version"]')?.getAttribute('content')||'';

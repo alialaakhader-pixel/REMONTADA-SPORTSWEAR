@@ -11,7 +11,14 @@ autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 autoUpdater.allowDowngrade = false;
 autoUpdater.on('checking-for-update', () => publish({ state: 'checking', message: 'جارٍ فحص تحديثات البرنامج...' }));
-autoUpdater.on('update-available', info => publish({ state: 'available', version: info.version, message: 'فيه تحديث جديد.' }));
+autoUpdater.on('update-available', info => {
+  const num = v => String(v).split('.').map(Number);
+  const a = num(info.version), b = num(app.getVersion());
+  let newer = false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || 0, y = b[i] || 0; if (x !== y) { newer = x > y; break; } }
+  if (!newer) { publish({ state: 'current', message: 'البرنامج محدث إلى آخر إصدار.' }); return; }
+  publish({ state: 'available', version: info.version, message: 'فيه تحديث جديد.' });
+});
 autoUpdater.on('download-progress', p => publish({ state: 'downloading', percent: Math.round(p.percent), message: 'جارٍ تنزيل التحديث...' }));
 autoUpdater.on('update-downloaded', info => publish({ state: 'downloaded', version: info.version, message: 'التحديث جاهز. أعد تشغيل البرنامج لتثبيته.' }));
 autoUpdater.on('update-not-available', () => publish({ state: 'current', message: 'البرنامج محدث إلى آخر إصدار.' }));
