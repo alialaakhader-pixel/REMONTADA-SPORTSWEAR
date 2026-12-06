@@ -373,11 +373,11 @@ const RemontadaOfficialLogo = ({ variant = 'header', customImage = '', isLight =
       <div
         role="img"
         aria-label="Remontada Store"
-        className={`shrink-0 bg-no-repeat ${isHero ? 'h-28 w-[350px] max-w-full' : 'h-[54px] w-[220px] max-w-[65vw]'}`}
+        className={`shrink-0 bg-no-repeat ${isHero ? 'h-28 w-[350px] max-w-full' : 'h-[29px] w-[118px] [--ls:0.536] min-[400px]:h-[37px] min-[400px]:w-[150px] min-[400px]:[--ls:0.682] sm:h-[54px] sm:w-[220px] sm:[--ls:1]'}`}
         style={{
           backgroundImage: "url('https://raw.githubusercontent.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/main/remontada-header-reference-1.webp')",
-          backgroundSize: '768px 110px',
-          backgroundPosition: '-50px -22px',
+          backgroundSize: 'calc(768px * var(--ls, 1)) calc(110px * var(--ls, 1))',
+          backgroundPosition: 'calc(-50px * var(--ls, 1)) calc(-22px * var(--ls, 1))',
           backgroundColor: 'transparent',
           borderRadius: '8px',
         }}
@@ -1141,14 +1141,12 @@ export default function App() {
       <header
         className={`sticky top-0 z-40 border-b border-white/10 backdrop-blur-xl ${isLight ? 'bg-[#F3F8FF]/95' : 'bg-[#0A192F]/95'}`}
       >
-        <div dir="rtl" className="mx-auto flex h-16 w-full items-center gap-2 px-3" style={{ maxWidth: '80rem' }}>
-          <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#0066FF] lg:hidden">
+        <div dir="rtl" className="mx-auto flex h-16 w-full items-center gap-1 px-2 sm:gap-2 sm:px-3" style={{ maxWidth: '80rem' }}>
+          <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0066FF] lg:hidden">
             <Menu className="h-6 w-6" />
           </button>
           <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex shrink-0 items-center focus:outline-none">
-            <span className="block origin-center scale-[.75] sm:scale-90">
-              <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
-            </span>
+            <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
           </button>
           <nav aria-label="منيو سريع" className="hidden items-center gap-0.5 text-[13px] font-extrabold lg:flex">
             {menuOn('home') && <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>}
@@ -1201,14 +1199,14 @@ export default function App() {
             )}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-0.5">
-            <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
+            <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-11 w-11 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
               <Search className="h-5 w-5" />
             </button>
-            <button onClick={() => setActivePage('account')} aria-label="تسجيل الدخول" className={`flex h-10 items-center gap-1.5 rounded-xl px-2 text-[#0066FF] transition hover:bg-[#0066FF]/10 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
+            <button onClick={() => setActivePage('account')} aria-label="تسجيل الدخول" className={`flex h-11 w-11 items-center justify-center gap-1.5 rounded-xl text-[#0066FF] transition hover:bg-[#0066FF]/10 sm:w-auto sm:justify-start sm:px-2 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
               <User className="h-5 w-5" />
               <span className="hidden text-[11px] font-black sm:inline">{customerUser ? 'حسابي' : 'تسجيل الدخول'}</span>
             </button>
-            <button onClick={() => setIsCartOpen(true)} aria-label="سلة المشتريات" className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#0066FF]">
+            <button onClick={() => setIsCartOpen(true)} aria-label="سلة المشتريات" className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[#0066FF]">
               <ShoppingBag className="h-5 w-5" />
               {totalCartCount > 0 && (
                 <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0066FF] px-1 text-[10px] font-black text-white">{totalCartCount}</span>
@@ -1216,19 +1214,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav aria-label="أقسام المتجر" className={`hidden border-t lg:hidden ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
-          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-3 py-1.5 text-xs font-bold">
-            <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>
-            {(store.categories || PRODUCT_CATEGORIES).map((category) => (
-              <button key={category.id} onClick={() => { setFilterCategory(category.id); setFilterDiscountOnly(false); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">{category.name}</button>
-            ))}
-            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">المباريات</button>
-            <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">الخصومات</button>
-            <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('league-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">الإحصائيات</button>
-            <button onClick={() => setActivePage('track')} className="whitespace-nowrap rounded-lg px-3 py-2 transition hover:bg-white/10">تتبع طلبك</button>
-            <button onClick={() => setActivePage('support')} className="ms-auto whitespace-nowrap rounded-lg px-3 py-2 font-black text-[#0066FF]">تواصل معنا</button>
-          </div>
-        </nav>
+        
         {(searchOpen || searchQuery) && (
           <div className="px-3 pb-2.5 md:hidden">
             <div className="relative mx-auto max-w-xl">
@@ -1273,6 +1259,32 @@ export default function App() {
           </div>
         )}
       </header>
+
+      {/* شريط الأقسام الأفقي على الموبايل - تحت الهيدر مباشرة */}
+      {activePage === 'home' && (store.categories || PRODUCT_CATEGORIES).length > 0 && (
+        <div dir="rtl" className="md:hidden">
+          <div className="rm-row flex snap-x snap-mandatory items-start gap-2.5 overflow-x-auto px-3 pb-2 pt-2.5 [scroll-padding-inline:12px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(store.categories || PRODUCT_CATEGORIES).map((category) => {
+              const catImage = category.image || DEFAULT_CATEGORY_IMAGES[category.id] || '';
+              return (
+                <button
+                  key={category.id}
+                  onClick={() => { setFilterCategory(category.id); setFilterDiscountOnly(false); setActivePage('shop'); }}
+                  className="flex w-[84px] shrink-0 snap-start flex-col items-center gap-1.5"
+                >
+                  <span className="relative block h-[62px] w-[84px] overflow-hidden rounded-2xl border border-white/10 bg-[#0A192F]">
+                    {catImage
+                      ? <img src={catImage} alt={category.name} decoding="async" className="h-full w-full object-cover object-center" />
+                      : <span className="grid h-full w-full place-items-center text-lg">{category.icon || '🏷️'}</span>}
+                  </span>
+                  <span className="line-clamp-2 min-h-[26px] w-full text-center text-[10px] font-black leading-[13px]">{category.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
 
       {menuOpen && (
         <div className="fixed inset-0 z-[180]" dir="rtl">
@@ -1656,9 +1668,11 @@ function HomeView({
             </button>
           </div>
         </div>
-        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#061026]/55 px-2 py-1 backdrop-blur-sm sm:bottom-5">
+        <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-[#061026]/55 px-1.5 backdrop-blur-sm sm:bottom-4">
           {heroSlides.map((slide, index) => (
-            <button key={slide.title} aria-label={`الشريحة ${index + 1}`} onClick={() => setHeroIndex(index)} className={`h-2.5 rounded-full transition-all ${heroIndex === index ? 'w-9 bg-sky-400' : 'w-2.5 bg-white/60'}`} />
+            <button key={slide.title} aria-label={`الشريحة ${index + 1}`} onClick={() => setHeroIndex(index)} className="flex h-9 items-center px-1.5">
+              <span className={`block h-2.5 rounded-full transition-all ${heroIndex === index ? 'w-9 bg-sky-400' : 'w-2.5 bg-white/60'}`} />
+            </button>
           ))}
         </div>
         <button aria-label="الشريحة السابقة" onClick={() => setHeroIndex((heroIndex + heroSlides.length - 1) % heroSlides.length)} className="absolute left-3 top-1/2 flex items-center gap-2 rounded-full border border-white/25 bg-[#061026]/75 px-3 py-2.5 text-xs font-black text-white shadow-xl backdrop-blur-md transition hover:-translate-x-1 hover:border-sky-300 hover:bg-blue-700 sm:left-6 sm:px-4"><span className="text-xl leading-none">‹</span><span className="hidden sm:inline">السابق</span></button>
@@ -1668,7 +1682,7 @@ function HomeView({
 
 
       {sectionOn('categories') && (
-      <section id="categories-strip" aria-label="الأقسام" style={sectionOrder('categories')} className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4`}>
+      <section id="categories-strip" aria-label="الأقسام" style={sectionOrder('categories')} className={`rm-reveal hidden ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4 md:block`}>
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {categoryTiles.map((tile, i) => (
             <button

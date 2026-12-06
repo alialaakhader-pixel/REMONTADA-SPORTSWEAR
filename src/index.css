@@ -318,8 +318,12 @@ body.admin-mode [data-rm-topbar] {
 
 .rm-fade { animation: rmFadeUp .55s cubic-bezier(.22,.61,.36,1) both; }
 
-.rm-marquee { overflow: hidden; }
-.rm-marquee-track { display: flex; width: max-content; animation: rmMarquee 45s linear infinite; will-change: transform; }
+.rm-marquee { position: relative; overflow: hidden; }
+.rm-marquee::before,
+.rm-marquee::after { content: ''; position: absolute; top: 0; bottom: 0; z-index: 2; width: 34px; pointer-events: none; }
+.rm-marquee::before { inset-inline-start: 0; background: linear-gradient(to right, #0066FF 0%, rgba(0, 102, 255, 0) 100%); }
+.rm-marquee::after { inset-inline-end: 0; background: linear-gradient(to left, #0066FF 0%, rgba(0, 102, 255, 0) 100%); }
+.rm-marquee-track { display: flex; width: max-content; animation: rmMarquee 38s linear infinite; will-change: transform; }
 .rm-marquee:hover .rm-marquee-track,
 .rm-marquee:focus-within .rm-marquee-track { animation-play-state: paused; }
 
@@ -335,7 +339,10 @@ body.admin-mode [data-rm-topbar] {
 
 @media (prefers-reduced-motion: reduce) {
   .rm-fade { animation: none; }
-  .rm-marquee-track { animation: none; }
+  .rm-marquee-track { animation: none; width: 100%; justify-content: center; }
+  .rm-marquee-track > [aria-hidden="true"] { display: none; }
+  .rm-marquee-track > div > span + span { display: none; }
+  .rm-marquee-track > div > span { padding-inline: 8px; }
   .rm-reveal { opacity: 1; transform: none; transition: none; }
   .rm-tap { transition: none; }
   html { scroll-behavior: auto; }
