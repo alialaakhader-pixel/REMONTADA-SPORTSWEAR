@@ -55,9 +55,7 @@ if ("serviceWorker" in navigator) {
         if (document.visibilityState === "visible") checkForUpdate();
       });
       navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (sessionStorage.getItem("rm-reloaded-for-update")) return;
-        sessionStorage.setItem("rm-reloaded-for-update", "1");
-        window.location.reload();
+        window.dispatchEvent(new Event("rm:update-available"));
       });
     }).catch((error) => console.warn("Offline cache unavailable:", error));
   });
@@ -81,7 +79,7 @@ if (buildId && !isPosPath) {
       const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
       if (Date.now() - last < 30000) return;
       sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-      window.location.reload();
+      window.dispatchEvent(new Event("rm:update-available"));
     } catch {}
   };
   window.setTimeout(checkVersion, 8000);

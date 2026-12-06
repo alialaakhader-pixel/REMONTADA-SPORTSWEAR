@@ -719,6 +719,12 @@ export default function App() {
   }, [activePage]);
   const [compareIds, setCompareIds] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => {
+    const onUpdate = () => setUpdateReady(true);
+    window.addEventListener('rm:update-available', onUpdate);
+    return () => window.removeEventListener('rm:update-available', onUpdate);
+  }, []);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -1088,6 +1094,13 @@ export default function App() {
         <div className="fixed bottom-5 left-1/2 z-[300] flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[#0066FF] bg-[#0A192F] px-5 py-3.5 text-xs font-extrabold text-white shadow-[0_0_28px_rgba(0,212,255,0.55)]">
           <Zap className="h-4 w-4 text-[#0066FF]" />
           <span>{toast}</span>
+        </div>
+      )}
+
+      {updateReady && (
+        <div className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full border border-[#0066FF]/40 bg-[#0A192F] px-3 py-2 text-[11px] font-black text-white shadow-2xl">
+          <span>فيه تحديث جديد للمتجر</span>
+          <button onClick={() => window.location.reload()} className="rounded-full bg-[#0066FF] px-3 py-1 text-[11px] font-black text-white">تحديث</button>
         </div>
       )}
 
