@@ -858,7 +858,7 @@ export default function App() {
       .filter((p) => p && p.isActive !== false)
       .filter((p) => {
         const cat = cats.find((c) => c.id === p.categoryId);
-        return [p.title, p.brand, cat && cat.name].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
+        return [p.title, p.brand, p.description, cat && cat.name].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
       })
       .slice(0, 6);
   }, [searchQuery, store.products, store.categories]);
@@ -1042,12 +1042,10 @@ export default function App() {
         if (!p.isActive) return false;
         if (searchQuery.trim()) {
           const q = searchQuery.trim().toLowerCase();
-          if (
-            !p.title.toLowerCase().includes(q) &&
-            !(p.brand && p.brand.toLowerCase().includes(q))
-          ) {
-            return false;
-          }
+          const cats = store.categories || PRODUCT_CATEGORIES;
+          const cat = cats.find((c) => c.id === p.categoryId);
+          const hay = [p.title, p.brand, p.description, cat && cat.name].filter(Boolean).map((v) => String(v).toLowerCase());
+          if (!hay.some((v) => v.includes(q))) return false;
         }
         if (filterSport !== 'all' && p.sportId !== filterSport) return false;
         if (filterCategory !== 'all' && (p.categoryId || 'other') !== filterCategory) return false;
@@ -1223,10 +1221,7 @@ export default function App() {
                 type="text"
                 autoFocus
                 value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  if (activePage === 'home' && e.target.value.trim()) setActivePage('shop');
-                }}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ابحث عن منتج..."
                 className={`h-9 w-full rounded-xl border border-[#0066FF]/35 pr-9 pl-9 text-xs outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F] placeholder-[#5A7194]' : 'bg-[#0A192F]/70 text-white placeholder-[#A0AEC0]'}`}
               />
