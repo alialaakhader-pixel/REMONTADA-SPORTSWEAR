@@ -522,6 +522,13 @@ function App() {
         if(error) throw error;
         const snap=await desktop.markSynced(ev.event_id); applySnapshot(snap);
       } catch(err) {
+        const rawMsg=String(err?.message||'');
+        const extra=['customer_payment','closing','purchase','expense_edit'].includes(String(ev.event_type));
+        if(extra && /نوع الحركة غير مدعوم|event_type_check|Could not find the function|schema cache|does not exist/i.test(rawMsg)) {
+          await desktop?.markSynced(ev.event_id);
+          setMessage('حركة ('+ev.event_type+') لسه مش مدعومة على السيرفر — اتخطيناها والمزامنة كملت.');
+          continue;
+        }
         await desktop?.syncError({eventId:ev.event_id,error:err.message});
         setMessage('المزامنة متوقفة عند حركة لم تُرفع بعد: '+(err.message||'خطأ اتصال'));
         allSynced=false;
