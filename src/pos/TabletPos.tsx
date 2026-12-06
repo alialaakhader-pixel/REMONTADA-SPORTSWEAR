@@ -946,6 +946,7 @@ function App() {
       await (desktop as any).saveClosing({day:zDate,expected_cash:zExpectedCash,counted_cash:counted,sales_total:zGross,returns_total:zRefunds,expenses_total:zExpTotal,net:zGross-zRefunds-zExpTotal,note:closeForm.note,actor:email||'admin',opening_cash:zOpening,cash_refunds:zCashRefunds,drawer_expenses:zDrawerExp,basis:zEstimate?'estimated':'drawer'});
       setCloseForm({opening:'',counted:'',note:''});
       await loadClosings();
+      if(session&&navigator.onLine){await syncPending(session);}
       setMessage('تم حفظ تقفيلة '+zDate+(zEstimate?' — المتوقع (تقديري) ':' — المتوقع ')+money(zExpectedCash)+' والمعدود '+money(counted)+'.');
     }catch(err){setMessage(err.message||'تعذر حفظ التقفيلة');}
     finally{setBusy(false);}
@@ -1017,14 +1018,31 @@ function App() {
     try{ await (desktop as any)?.clearPin?.(); setHasPin(false); setMessage('تمت إزالة باسورد لوحة الإدارة.'); }
     catch(err){ setMessage(err.message||'تعذر إزالة الباسورد'); }
   }
+  function pickJsonFile(){
+    return new Promise<any>((resolve)=>{
+      const input=document.createElement('input');input.type='file';input.accept='application/json,.json';
+      input.onchange=()=>{const f=input.files&&input.files[0];if(!f)return resolve(null);
+        const r=new FileReader();r.onload=()=>{try{resolve(JSON.parse(String(r.result||'')));}catch{setMessage('الملف مش JSON صحيح.');resolve(null);}};r.onerror=()=>resolve(null);r.readAsText(f);};
+      input.click();
+    });
+  }
   async function restoreBackup(){
     if(!window.confirm('استرجاع نسخة احتياطية هيستبدل بيانات الجهاز الحالي باللي في الملف. البرنامج بياخد نسخة أمان من الوضع الحالي الأول. نكمل؟')) return;
     setBusy(true);
     try{
-      const res=await (desktop as any)?.backupRestore?.();
-      if(!res||res.canceled){setBusy(false);return;}
-      applySnapshot(res);
-      setMessage('تم استرجاع النسخة الاحتياطية: '+(res.restored?.sales||0)+' فاتورة و'+(res.restored?.products||0)+' منتج. نسخة الأمان اتحفظت في: '+(res.safety||''));
+      let res:any=null;
+      if(typeof (desktop as any)?.backupRestore==='function'){
+        res=await (desktop as any).backupRestore();
+        if(!res||res.canceled){setBusy(false);return;}
+        applySnapshot(res);
+        setMessage('تم استرجاع النسخة الاحتياطية: '+(res.restored?.sales||0)+' فاتورة و'+(res.restored?.products||0)+' منتج. نسخة الأمان اتحفظت في: '+(res.safety||''));
+      } else {
+        const raw=await pickJsonFile();
+        if(!raw){setBusy(false);return;}
+        res=await (desktop as any).restoreBackup(raw);
+        applySnapshot(res.snapshot);
+        setMessage('تم استرجاع النسخة الاحتياطية: '+(res.restored?.sales||0)+' فاتورة و'+(res.restored?.products||0)+' منتج.');
+      }
     }catch(err){setMessage(err.message||'تعذر استرجاع النسخة');}
     finally{setBusy(false);}
   }
