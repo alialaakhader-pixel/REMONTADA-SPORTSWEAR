@@ -71,6 +71,13 @@ function initDb() {
   try { db.exec("ALTER TABLE sales ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sales ADD COLUMN coupon_code TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE sale_items ADD COLUMN item_discount REAL NOT NULL DEFAULT 0"); } catch {}
+  // تقفيل الدرج: من فين اتدفع المصروف، وهل المرتجع اترد كاش، ورصيد أول اليوم
+  try { db.exec("ALTER TABLE expenses ADD COLUMN paid_from TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
+  try { db.exec("ALTER TABLE returns ADD COLUMN refund_method TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
+  try { db.exec("ALTER TABLE closings ADD COLUMN opening_cash REAL NOT NULL DEFAULT 0"); } catch {}
+  try { db.exec("ALTER TABLE closings ADD COLUMN cash_refunds REAL NOT NULL DEFAULT 0"); } catch {}
+  try { db.exec("ALTER TABLE closings ADD COLUMN drawer_expenses REAL NOT NULL DEFAULT 0"); } catch {}
+  try { db.exec("ALTER TABLE closings ADD COLUMN basis TEXT NOT NULL DEFAULT 'estimated'"); } catch {}
   db.exec(`
     CREATE TABLE IF NOT EXISTS customer_payments (
       payment_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, amount REAL NOT NULL,
@@ -210,11 +217,13 @@ ipcMain.handle('pos:save-closing', (_e, p = {}) => {
     sales_total: Number(p.sales_total || 0), returns_total: Number(p.returns_total || 0),
     expenses_total: Number(p.expenses_total || 0), net: Number(p.net || 0),
     note: String(p.note || '').slice(0, 300), actor: String(p.actor || '').slice(0, 120),
+    opening_cash: Number(p.opening_cash || 0), cash_refunds: Number(p.cash_refunds || 0),
+    drawer_expenses: Number(p.drawer_expenses || 0), basis: String(p.basis || 'drawer'),
     created_at: new Date().toISOString()
   };
   row.difference = Math.round((row.counted_cash - row.expected_cash) * 100) / 100;
-  db.prepare('INSERT INTO closings(closing_id,day,expected_cash,counted_cash,difference,sales_total,returns_total,expenses_total,net,note,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(row.closing_id, row.day, row.expected_cash, row.counted_cash, row.difference, row.sales_total, row.returns_total, row.expenses_total, row.net, row.note, row.actor, row.created_at);
+  db.prepare('INSERT INTO closings(closing_id,day,expected_cash,counted_cash,difference,sales_total,returns_total,expenses_total,net,note,actor,created_at,opening_cash,cash_refunds,drawer_expenses,basis) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(row.closing_id, row.day, row.expected_cash, row.counted_cash, row.difference, row.sales_total, row.returns_total, row.expenses_total, row.net, row.note, row.actor, row.created_at, row.opening_cash, row.cash_refunds, row.drawer_expenses, row.basis);
   return { ...snapshot(), closing: row };
 });
 ipcMain.handle('pos:closings', (_e, p = {}) => {
@@ -365,7 +374,7 @@ ipcMain.handle('pos:return-sale-item', (_e,p) => {
     const returned=db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM returns WHERE sale_id=? AND product_id=? AND variant_id=?').get(String(p.sale_id),String(p.product_id),String(p.variant_id)).n;
     if(qty>sold-returned) throw new Error('كمية المرتجع أكبر من الكمية المباعة المتبقية');
     if(p.restock) db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(qty,String(p.product_id),String(p.variant_id));
-    db.prepare('INSERT INTO returns VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(String(p.return_id),String(p.sale_id),String(p.product_id),String(p.variant_id),String(p.product_title),String(p.variant_label),qty,Number(p.refund_amount||0),p.restock?1:0,String(p.reason||''),new Date().toISOString());
+    db.prepare('INSERT INTO returns(return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(String(p.return_id),String(p.sale_id),String(p.product_id),String(p.variant_id),String(p.product_title),String(p.variant_label),qty,Number(p.refund_amount||0),p.restock?1:0,String(p.reason||''),new Date().toISOString(),String(p.refund_method||'cash'));
     db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(String(p.return_id),String(p.product_id),String(p.variant_id),p.restock?qty:0,'return',String(p.reason||'مرتجع'),new Date().toISOString());
     const variant=db.prepare('SELECT sku FROM variants WHERE product_id=? AND variant_id=?').get(String(p.product_id),String(p.variant_id));
     const payload={...p,event_id:p.event_id,sku:variant?.sku||''};
@@ -569,7 +578,7 @@ ipcMain.handle('pos:update-expense', (_e,p) => {
 ipcMain.handle('pos:add-expense', (_e,p) => {
   initDb();
   const createdAt=new Date().toISOString();
-  db.prepare('INSERT INTO expenses VALUES(?,?,?,?,?,?)').run(String(p.expense_id),String(p.title||'مصروف'),Number(p.amount||0),String(p.category||'عام'),String(p.note||''),createdAt);
+  db.prepare('INSERT INTO expenses(expense_id,title,amount,category,note,created_at,paid_from) VALUES(?,?,?,?,?,?,?)').run(String(p.expense_id),String(p.title||'مصروف'),Number(p.amount||0),String(p.category||'عام'),String(p.note||''),createdAt,String(p.paid_from||'drawer'));
   const payload={...p,event_id:p.event_id};
   db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
     .run(String(p.event_id),'expense',JSON.stringify(payload),createdAt);

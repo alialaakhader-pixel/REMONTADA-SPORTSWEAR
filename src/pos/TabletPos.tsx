@@ -99,8 +99,8 @@ function App() {
   const [manageOpen,setManageOpen]=useState(false), [editingId,setEditingId]=useState('');
   const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[],imageFile:null});
   const [adjust,setAdjust]=useState({productId:'',variantId:'',delta:'',note:'جرد فعلي'});
-  const [returnForm,setReturnForm]=useState({saleId:'',itemIndex:'0',quantity:'1',refund:'',reason:'استرجاع',restock:true});
-  const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:''});
+  const [returnForm,setReturnForm]=useState({saleId:'',itemIndex:'0',quantity:'1',refund:'',reason:'استرجاع',restock:true,refund_method:'cash'});
+  const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:'',paid_from:'drawer'});
   const [sales,setSales]=useState([]),[returns,setReturns]=useState([]),[expenses,setExpenses]=useState([]),[payments,setPayments]=useState([]);
   // الترقيات الجديدة
   const [catFilter,setCatFilter]=useState('all');
@@ -123,7 +123,7 @@ function App() {
   const [invQuery,setInvQuery]=useState(''),[openInv,setOpenInv]=useState(''),[editInv,setEditInv]=useState(null),[editExp,setEditExp]=useState(null);
   const [invFrom,setInvFrom]=useState(''),[invTo,setInvTo]=useState('');
   const [invList,setInvList]=useState(null as any),[invTick,setInvTick]=useState(0),[editItem,setEditItem]=useState(null);
-  const [closeForm,setCloseForm]=useState({counted:'',note:''});
+  const [closeForm,setCloseForm]=useState({opening:'',counted:'',note:''});
   const [closeList,setCloseList]=useState<any[]>([]);
   const [addLine,setAddLine]=useState({productId:'',variantId:'',qty:'1',price:''});
   const [discForm,setDiscForm]=useState({type:'amount',value:''});
@@ -527,7 +527,7 @@ function App() {
     const sale=sales.find(x=>x.sale_id===returnForm.saleId), item=sale?.items?.[Number(returnForm.itemIndex)];
     if(!item)return setMessage('اختر فاتورة وصنفًا للمرتجع.');
     try {
-      const snap=await desktop.returnSaleItem({event_id:id(),return_id:id(),sale_id:sale.sale_id,product_id:item.product_id,variant_id:item.variant_id,product_title:item.product_title,variant_label:item.variant_label,quantity:Number(returnForm.quantity),refund_amount:Number(returnForm.refund||item.unit_price*Number(returnForm.quantity)),reason:returnForm.reason,restock:returnForm.restock});
+      const snap=await desktop.returnSaleItem({event_id:id(),return_id:id(),sale_id:sale.sale_id,product_id:item.product_id,variant_id:item.variant_id,product_title:item.product_title,variant_label:item.variant_label,quantity:Number(returnForm.quantity),refund_amount:Number(returnForm.refund||item.unit_price*Number(returnForm.quantity)),reason:returnForm.reason,restock:returnForm.restock,refund_method:returnForm.refund_method});
       applySnapshot(snap);
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم تسجيل المرتجع وتحديث المخزون المركزي.');}else setMessage('تم تسجيل المرتجع محليًا والمزامنة معلقة.');}
       else setMessage('تم تسجيل المرتجع محليًا وسيُزامن عند عودة الإنترنت.');
@@ -539,7 +539,7 @@ function App() {
       const snap=await desktop.addExpense({event_id:id(),expense_id:id(),...expenseForm,amount:Number(expenseForm.amount)});applySnapshot(snap);
       if(session&&navigator.onLine){const ok=await syncPending(session);setMessage(ok?'تم حفظ المصروف ومزامنته مع التقارير المركزية.':'تم حفظ المصروف محليًا والمزامنة معلقة.');}
       else setMessage('تم حفظ المصروف محليًا وسيُزامن عند عودة الإنترنت.');
-      setExpenseForm({title:'',amount:'',category:'عام',note:''});
+      setExpenseForm({title:'',amount:'',category:'عام',note:'',paid_from:'drawer'});
     } catch(err){setMessage(err.message||'تعذر حفظ المصروف');}
   }
   async function logout() {
@@ -560,7 +560,16 @@ function App() {
   const zByType=(()=>{const m={};for(const s of zSales)for(const it of s.items||[]){const p=products.find(x=>String(x.id)===String(it.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(it.quantity||0)*Number(it.unit_price||0);}return Object.entries(m).sort((a,b)=>b[1]-a[1]);})();
   const zBySection=(()=>{const m={};for(const s of zSales)for(const it of s.items||[]){const p=products.find(x=>String(x.id)===String(it.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(it.quantity||0)*Number(it.unit_price||0);}return Object.entries(m).sort((a,b)=>b[1]-a[1]);})();
 
-  const zExpectedCash=(()=>{const cash=Number(zByPayment['cash']||0);return Math.round((cash-zExpTotal)*100)/100;})();
+  // الدرج: رصيد أول اليوم + كاش المبيعات − مرتجعات الكاش − المصروفات المدفوعة من الدرج
+  const zCashSales=Number(zByPayment['cash']||0);
+  const zCashRefunds=zReturns.filter((r:any)=>String(r.refund_method||'unknown')==='cash').reduce((n:number,r:any)=>n+Number(r.refund_amount||0),0);
+  const zOtherRefunds=zRefunds-zCashRefunds;
+  const zDrawerExp=zExpenses.filter((x:any)=>String(x.paid_from||'unknown')==='drawer').reduce((n:number,x:any)=>n+Number(x.amount||0),0);
+  const zNonDrawerExp=zExpTotal-zDrawerExp;
+  const zUnknownExp=zExpenses.filter((x:any)=>String(x.paid_from||'unknown')==='unknown').reduce((n:number,x:any)=>n+Number(x.amount||0),0);
+  const zOpening=Number(closeForm.opening||0)||0;
+  const zExpectedCash=Math.round((zOpening+zCashSales-zCashRefunds-zDrawerExp)*100)/100;
+  const zDiff=closeForm.counted===''?null:Math.round((Number(closeForm.counted)-zExpectedCash)*100)/100;
   async function loadClosings(){
     try{ const rows=await (desktop as any)?.closings?.({limit:60}); if(Array.isArray(rows)) setCloseList(rows); }catch{}
   }
@@ -570,8 +579,8 @@ function App() {
     if(!Number.isFinite(counted)||counted<0){setMessage('اكتب المبلغ المعدود.');return;}
     setBusy(true);
     try{
-      await (desktop as any).saveClosing({day:zDate,expected_cash:zExpectedCash,counted_cash:counted,sales_total:zGross,returns_total:zRefunds,expenses_total:zExpTotal,net:zGross-zRefunds-zExpTotal,note:closeForm.note,actor:email||'admin'});
-      setCloseForm({counted:'',note:''});
+      await (desktop as any).saveClosing({day:zDate,expected_cash:zExpectedCash,counted_cash:counted,sales_total:zGross,returns_total:zRefunds,expenses_total:zExpTotal,net:zGross-zRefunds-zExpTotal,note:closeForm.note,actor:email||'admin',opening_cash:zOpening,cash_refunds:zCashRefunds,drawer_expenses:zDrawerExp,basis:'drawer'});
+      setCloseForm({opening:'',counted:'',note:''});
       await loadClosings();
       setMessage('تم حفظ تقفيلة '+zDate+' — المتوقع '+money(zExpectedCash)+' والمعدود '+money(counted)+'.');
     }catch(err){setMessage(err.message||'تعذر حفظ التقفيلة');}
@@ -950,6 +959,7 @@ function App() {
         <label>الكمية<input type="number" min="1" step="1" value={returnForm.quantity} onChange={e=>setReturnForm(x=>({...x,quantity:e.target.value}))}/></label>
         <label>قيمة الاسترداد<input type="number" min="0" step="0.01" value={returnForm.refund} onChange={e=>setReturnForm(x=>({...x,refund:e.target.value}))} placeholder="تلقائي حسب سعر القطعة"/></label>
         <label>سبب المرتجع<input value={returnForm.reason} onChange={e=>setReturnForm(x=>({...x,reason:e.target.value}))}/></label>
+        <label>طريقة رد الفلوس<select value={returnForm.refund_method} onChange={e=>setReturnForm(x=>({...x,refund_method:e.target.value}))}><option value="cash">كاش من الدرج</option><option value="other">تحويل أو بطاقة</option></select></label>
         <label className="check-line"><input type="checkbox" checked={returnForm.restock} onChange={e=>setReturnForm(x=>({...x,restock:e.target.checked}))}/> إرجاع القطعة للمخزون</label>
         <button className="primary">تسجيل المرتجع</button>
       </form>
@@ -963,6 +973,7 @@ function App() {
         <label>القيمة<input type="number" min="0.01" step="0.01" required value={expenseForm.amount} onChange={e=>setExpenseForm(x=>({...x,amount:e.target.value}))}/></label>
         <label>التصنيف<select value={expenseForm.category} onChange={e=>setExpenseForm(x=>({...x,category:e.target.value}))}><option>عام</option><option>أدوات</option><option>تنظيف</option><option>توصيل</option><option>صيانة</option><option>أخرى</option></select></label>
         <label>ملاحظة<input value={expenseForm.note} onChange={e=>setExpenseForm(x=>({...x,note:e.target.value}))}/></label>
+        <label>مدفوع منين<select value={expenseForm.paid_from} onChange={e=>setExpenseForm(x=>({...x,paid_from:e.target.value}))}><option value="drawer">من الدرج (كاش)</option><option value="other">تحويل أو بطاقة</option><option value="personal">من جيبي</option></select></label>
         <button className="primary">حفظ المصروف</button>
       </form>
       <div className="stock-table"><div className="table-row table-head"><span>المصروف</span><span>التصنيف</span><span>القيمة</span></div>
@@ -979,16 +990,18 @@ function App() {
       </div>
       <div className="z-panel close-panel">
         <h3>تقفيل الدرج — {zDate}</h3>
+        <p className="muted" style={{marginTop:0}}>الحساب: رصيد أول اليوم + كاش المبيعات − مرتجعات الكاش − المصروفات المدفوعة من الدرج. المصروفات المدفوعة بتحويل/بطاقة أو من جيب صاحب المحل مش بتخصم من الدرج{zNonDrawerExp?(' — مستبعد اليوم '+money(zNonDrawerExp)):''}.</p>
         <div className="close-grid">
-          <div><span>المتوقع في الدرج (كاش)</span><b>{money(zExpectedCash)}</b><small>كاش المبيعات ناقص المصروفات</small></div>
+          <div><span>المتوقع في الدرج (كاش)</span><b>{money(zExpectedCash)}</b><small>رصيد أول اليوم {money(zOpening)} + كاش المبيعات {money(zCashSales)} − مرتجعات كاش {money(zCashRefunds)} − مصروفات من الدرج {money(zDrawerExp)}</small></div>
+          <label>رصيد أول اليوم في الدرج<input type="number" min="0" step="0.01" value={closeForm.opening} onChange={e=>setCloseForm(x=>({...x,opening:e.target.value}))} placeholder="0"/></label>
           <label>المبلغ المعدود فعليًا<input type="number" min="0" step="0.01" value={closeForm.counted} onChange={e=>setCloseForm(x=>({...x,counted:e.target.value}))} placeholder="اكتب اللي عدّيته"/></label>
-          <div><span>الفرق</span><b className={closeForm.counted!==''&&Math.abs(Number(closeForm.counted)-zExpectedCash)>0.5?'low':''}>{closeForm.counted===''?'—':money(Number(closeForm.counted)-zExpectedCash)}</b><small>{closeForm.counted===''?'':(Number(closeForm.counted)-zExpectedCash>0?'زيادة':'عجز')}</small></div>
+          <div><span>الفرق</span><b className={zDiff===null?'':(Math.abs(zDiff)<0.01?'ok':'low')}>{zDiff===null?'—':money(zDiff)}</b><small>{zDiff===null?'':(Math.abs(zDiff)<0.01?'مطابق':(zDiff>0?'زيادة في الدرج':'عجز في الدرج'))}</small></div>
           <label>ملاحظة<input value={closeForm.note} onChange={e=>setCloseForm(x=>({...x,note:e.target.value}))} placeholder="مثال: عجز 10 جنيه"/></label>
           <button className="primary" disabled={busy||closeForm.counted===''} onClick={saveClosing}>حفظ التقفيلة</button>
         </div>
         {closeList.length>0?<div className="close-history"><h3>تقفيلات محفوظة</h3>
           <div className="stock-table"><div className="table-row table-head"><span>اليوم</span><span>المتوقع</span><span>المعدود</span><span>الفرق</span><span>صافي اليوم</span><span>ملاحظة</span></div>
-            {closeList.slice(0,20).map((c:any)=><div className="table-row" key={c.closing_id}><b>{c.day}</b><span>{money(c.expected_cash)}</span><span>{money(c.counted_cash)}</span><strong className={Math.abs(Number(c.difference))>0.5?'low':''}>{money(c.difference)}</strong><span>{money(c.net)}</span><span>{c.note||'—'}</span></div>)}
+            {closeList.slice(0,20).map((c:any)=><div className="table-row" key={c.closing_id}><b>{c.day}</b><span>{money(c.expected_cash)}</span><span>{money(c.counted_cash)}</span><strong className={Math.abs(Number(c.difference))>0.5?'low':''}>{money(c.difference)}</strong><span>{money(c.net)}</span><span>{(c.basis&&c.basis!=='drawer')?'تقديري (كاش المبيعات − المصروفات المسجلة)'+(c.note?' — '+c.note:''):(c.note||'—')}</span></div>)}
           </div></div>:null}
       </div>
       <div className="z-split"><div className="z-panel"><h3>المبيعات حسب طريقة الدفع</h3>{Object.keys(zByPayment).length?Object.entries(zByPayment).map(([k,v])=><div className="z-line" key={k}><span>{PAYMENT_LABELS[k]||k}</span><b>{money(v)}</b></div>):<p className="muted">لا توجد مبيعات في هذا اليوم.</p>}
