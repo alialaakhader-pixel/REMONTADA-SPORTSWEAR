@@ -82,6 +82,59 @@ function receiptHtml(r,paperWidthMm){
     +'<div class="tot">الإجمالي: '+money(r.total)+'</div><div class="meta">طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي')+'</div><p class="thanks">شكراً لزيارتكم</p></body></html>';
 }
 
+/* ===== باركود (Code128) + ملصقات + PDF الفاتورة + واتساب ===== */
+const C128=["212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212","112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131","311222","321122","321221","312212","322112","322211","212123","212321","232121","111323","131123","131321","112313","132113","132311","211313","231113","231311","112133","112331","132131","113123","113321","133121","313121","211331","231131","213113","213311","213131","311123","311321","331121","312113","312311","332111","314111","221411","431111","111224","111422","121124","121421","141122","141221","112214","112412","122114","122411","142112","142211","241211","221114","413111","241112","134111","111242","121142","121241","114212","124112","124211","411212","421112","421211","212141","214121","412121","111143","111341","131141","114113","114311","411113","411311","113141","114131","311141","411131","211412","211214","211232","2331112"];
+function code128Svg(text:string,h=50){
+  const t=String(text||'').replace(/[^\x20-\x7e]/g,'');
+  const codes=[104];let sum=104;
+  for(let i=0;i<t.length;i++){const c=t.charCodeAt(i)-32;codes.push(c);sum+=c*(i+1);}
+  codes.push(sum%103);codes.push(106);
+  let x=10,bars='';
+  for(const c of codes){const pat=C128[c];for(let i=0;i<pat.length;i++){const w=Number(pat[i]);if(i%2===0)bars+='<rect x="'+x+'" y="0" width="'+w+'" height="'+h+'"/>';x+=w;}}
+  const W=x+10;
+  return {svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+h+'" preserveAspectRatio="none" width="100%" height="'+h+'" fill="#000">'+bars+'</svg>',W};
+}
+function labelHtml(title:string,sub:string,price:string,code:string,copies:number,wMm:number,hMm:number){
+  const esc=(x:any)=>String(x||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}as any)[c]);
+  const b=code128Svg(code,60);
+  const one='<div class="lb"><div class="t">'+esc(title)+'</div><div class="s">'+esc(sub)+' — '+esc(price)+'</div><div class="bc">'+b.svg+'</div><div class="c">'+esc(code)+'</div></div>';
+  return '<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>@page{margin:0;size:'+wMm+'mm '+hMm+'mm}body{margin:0;font-family:Arial,Tahoma,sans-serif}.lb{width:'+wMm+'mm;height:'+hMm+'mm;box-sizing:border-box;padding:1.5mm 2mm;text-align:center;page-break-after:always;overflow:hidden}.t{font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden}.s{font-size:9px}.bc{margin:1px 0;height:'+(Math.max(8,hMm-14))+'mm}.bc svg{height:100%}.c{font-size:10px;letter-spacing:1px;font-family:monospace;direction:ltr;unicode-bidi:isolate}</style></head><body>'+Array(Math.max(1,Math.min(200,copies))).fill(one).join('')+'</body></html>';
+}
+function receiptCanvasJpeg(r:any){
+  const W=576,pad=22,LH=34,rows:any[]=[];
+  const add=(l:string,rr?:string,o:any={})=>rows.push({l,r:rr,...o});
+  add('REMONTADA SPORTSWEAR','',{c:1,b:1,sz:30});add('فاتورة بيع المحل','',{c:1});add('------------------------------','',{c:1});
+  add('رقم الفاتورة: '+r.receiptNumber);add('التاريخ: '+r.date);
+  if(r.customerName)add('العميل: '+r.customerName+(r.customerPhone?' — '+r.customerPhone:''));
+  add('------------------------------','',{c:1});
+  for(const it of r.items){add(String(it.title||''),'',{b:1});add(String(it.label||''),'',{sz:20});add(it.qty+' × '+money(it.price),money(it.qty*it.price-(it.disc||0)));}
+  add('------------------------------','',{c:1});
+  if(r.discount>0){add('الإجمالي قبل الخصم',money(r.subtotal));add('خصم'+(r.couponCode?' ('+r.couponCode+')':''),'-'+money(r.discount));}
+  add('الإجمالي: '+money(r.total),'',{c:1,b:1,sz:30});
+  add('طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي'));add('شكراً لزيارتكم','',{c:1});
+  const H=rows.length*LH+pad*2;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d') as any;
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#000';g.direction='rtl';g.textBaseline='middle';
+  rows.forEach((row,i)=>{const y=pad+i*LH+LH/2;g.font=(row.b?'bold ':'')+(row.sz||24)+'px Cairo,Tahoma,Arial,sans-serif';
+    if(row.c){g.textAlign='center';g.fillText(row.l,W/2,y);}else{g.textAlign='right';g.fillText(row.l,W-pad,y);if(row.r){g.textAlign='left';g.fillText(row.r,pad,y);}}});
+  return {data:cv.toDataURL('image/jpeg',0.92),W,H};
+}
+function jpegToPdfBytes(dataUrl:string,W:number,H:number){
+  const bin=atob(dataUrl.split(',')[1]);const jpg=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)jpg[i]=bin.charCodeAt(i);
+  const pw=227;const ph=Math.round(H*pw/W);
+  const enc=(x:string)=>new TextEncoder().encode(x);const parts:Uint8Array[]=[];const offs:number[]=[];let len=0;
+  const push=(u:Uint8Array)=>{parts.push(u);len+=u.length;};
+  push(enc('%PDF-1.4\n'));
+  const obj=(n:number,body:string|Uint8Array[])=>{offs[n]=len;push(enc(n+' 0 obj\n'));if(typeof body==='string')push(enc(body));else body.forEach(push);push(enc('\nendobj\n'));};
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+pw+' '+ph+'] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  obj(4,[enc('<< /Type /XObject /Subtype /Image /Width '+W+' /Height '+H+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'),jpg,enc('\nendstream')]);
+  const cs='q '+pw+' 0 0 '+ph+' 0 0 cm /Im0 Do Q';obj(5,'<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream');
+  const xr=len;let x='xref\n0 6\n0000000000 65535 f \n';for(let n=1;n<=5;n++)x+=String(offs[n]).padStart(10,'0')+' 00000 n \n';
+  x+='trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF';push(enc(x));
+  const out=new Uint8Array(len);let o=0;for(const u of parts){out.set(u,o);o+=u.length;}return out;
+}
+const waNumber=(raw:string)=>{let d=String(raw||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='20'+d.slice(1);return d;};
+
 /* ===== تحديث البرنامج: إشعار + زر «تحديث» (ويندوز: تنزيل وتثبيت — أندرويد: فتح رابط الـ APK) ===== */
 const UPD_REPO='alialaakhader-pixel/REMONTADA-SPORTSWEAR';
 const updCmp=(a:string,b:string)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;};
@@ -524,6 +577,70 @@ function App() {
       }
       window.print();
     } catch(err){ setMessage(err.message||'تعذرت الطباعة'); }
+  }
+
+
+  // ===== باركود / PDF / واتساب =====
+  const scanRef=React.useRef<any>(null);
+  scanRef.current=(code:string)=>{
+    const q=String(code).trim().toLowerCase();if(q.length<3)return false;
+    const hits=products.flatMap((pp:any)=>(pp.variants||[]).map((v:any)=>({p:pp,v})).filter(({p:pp,v}:any)=>[variantCode(pp,v),pp.modelCode,v.sku,v.barcode].some((x:any)=>String(x||'').toLowerCase()===q)));
+    if(hits.length===1){setTab('sale');addToCart(hits[0].p,hits[0].v);setMessage('باركود '+code+' ← '+hits[0].p.title+' '+variantLabel(hits[0].v));return true;}
+    if(hits.length>1){setMessage('الباركود '+code+' بيطابق أكتر من صنف.');return true;}
+    setMessage('الباركود '+code+' مش موجود في المنتجات.');return true;
+  };
+  useEffect(()=>{
+    let buf='',last=0,fast=0;
+    const onKey=(e:KeyboardEvent)=>{
+      const t:any=e.target;const tag=t?.tagName;const typing=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||t?.isContentEditable;
+      const now=performance.now();
+      if(e.key==='Enter'){
+        const code=buf;const ok=buf.length>=4&&fast>=3;buf='';fast=0;
+        if(ok&&!typing){e.preventDefault();scanRef.current?.(code);}
+        return;
+      }
+      if(e.key.length!==1||e.ctrlKey||e.metaKey||e.altKey)return;
+      if(now-last>60){buf='';fast=0;}else fast++;
+      buf+=e.key;last=now;
+    };
+    window.addEventListener('keydown',onKey,true);return()=>window.removeEventListener('keydown',onKey,true);
+  },[]);
+  async function printLabel(pp:any,v:any){
+    const n=Number(window.prompt('كام ملصق تطبع؟','1')||0);if(!n)return;
+    const html=labelHtml(pp.title,variantLabel(v),money(v.price??pp.basePrice),variantCode(pp,v),n,50,30);
+    try{
+      if(hasDesktopPrint()){await desktop.printReceipt({html,printerName:printerName||'',paperWidthMm:50,heightMm:30});setMessage('أُرسل '+n+' ملصق باركود للطابعة.');}
+      else if(isNative()){await exportTextFile('ملصق-'+variantCode(pp,v)+'.html',html,'text/html;charset=utf-8');}
+      else{const w=window.open('','_blank');if(w){w.document.write(html);w.document.close();w.print();}}
+    }catch(err:any){setMessage(err.message||'تعذرت طباعة الملصق');}
+  }
+  async function saveReceiptPdf(r:any){
+    if(!r)return;
+    try{
+      const c=receiptCanvasJpeg(r);const bytes=jpegToPdfBytes(c.data,c.W,c.H);const name='فاتورة-'+r.receiptNumber+'.pdf';
+      if(isNative()){
+        let b64='';for(let i=0;i<bytes.length;i+=0x8000)b64+=String.fromCharCode(...bytes.subarray(i,i+0x8000));b64=btoa(b64);
+        const fs=await import(/* @vite-ignore */ '@capacitor/filesystem');
+        const res=await fs.Filesystem.writeFile({path:name,data:b64,directory:fs.Directory.Documents,recursive:true});
+        try{const sh=await import(/* @vite-ignore */ '@capacitor/share');await sh.Share.share({title:name,url:res.uri});}catch{}
+        setMessage('اتحفظت الفاتورة PDF في مستندات الجهاز: '+name);return;
+      }
+      const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+      setMessage('اتحفظت الفاتورة PDF: '+name);
+    }catch(err:any){setMessage(err.message||'تعذر إنشاء PDF');}
+  }
+  async function whatsappReceipt(r:any){
+    if(!r)return;
+    let num=waNumber(r.customerPhone);
+    if(num.length<10){const typed=window.prompt('رقم واتساب العميل (مثال 01012345678):','');if(!typed)return;num=waNumber(typed);}
+    if(num.length<10){setMessage('رقم الواتساب مش مظبوط.');return;}
+    const url='https://wa.me/'+num+'?text='+encodeURIComponent(receiptText(r));
+    try{
+      if((window as any).remontadaDesktop?.openExternal)await (window as any).remontadaDesktop.openExternal(url);
+      else if(isNative()){const B=(window as any).Capacitor?.Plugins?.Browser;if(B?.open)await B.open({url});else window.open(url,'_blank');}
+      else window.open(url,'_blank','noopener');
+      setMessage('اتفتح واتساب برسالة الفاتورة، دوس إرسال.');
+    }catch(err:any){setMessage(err.message||'تعذر فتح واتساب');}
   }
 
   async function exportTextFile(filename,content,mime) {
@@ -1067,6 +1184,7 @@ function App() {
           {cartDiscount>0&&<div className="total-sub"><span>قبل الخصم: {money(cartTotal)} — خصم: -{money(cartDiscount)}</span></div>}
           <button className="primary wide" disabled={!cart.length||busy} onClick={completeSale}>{busy?'جارٍ الحفظ...':'تأكيد البيع وحفظ الفاتورة'}</button>
           {lastReceipt&&<button className="ghost wide" onClick={()=>printReceiptFlow(lastReceipt)}><Printer size={16}/> طباعة آخر فاتورة ({lastReceipt.receiptNumber})</button>}
+          {lastReceipt&&<div className="inv-actions"><button className="ghost" onClick={()=>saveReceiptPdf(lastReceipt)}>PDF</button><button className="ghost" onClick={()=>whatsappReceipt(lastReceipt)}>واتساب</button></div>}
         </div>
       </aside>
     </div>:tab==='stock'?<section className="stock-page"><div className="section-head"><div><h2>إدارة المنتجات والجرد</h2><p>إضافة وتعديل المنتجات والأسعار والجرد محليًا</p></div><button className="primary" onClick={()=>openProductEditor()}><Plus size={16}/> إضافة منتج</button></div>
@@ -1087,7 +1205,7 @@ function App() {
         <button type="button" className={stockFilter==='out'?'ghost on':'ghost'} onClick={()=>setStockFilter('out')}>خلص من المخزون ({products.flatMap(p=>(p.variants||[]).filter(v=>Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)<=0)).length})</button>
       </div>
       <div className="stock-table"><div className="table-row table-head"><span>القطعة</span><span>المقاس / الكود</span><span>الرصيد / تعديل</span></div>
-        {products.flatMap(p=>(p.variants||[]).map(v=>{const k=String(p.id)+':'+String(v.id);const th=Number(thresholds[k]??lowDefault);const qty=Number(stock[k]?.quantity??v.stockQty??0);const state=qty<=0?'out':(qty<=th?'low':'ok');if(stockFilter!=='all'&&state!==stockFilter)return null;return <div className="table-row" key={k}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · {variantCode(p,v)}</span><strong className={state==='ok'?'':'low'}>{qty<=0?'خلص':qty+' قطعة'}{state==='low'?' · تحت الحد':''}</strong><label className="th-input">الحد الأدنى<input type="number" min="0" step="1" value={th} onChange={e=>setVariantThreshold(k,e.target.value)}/></label><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>;}))}
+        {products.flatMap(p=>(p.variants||[]).map(v=>{const k=String(p.id)+':'+String(v.id);const th=Number(thresholds[k]??lowDefault);const qty=Number(stock[k]?.quantity??v.stockQty??0);const state=qty<=0?'out':(qty<=th?'low':'ok');if(stockFilter!=='all'&&state!==stockFilter)return null;return <div className="table-row" key={k}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · {variantCode(p,v)}</span><strong className={state==='ok'?'':'low'}>{qty<=0?'خلص':qty+' قطعة'}{state==='low'?' · تحت الحد':''}</strong><label className="th-input">الحد الأدنى<input type="number" min="0" step="1" value={th} onChange={e=>setVariantThreshold(k,e.target.value)}/></label><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>printLabel(p,v)}>ملصق باركود</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>;}))}
       </div>
     </section>:null}
     {tab==='returns'?<section className="stock-page"><div className="section-head"><div><h2>المرتجعات</h2><p>اختر فاتورة وسجل القطعة المرتجعة</p></div></div>
@@ -1297,7 +1415,7 @@ function App() {
       </div>
       {(invFrom||invTo)?<p className="inv-summary">{invFrom&&invTo?(invFrom===invTo?'فواتير يوم '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}):'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})+' إلى '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})):invFrom?'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'}):'فواتير لحد '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})} — {invRows.length} فاتورة — إجمالي {money(invRows.reduce((n,x)=>n+Number(x.total||0),0))}</p>:null}
       {invRows.map(x=><div className="inv-card" key={x.sale_id}><div className="inv-head"><b>{x.receipt_number}</b><span>{new Date(x.created_at).toLocaleString('ar-EG')}</span><span>{x.customer_name||'—'}{x.customer_phone?' · '+x.customer_phone:''}</span><span>{PAYMENT_LABELS[x.payment_method]||x.payment_method}</span><strong>{money(x.total)}</strong></div>
-        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
+        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
         {openInv===x.sale_id&&<div className="inv-items">
           <div className="inv-table">
             <div className="inv-table-head"><span>#</span><span>الصنف</span><span>الكمية</span><span>السعر</span><span>خصم الصنف</span><span>الإجمالي</span><span>تحكم</span></div>

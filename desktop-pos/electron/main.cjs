@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, net, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { randomBytes, randomUUID, scryptSync, timingSafeEqual } = require('node:crypto');
@@ -656,8 +656,14 @@ ipcMain.handle('pos:list-printers', async () => {
 });
 
 // طباعة حرارية: نافذة خفية بعرض الورق الحراري وطباعة صامتة على الطابعة المختارة
-ipcMain.handle('pos:print-receipt', async (_e, { html, printerName, paperWidthMm }) => {
-  const widthMm = paperWidthMm === 58 ? 58 : 80;
+ipcMain.handle('app:open-external', async (_e, url) => {
+  if (typeof url !== 'string' || !/^https:\/\/wa\.me\/\d{8,15}(\?|$)/.test(url)) throw new Error('رابط غير مسموح');
+  await shell.openExternal(url);
+  return true;
+});
+
+ipcMain.handle('pos:print-receipt', async (_e, { html, printerName, paperWidthMm, heightMm }) => {
+  const widthMm = [50, 58].includes(paperWidthMm) ? paperWidthMm : 80;
   const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
   try {
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html || '')));
@@ -666,7 +672,7 @@ ipcMain.handle('pos:print-receipt', async (_e, { html, printerName, paperWidthMm
       deviceName: printerName || undefined,
       printBackground: true,
       margins: { marginType: 'none' },
-      pageSize: { width: widthMm * 1000, height: 297000 },
+      pageSize: { width: widthMm * 1000, height: heightMm ? Math.round(Number(heightMm) * 1000) : 297000 },
     };
     await new Promise((resolve, reject) => {
       win.webContents.print(options, (success, failureReason) => {
