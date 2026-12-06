@@ -15,31 +15,22 @@ const variantCode = (p,v) => v.variantCode || v.sku || (p.modelCode ? String(p.m
 const productImageUrl = p => { const image=p?.images?.[0]; return typeof image==='string'?image:(image?.url||''); };
 
 // أقسام المتجر نفسها المعروضة في الموقع — لتجميع المنتجات في الكاشير
-const POS_CATEGORIES=[
-  {id:'all',name:'كل الأنواع'},
-  {id:'tshirts',name:'تيشيرت'},
-  {id:'hoodies',name:'هودي'},
-  {id:'tracksuits',name:'ترنج / طقم رياضي'},
-  {id:'pants-shorts',name:'بنطلون / شورت'},
-  {id:'football-kits',name:'طقم كرة'},
-  {id:'shoes',name:'حذاء'},
-  {id:'socks',name:'شرابات'},
-  {id:'caps',name:'كاب'},
-  {id:'bags',name:'شنطة'},
-  {id:'equipment',name:'أدوات رياضية'},
-  {id:'accessories',name:'إكسسوارات'},
-  {id:'other',name:'أخرى'},
-];
+const DEFAULT_CATS=[
+  {id:'tshirts',name:'تيشيرت'},{id:'hoodies',name:'هودي'},{id:'tracksuits',name:'ترنج / طقم رياضي'},{id:'pants-shorts',name:'بنطلون / شورت'},
+  {id:'football-kits',name:'طقم كرة'},{id:'shoes',name:'حذاء'},{id:'socks',name:'شرابات'},{id:'caps',name:'كاب'},{id:'bags',name:'شنطة'},
+  {id:'equipment',name:'أدوات رياضية'},{id:'accessories',name:'إكسسوارات'},{id:'other',name:'أخرى'}];
+const DEFAULT_SECS=[{id:'men',name:'رجالي'},{id:'women',name:'حريمي'},{id:'kids',name:'أطفال'},{id:'unisex',name:'يونيسكس'}];
+function loadTaxo(){try{const t=JSON.parse(localStorage.getItem('remontada-pos-taxo')||'null');if(t&&Array.isArray(t.cats)&&Array.isArray(t.secs))return t;}catch{}return {cats:DEFAULT_CATS,secs:DEFAULT_SECS};}
+let TAXO:any=loadTaxo();
+// القوائم الظاهرة (من غير المخفي) — والمخفي بيفضل اسمه معروف للمنتجات القديمة
+const buildCats=()=>[{id:'all',name:'كل الأنواع'},...TAXO.cats.filter((c:any)=>!c.hidden)];
+const buildSecs=()=>[{id:'all',name:'كل الأقسام'},...TAXO.secs.filter((c:any)=>!c.hidden)];
+let POS_CATEGORIES:any[]=buildCats();
+let POS_SECTIONS:any[]=buildSecs();
+function setTaxo(t:any){TAXO=t;try{localStorage.setItem('remontada-pos-taxo',JSON.stringify(t));}catch{}POS_CATEGORIES=buildCats();POS_SECTIONS=buildSecs();}
 const BASE_COLORS=[['أسود','#111111'],['أبيض','#ffffff'],['رمادي','#808080'],['رمادي فاتح','#c8c8c8'],['رمادي غامق','#3d3d3d'],['كحلي','#0b1f4b'],['أزرق','#1565c0'],['أزرق سماوي','#4fc3f7'],['أزرق ملكي','#1a3fd0'],['تركواز','#1abc9c'],['أخضر','#2e7d32'],['أخضر فاتح','#8bc34a'],['زيتي','#556b2f'],['أصفر','#fdd835'],['برتقالي','#fb8c00'],['أحمر','#d32f2f'],['نبيتي','#6d1230'],['وردي','#ec7aa8'],['فوشيا','#d81b8c'],['بنفسجي','#7b3fb3'],['بني','#6d4c41'],['بيج','#d9c3a0'],['كريمي','#f3ead3'],['ذهبي','#c9a227'],['فضي','#b8bcc4']];
-const POS_SECTIONS=[
-  {id:'all',name:'كل الأقسام'},
-  {id:'men',name:'رجالي'},
-  {id:'women',name:'حريمي'},
-  {id:'kids',name:'أطفال'},
-  {id:'unisex',name:'يونيسكس'},
-];
-const sectionName=g=>POS_SECTIONS.find(s=>s.id===g)?.name||'يونيسكس';
-const categoryName=cid=>POS_CATEGORIES.find(c=>c.id===cid)?.name||'أخرى';
+const sectionName=g=>TAXO.secs.find((s:any)=>s.id===g)?.name||'غير محدد';
+const categoryName=cid=>TAXO.cats.find((c:any)=>c.id===cid)?.name||'أخرى';
 const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',other:'أخرى'};
 const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',product_upsert:'حفظ منتج'};
 const LS={coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
@@ -139,6 +130,38 @@ function App() {
   const [colorLib,setColorLib]=useState<any[]>(()=>lsGet('remontada-pos-colors',[]));
   const [sizeLib,setSizeLib]=useState<string[]>(()=>lsGet('remontada-pos-sizes',[]));
   const [palRow,setPalRow]=useState(-1);
+  const [taxoTick,setTaxoTick]=useState(0);
+  const [newCat,setNewCat]=useState(''),[newSec,setNewSec]=useState('');
+  const [delAsk,setDelAsk]=useState<any>(null);
+  function saveTaxo(t:any){setTaxo(t);setTaxoTick(n=>n+1);}
+  const taxoId=(name:string,list:any[])=>{let base='c-'+Date.now().toString(36);let k=base,n=1;while(list.some((x:any)=>x.id===k))k=base+'-'+(n++);return k;};
+  function taxoAdd(kind:'cats'|'secs',name:string){const nm=name.trim();if(!nm){setMessage('اكتب الاسم الأول.');return;}if(TAXO[kind].some((x:any)=>x.name===nm)){setMessage('الاسم ده موجود بالفعل.');return;}saveTaxo({...TAXO,[kind]:[...TAXO[kind],{id:taxoId(nm,TAXO[kind]),name:nm}]});setMessage('تمت الإضافة: '+nm);}
+  function taxoRename(kind:'cats'|'secs',id:string){const cur=TAXO[kind].find((x:any)=>x.id===id);const nm=window.prompt('الاسم الجديد',cur?.name||'');if(!nm||!nm.trim())return;saveTaxo({...TAXO,[kind]:TAXO[kind].map((x:any)=>x.id===id?{...x,name:nm.trim()}:x)});setMessage('اتغير الاسم — المنتجات والمخزون زي ما هم.');}
+  function taxoMove(kind:'cats'|'secs',id:string,d:number){const a=[...TAXO[kind]];const i=a.findIndex((x:any)=>x.id===id),j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];saveTaxo({...TAXO,[kind]:a});}
+  function taxoHide(kind:'cats'|'secs',id:string){saveTaxo({...TAXO,[kind]:TAXO[kind].map((x:any)=>x.id===id?{...x,hidden:!x.hidden}:x)});}
+  const taxoCount=(kind:'cats'|'secs',id:string)=>products.filter((p:any)=>(kind==='cats'?(p.categoryId||'other'):(p.gender||'unisex'))===id).length;
+  function taxoDelete(kind:'cats'|'secs',id:string){
+    const n=taxoCount(kind,id);const others=TAXO[kind].filter((x:any)=>x.id!==id);
+    if(!others.length){setMessage('لازم يفضل واحد على الأقل.');return;}
+    if(n===0){if(window.confirm('حذف «'+TAXO[kind].find((x:any)=>x.id===id)?.name+'»؟ مفيش منتجات عليه.'))saveTaxo({...TAXO,[kind]:others});return;}
+    setDelAsk({kind,id,n,target:others[0].id});
+  }
+  async function taxoConfirmDelete(){
+    const {kind,id,target}=delAsk;setBusy(true);
+    try{
+      let snap:any=null;
+      for(const p of products.filter((x:any)=>(kind==='cats'?(x.categoryId||'other'):(x.gender||'unisex'))===id)){
+        snap=await desktop.saveProduct({...p,[kind==='cats'?'categoryId':'gender']:target});
+      }
+      if(snap)applySnapshot(snap);
+      saveTaxo({...TAXO,[kind]:TAXO[kind].filter((x:any)=>x.id!==id)});
+      setDelAsk(null);setMessage('اتنقلت '+delAsk.n+' منتج واتحذف الفئة. المخزون والأسعار والأكواد زي ما هي.');
+    }catch(err){setMessage(err.message||'تعذر النقل');}
+    finally{setBusy(false);}
+  }
+  async function moveProduct(p:any,kind:'cats'|'secs',target:string){
+    try{const snap=await desktop.saveProduct({...p,[kind==='cats'?'categoryId':'gender']:target});applySnapshot(snap);setMessage('اتنقل «'+p.title+'» — المخزون والسعر والكود زي ما هم.');}catch(err){setMessage(err.message||'تعذر النقل');}
+  }
   const allColors=[...BASE_COLORS.map(([name,hex])=>({name,hex})),...colorLib.filter((c:any)=>!BASE_COLORS.some(b=>b[0]===c.name))];
   const allSizes=Array.from(new Set(['XS','S','M','L','XL','2XL','3XL','4XL','5XL','فري سايز','2','4','6','8','10','12','14','16','36','37','38','39','40','41','42','43','44','45','46',...sizeLib]));
   const colorHexOf=(n:string)=>allColors.find((c:any)=>c.name===String(n||'').trim())?.hex||'';
@@ -933,6 +956,7 @@ function App() {
       <button className={tab==='invoices'?'active':''} onClick={()=>setTab('invoices')}>الفواتير</button>
       <button className={tab==='returns'?'active':''} onClick={()=>setTab('returns')}>المرتجعات</button>
       <button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>المصروفات</button>
+      <button className={tab==='taxo'?'active':''} onClick={()=>setTab('taxo')}>الأقسام والفئات</button>
       <button className={tab==='purchases'?'active':''} onClick={()=>setTab('purchases')}><Boxes size={17}/> فواتير الشراء</button>
       <button className={tab==='analytics'?'active':''} onClick={()=>setTab('analytics')}><BarChart3 size={17}/> التقارير</button>
       <button className={tab==='zreport'?'active':''} onClick={()=>setTab('zreport')}><BarChart3 size={17}/> تقفيلة اليوم</button>
@@ -1111,6 +1135,23 @@ function App() {
         </div>
       </div>
     </section>:null}
+    {tab==='taxo'?<section className="stock-page" data-t={taxoTick}>
+      <div className="section-head"><div><h2>الأقسام والفئات</h2><p>ضيف أو غيّر اسم أو رتّب أو اخفي أي قسم/فئة. تغيير الاسم أو الترتيب مبيأثرش على المنتجات ولا المخزون. وعند الحذف بيسألك تنقل المنتجات فين.</p></div></div>
+      <div className="z-split">
+        <div className="z-panel"><h3>الفئات (النوع)</h3>
+          <div className="coupon-row"><input value={newCat} onChange={e=>setNewCat(e.target.value)} placeholder="اسم جديد"/><button type="button" className="primary" onClick={()=>{taxoAdd('cats',newCat);setNewCat('');}}>إضافة</button></div>
+          {TAXO.cats.map((c:any,i:number)=><div className="z-line taxo-line" key={c.id}><span>{c.name}{c.hidden?' (مخفي)':''} <small className="model-code">{taxoCount('cats',c.id)} منتج</small></span><span className="taxo-btns"><button type="button" className="ghost" onClick={()=>taxoMove('cats',c.id,-1)}>↑</button><button type="button" className="ghost" onClick={()=>taxoMove('cats',c.id,1)}>↓</button><button type="button" className="ghost" onClick={()=>taxoRename('cats',c.id)}>تعديل</button><button type="button" className="ghost" onClick={()=>taxoHide('cats',c.id)}>{c.hidden?'إظهار':'إخفاء'}</button><button type="button" className="ghost danger" onClick={()=>taxoDelete('cats',c.id)}>حذف</button></span></div>)}
+        </div>
+        <div className="z-panel"><h3>الأقسام</h3>
+          <div className="coupon-row"><input value={newSec} onChange={e=>setNewSec(e.target.value)} placeholder="اسم جديد"/><button type="button" className="primary" onClick={()=>{taxoAdd('secs',newSec);setNewSec('');}}>إضافة</button></div>
+          {TAXO.secs.map((c:any,i:number)=><div className="z-line taxo-line" key={c.id}><span>{c.name}{c.hidden?' (مخفي)':''} <small className="model-code">{taxoCount('secs',c.id)} منتج</small></span><span className="taxo-btns"><button type="button" className="ghost" onClick={()=>taxoMove('secs',c.id,-1)}>↑</button><button type="button" className="ghost" onClick={()=>taxoMove('secs',c.id,1)}>↓</button><button type="button" className="ghost" onClick={()=>taxoRename('secs',c.id)}>تعديل</button><button type="button" className="ghost" onClick={()=>taxoHide('secs',c.id)}>{c.hidden?'إظهار':'إخفاء'}</button><button type="button" className="ghost danger" onClick={()=>taxoDelete('secs',c.id)}>حذف</button></span></div>)}
+        </div>
+      </div>
+      <div className="z-panel" style={{marginTop:16}}><h3>نقل منتج لفئة أو قسم تاني (المخزون والسعر والكود بيفضلوا زي ما هم)</h3>
+        {products.map((p:any)=>{const tot=(p.variants||[]).reduce((n:number,v:any)=>n+Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),0);return <div className="z-line taxo-line" key={p.id}><span>{p.title} <small className="model-code">كود {p.modelCode||'—'} · مخزون {tot} · {money(p.basePrice)}</small></span><span className="taxo-btns"><select value={p.categoryId||'other'} onChange={e=>moveProduct(p,'cats',e.target.value)}>{TAXO.cats.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select value={p.gender||'unisex'} onChange={e=>moveProduct(p,'secs',e.target.value)}>{TAXO.secs.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></span></div>;})}
+      </div>
+    </section>:null}
+    {delAsk?<div className="modal-backdrop"><div className="modal"><h3>في {delAsk.n} منتج على الفئة دي</h3><p className="muted">اختار تنقلهم فين قبل الحذف. المخزون والأسعار والأكواد والصور مش هتتغير.</p><label>انقلهم إلى<select value={delAsk.target} onChange={e=>setDelAsk((x:any)=>({...x,target:e.target.value}))}>{TAXO[delAsk.kind].filter((x:any)=>x.id!==delAsk.id).map((x:any)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><div className="modal-actions"><button className="ghost" onClick={()=>setDelAsk(null)}>إلغاء</button><button className="primary" disabled={busy} onClick={taxoConfirmDelete}>انقل واحذف</button></div></div></div>:null}
     {tab==='purchases'?<section className="stock-page">
       <div className="section-head"><div><h2>فواتير الشراء من الموردين</h2><p>سجّل اللي اشتريته من المورد: المخزون بيزيد أوتوماتيك، وسعر الشراء بيتحفظ لكل صنف عشان تقرير المكسب بعد كده.</p></div></div>
       <div className="z-panel">
@@ -1242,8 +1283,8 @@ function App() {
     {manageOpen?<div className="modal-backdrop"><form className="modal" onSubmit={saveProduct}><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
       <label>اسم القطعة<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label>
       <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>
-      <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{POS_CATEGORIES.filter(c=>c.id!=='all').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{POS_SECTIONS.filter(s=>s.id!=='all').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{TAXO.cats.filter((c:any)=>!c.hidden||c.id===productForm.categoryId).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{TAXO.secs.filter((c:any)=>!c.hidden||c.id===productForm.gender).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>السعر<input type="number" min="0" step="0.01" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
       <div className="var-editor"><b>المقاسات والألوان والكميات</b><datalist id="pos-sizes">{allSizes.map(z=><option key={z} value={z}/>)}</datalist><datalist id="pos-colors">{allColors.map((c:any)=><option key={c.name} value={c.name}/>)}</datalist>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
         <input list="pos-sizes" placeholder="المقاس (اكتب أي مقاس)" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>

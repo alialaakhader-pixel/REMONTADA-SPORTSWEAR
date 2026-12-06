@@ -264,3 +264,4 @@ html.light .inv-hint{color:#5d7386}
 html.light .palette{background:#f4f8fc;border-color:#d5e0ec}html.light .swatch{background:#fff;color:#22384d;border-color:#d5e0ec}
 
 .var-row{grid-template-columns:1fr 1.7fr 80px 64px!important}
+.taxo-line{align-items:center;flex-wrap:wrap}.taxo-btns{display:flex;gap:6px;flex-wrap:wrap}.taxo-btns .ghost{padding:5px 10px}.taxo-btns select{padding:6px;border-radius:8px;background:#081321;color:#f2f7ff;border:1px solid #28415e}html.light .taxo-btns select{background:#fff;color:#22384d}
