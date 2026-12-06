@@ -1449,7 +1449,7 @@ export default function App() {
 
       {/* شريط الثقة: آخر حاجة في الصفحة قبل الفوتر */}
       {activePage === 'home' && (
-        <section className={`mt-10 w-full border-t ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#f8fafc]'} text-[#101a2c]`}>
+        <section className={`mt-10 w-full border-t ${isLight ? 'border-slate-200 bg-white text-[#101a2c]' : 'border-white/10 bg-[#0B1930] text-white'}`}>
           <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
             {[
               { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },
@@ -1459,7 +1459,7 @@ export default function App() {
             ].map((item) => (
               <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
                 <span className="text-[#087cf0]">{item.icon}</span>
-                <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className="mt-1 block text-[10px] text-slate-500 sm:text-xs">{item.detail}</small></span>
+                <span><strong className="block text-xs font-black sm:text-sm">{item.title}</strong><small className={`mt-1 block text-[10px] sm:text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{item.detail}</small></span>
               </div>
             ))}
           </div>
@@ -1639,10 +1639,10 @@ function HomeView({
           {activeSlide.imageMobile && <source media="(max-width: 767px)" srcSet={activeSlide.imageMobile} />}
           <img src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className="block h-auto w-full object-contain brightness-110 saturate-110 contrast-110 transition-opacity duration-700 md:absolute md:inset-0 md:-z-20 md:h-full md:w-full md:object-cover" />
         </picture>
-        <div className="absolute inset-0 -z-10 hidden bg-gradient-to-l from-[#061026]/35 via-[#061026]/15 to-transparent md:block" />
+        <div className="absolute inset-0 -z-10 hidden bg-gradient-to-l from-[#061026]/80 via-[#061026]/40 to-transparent md:block" />
         <div className="mx-auto flex max-w-7xl items-center px-5 py-7 md:absolute md:inset-0 md:min-h-[470px] md:py-14 lg:min-h-[520px]">
           <div key={heroIndex} className="rm-fade max-w-2xl text-white">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur">
+            <div className={`mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur ${activeSlide.title ? '' : 'md:hidden'}`}>
               <Sparkles className="h-4 w-4" /> REMONTADA SPORTSWEAR
             </div>
             {activeSlide.title && (
@@ -1651,12 +1651,12 @@ function HomeView({
               </h1>
             )}
             {activeSlide.subtitle && <p className="mt-4 max-w-xl text-base font-bold leading-8 text-white/90 sm:text-xl">{activeSlide.subtitle}</p>}
-            <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.cta === 'SHOP NOW' ? 'mt-4 inline-flex items-center gap-2 rounded-lg border border-white/70 bg-[#061026]/65 px-4 py-2 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:bg-[#087cf0]/90 md:absolute md:bottom-16 md:left-1/2 md:z-10 md:-translate-x-1/2 md:whitespace-nowrap md:hover:scale-105' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
+            <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.title ? '' : 'md:hidden '}${activeSlide.cta === 'SHOP NOW' ? 'mt-4 inline-flex items-center gap-2 rounded-lg border border-white/70 bg-[#061026]/65 px-4 py-2 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:bg-[#087cf0]/90 md:absolute md:bottom-16 md:left-1/2 md:z-10 md:-translate-x-1/2 md:whitespace-nowrap md:hover:scale-105' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
               <ShoppingBag className={activeSlide.cta === 'SHOP NOW' ? 'h-3.5 w-3.5' : 'h-5 w-5'} /> {activeSlide.cta} <span aria-hidden="true">←</span>
             </button>
           </div>
         </div>
-        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-2 sm:bottom-5">
+        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#061026]/55 px-2 py-1 backdrop-blur-sm sm:bottom-5">
           {heroSlides.map((slide, index) => (
             <button key={slide.title} aria-label={`الشريحة ${index + 1}`} onClick={() => setHeroIndex(index)} className={`h-2.5 rounded-full transition-all ${heroIndex === index ? 'w-9 bg-sky-400' : 'w-2.5 bg-white/60'}`} />
           ))}
@@ -2411,7 +2411,7 @@ function SizeFinderModal({ onClose, notify }) {
               حاسبة المقاس الذكية
             </h2>
           </div>
-          <button onClick={onClose} className="rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF]">
+          <button onClick={onClose} aria-label="إغلاق السلة" className="rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF]">
             <X className="h-4 w-4" />
           </button>
         </div>
