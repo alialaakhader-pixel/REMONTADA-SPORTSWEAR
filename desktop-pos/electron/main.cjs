@@ -207,6 +207,32 @@ ipcMain.handle('pos:purchases', (_e, p = {}) => {
   return db.prepare('SELECT * FROM purchases ORDER BY created_at DESC LIMIT ' + lim).all()
     .map(r => ({ ...r, items: db.prepare('SELECT * FROM purchase_items WHERE purchase_id=? ORDER BY id').all(r.purchase_id) }));
 });
+// باسورد لوحة الإدارة (PIN) — مخزّن مشفّر على الجهاز فقط، واختياري
+const PIN_SALT = 'admin_pin_salt', PIN_HASH = 'admin_pin_hash';
+const getSetting = (k) => db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value;
+const putSetting = (k, v) => db.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(k, String(v));
+ipcMain.handle('pos:pin-info', () => { initDb(); return { hasPin: !!getSetting(PIN_HASH) }; });
+ipcMain.handle('pos:set-pin', (_e, p = {}) => {
+  initDb();
+  const pin = String((p || {}).pin || '').trim();
+  if (!/^\d{4,6}$/.test(pin)) throw new Error('الباسورد لازم يكون من 4 لـ 6 أرقام');
+  const salt = randomBytes(16);
+  const hash = scryptSync(pin, salt, 64);
+  putSetting(PIN_SALT, salt.toString('hex'));
+  putSetting(PIN_HASH, hash.toString('hex'));
+  return { ok: true, hasPin: true };
+});
+ipcMain.handle('pos:verify-pin', (_e, pin) => {
+  initDb();
+  const saltHex = getSetting(PIN_SALT), hashHex = getSetting(PIN_HASH);
+  if (!hashHex || !saltHex) return true;
+  try {
+    const a = scryptSync(String(pin || ''), Buffer.from(saltHex, 'hex'), 64);
+    const b = Buffer.from(hashHex, 'hex');
+    return a.length === b.length && timingSafeEqual(a, b);
+  } catch { return false; }
+});
+ipcMain.handle('pos:clear-pin', () => { initDb(); db.prepare("DELETE FROM settings WHERE key IN (?,?)").run(PIN_SALT, PIN_HASH); return { ok: true, hasPin: false }; });
 ipcMain.handle('pos:save-closing', (_e, p = {}) => {
   initDb();
   const day = String(p.day || '').slice(0, 10);

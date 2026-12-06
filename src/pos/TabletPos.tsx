@@ -135,6 +135,7 @@ function App() {
   const [purLines,setPurLines]=useState<any[]>([]);
   const [purList,setPurList]=useState<any[]>([]);
   const [costs,setCosts]=useState<Record<string,number>>({});
+  const [hasPin,setHasPin]=useState(false),[pinOkUntil,setPinOkUntil]=useState(0);
   const [light,setLight]=useState(()=>lsGet('remontada-pos-theme','light')!=='dark');
   const [counts,setCounts]=useState(()=>lsGet('remontada.pos.count',{}));
   const [countQuery,setCountQuery]=useState('');
@@ -628,6 +629,30 @@ function App() {
   const rptCustomers=(()=>{const m:any={};for(const x of rptSales as any[]){const name=String(x.customer_name||'').trim(),phone=String(x.customer_phone||'').trim();if(!name&&!phone)continue;const k=phone||name;const o=m[k]||(m[k]={name:name||'—',phone,count:0,total:0,last:x.created_at});o.count++;o.total+=Number(x.total||0);if(new Date(x.created_at)>new Date(o.last))o.last=x.created_at;if(name)o.name=name;}return Object.entries(m).sort((a:any,b:any)=>b[1].total-a[1].total).slice(0,12) as any[];})();
   const rptByType=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=categoryName(p?.categoryId||'other');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
   const rptBySection=(()=>{const m:any={};for(const x of rptSales as any[])for(const i of (x.items||[])){const p=products.find(z=>String(z.id)===String(i.product_id));const k=sectionName(p?.gender||'unisex');m[k]=(m[k]||0)+Number(i.quantity||0)*Number(i.unit_price||0);}return Object.entries(m).sort((a:any,b:any)=>b[1]-a[1]) as any[];})();
+  useEffect(()=>{ (async()=>{ try{ const i=await (desktop as any)?.pinInfo?.(); setHasPin(!!i?.hasPin); }catch{} })(); },[]);
+  // باسورد لوحة الإدارة: بيتطلب قبل تعديل الفواتير وإلغائها وتطبيق الجرد
+  async function askPin(what:string){
+    if(Date.now()<pinOkUntil) return true;
+    try{ const info=await (desktop as any)?.pinInfo?.(); if(!info?.hasPin) return true; }catch{ return true; }
+    const pin=window.prompt('اكتب باسورد لوحة الإدارة عشان '+what);
+    if(pin===null) return false;
+    const ok=await (desktop as any)?.verifyPin?.(pin);
+    if(!ok){ window.alert('الباسورد غلط.'); return false; }
+    setPinOkUntil(Date.now()+10*60*1000);
+    return true;
+  }
+  async function savePinNow(){
+    const pin=window.prompt('اكتب باسورد لوحة الإدارة (4 لـ 6 أرقام) — هيتطلب قبل تعديل أو إلغاء أي فاتورة');
+    if(!pin) return;
+    try{ await (desktop as any)?.setPin?.(pin.trim()); setHasPin(true); setPinOkUntil(Date.now()+10*60*1000); setMessage('تم حفظ باسورد لوحة الإدارة على الجهاز.'); }
+    catch(err){ setMessage(err.message||'تعذر حفظ الباسورد'); }
+  }
+  async function clearPinNow(){
+    if(!window.confirm('إزالة باسورد لوحة الإدارة؟')) return;
+    if(!(await askPin('إزالة الباسورد'))) return;
+    try{ await (desktop as any)?.clearPin?.(); setHasPin(false); setMessage('تمت إزالة باسورد لوحة الإدارة.'); }
+    catch(err){ setMessage(err.message||'تعذر إزالة الباسورد'); }
+  }
   async function restoreBackup(){
     if(!window.confirm('استرجاع نسخة احتياطية هيستبدل بيانات الجهاز الحالي باللي في الملف. البرنامج بياخد نسخة أمان من الوضع الحالي الأول. نكمل؟')) return;
     setBusy(true);
@@ -711,6 +736,7 @@ function App() {
   }
   async function toggleInv(saleId){
     const next=openInv===saleId?'':saleId;
+    if(next&&!(await askPin('تعديل الفاتورة'))) return;
     setOpenInv(next);setInvEdits([]);
     if(next) await loadInvEdits(next);
   }
@@ -783,6 +809,7 @@ function App() {
     finally{setBusy(false);}
   }
   async function voidSale(sx){
+    if(!(await askPin('إلغاء الفاتورة'))) return;
     const groups={};
     for(const it of sx.items||[]){const k=it.product_id+':'+it.variant_id;if(!groups[k])groups[k]={...it,quantity:0};groups[k].quantity+=Number(it.quantity);}
     const todo=[];
@@ -840,6 +867,7 @@ function App() {
   const countedRows=countRows.filter(r=>counts[r.key]!==undefined);
   const countDiffs=countedRows.map(r=>({...r,diff:Math.floor(Number(counts[r.key]))-r.sys})).filter(r=>Number.isFinite(r.diff)&&r.diff!==0);
   async function applyCount(){
+    if(!(await askPin('تطبيق فروقات الجرد'))) return;
     if(!countDiffs.length){setMessage('لا توجد فروقات لتطبيقها — كل الأصناف المعدودة مطابقة للمخزون.');return;}
     if(!window.confirm('تطبيق '+countDiffs.length+' فرق جرد على المخزون؟ سيتم تسجيل كل فرق كتسوية جرد.')) return;
     setBusy(true);
@@ -1064,6 +1092,10 @@ function App() {
           <label>حد تنبيه المخزون المنخفض (افتراضي للأصناف بلا حد على الموقع)<input type="number" min="0" step="1" value={lowDefault} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setLowDefault(v);lsSet(LS_LOW,v);}}/></label>
           <button className="primary" onClick={backupNow}><Download size={15}/> نسخة احتياطية الآن (نسخة كاملة من بيانات الجهاز)</button>
           <button className="ghost" onClick={restoreBackup} disabled={busy}><RefreshCw size={15}/> استرجاع نسخة احتياطية</button>
+          <h3 style={{marginTop:18}}>باسورد لوحة الإدارة</h3>
+          <p className="muted">{hasPin?'مفعّل — بيتطلب قبل تعديل أو إلغاء أي فاتورة وقبل تطبيق فروقات الجرد (بيفضل مفتوح 10 دقايق بعد أول مرة).':'مش مفعّل. لو فعّلته، أي تعديل أو إلغاء لفاتورة أو تطبيق جرد هيطلب الباسورد.'}</p>
+          <button className="ghost" onClick={savePinNow}><Settings size={15}/> {hasPin?'تغيير الباسورد':'تفعيل باسورد لوحة الإدارة'}</button>
+          {hasPin?<button className="ghost" onClick={clearPinNow}>إزالة الباسورد</button>:null}
           <p className="muted">النسخة الاحتياطية ملف JSON يضم المنتجات والمخزون والفواتير والمرتجعات والمصروفات وفواتير الشراء وحركات المزامنة. الاسترجاع بياخد نسخة أمان من الوضع الحالي الأول.</p>
         </div>
       </div>
