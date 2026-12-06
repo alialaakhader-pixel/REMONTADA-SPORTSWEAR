@@ -2733,7 +2733,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               </div>
             </div>
 
-            {product.supportsNamePrinting !== false && (
+            {product.supportsNamePrinting === true && (
               <div className="rounded-2xl border border-[#0066FF]/30 bg-[#F3F8FF] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -2919,7 +2919,7 @@ function CartDrawer({
   const getPrintOption = (item) => printOptions[`${item.productId}-${item.variantId}`] || { enabled: false, names: Array.from({ length: item.qty }, () => ''), numbers: Array.from({ length: item.qty }, () => '') };
   const printingTotal = cartDetails.reduce((sum, item) => {
     const option = getPrintOption(item);
-    return sum + (item.product.supportsNamePrinting !== false && option.enabled ? item.qty * namePrintingFee : 0);
+    return sum + (item.product.supportsNamePrinting === true && option.enabled ? item.qty * namePrintingFee : 0);
   }, 0);
 
   const selectedGov = activeGovs.find((g) => g.id === govId) || activeGovs[0];
@@ -2964,7 +2964,7 @@ function CartDrawer({
     if (printingTotal > 0 && namePrintingFee <= 0) { fail('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
     const missingPrintName = cartDetails.some((item) => {
       const option = getPrintOption(item);
-      return item.product.supportsNamePrinting !== false && option.enabled && Array.from({ length: item.qty }, (_, i) => String(option.names?.[i] || '').trim()).some((name) => !name);
+      return item.product.supportsNamePrinting === true && option.enabled && Array.from({ length: item.qty }, (_, i) => String(option.names?.[i] || '').trim()).some((name) => !name);
     });
     if (missingPrintName) {
       fail('اكتب الاسم المطلوب طباعته لكل قطعة اخترت لها الطباعة');
@@ -3000,7 +3000,7 @@ function CartDrawer({
       printingTotal,
       items: cartDetails.map((d) => {
         const option = getPrintOption(d);
-        const shouldPrint = Boolean(d.product.supportsNamePrinting !== false && option.enabled);
+        const shouldPrint = Boolean(d.product.supportsNamePrinting === true && option.enabled);
         const names = shouldPrint ? Array.from({ length: d.qty }, (_, i) => String(option.names?.[i] || '').trim()) : [];
         const numbers = shouldPrint ? Array.from({ length: d.qty }, (_, i) => String(option.numbers?.[i] || '').trim()) : [];
         return { productId: d.product.id, variantId: d.variant.id, productTitle: d.product.title, size: d.variant.size, colorName: d.variant.colorName, qty: d.qty, lineTotal: d.lineTotal, printNames: names, printNumbers: numbers, printingQty: shouldPrint ? d.qty : 0, printingFee: shouldPrint ? namePrintingFee : 0, printingTotal: shouldPrint ? d.qty * namePrintingFee : 0, rated: false };
@@ -3089,7 +3089,7 @@ function CartDrawer({
                         {item.variant?.size} — {item.variant?.colorName}
                       </div>
                       <div className="mt-1 text-xs font-black text-[#0066FF]">{formatEGP(item.lineTotal)}</div>
-                      {item.product.supportsNamePrinting !== false && (
+                      {item.product.supportsNamePrinting === true && (
                         <div className="mt-2 space-y-2 rounded-xl border border-[#0066FF]/25 bg-[#0A192F]/60 p-2">
                           <label className="flex items-center gap-2 text-[11px] font-bold text-[#0066FF]">
                             <input type="checkbox" checked={Boolean(getPrintOption(item).enabled)} onChange={(e) => { setPrintOptions((prev) => { const key = `${item.productId}-${item.variantId}`; const current = prev[key] || { names: Array.from({ length: item.qty }, () => '') }; return { ...prev, [key]: { ...current, enabled: e.target.checked, names: Array.from({ length: item.qty }, (_, i) => current.names?.[i] || '') } }; }); }} className="accent-[#0066FF]" />
