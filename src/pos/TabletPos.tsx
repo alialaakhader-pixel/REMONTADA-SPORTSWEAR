@@ -775,6 +775,7 @@ function App() {
       if(bridge?.resetData){
         const res:any=await bridge.resetData(resetScope);
         if(res?.canceled){setMessage('اتلغى التصفير — لازم تختار مكان النسخة الاحتياطية الأول.');setBusy(false);return;}
+        if(res?.blocked){setMessage(res.message||'فيه حركات لسه ما اترفعتش للسيرفر.');setBusy(false);return;}
         backupPath=res?.path||'';cleared=res?.cleared||[];
         if(res?.snapshot)applySnapshot(res.snapshot);
       } else {
@@ -783,6 +784,7 @@ function App() {
         const stamp=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'_'+p2(d.getHours())+'-'+p2(d.getMinutes());
         await exportTextFile('remontada-pos-backup-'+stamp+'.json',JSON.stringify({exported_at:d.toISOString(),app:'REMONTADA POS',...(data||{})},null,2));
         const res:any=await (desktop as any).resetData?.(resetScope);
+        if(res?.blocked){setMessage(res.message||'فيه حركات لسه ما اترفعتش للسيرفر.');setBusy(false);return;}
         cleared=res?.cleared||[];
         if(res?.snapshot)applySnapshot(res.snapshot);
       }

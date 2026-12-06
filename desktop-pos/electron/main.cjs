@@ -704,6 +704,17 @@ ipcMain.handle('pos:print-receipt', async (_e, { html, printerName, paperWidthMm
   }
 });
 
+// كل جداول التشغيل في مكان واحد — التصدير والاسترجاع والنسخة اللي قبل التصفير كلهم بيستخدموها
+const SCHEMA_VERSION = 2;
+const ALL_TABLES = ['products','variants','sales','sale_items','returns','expenses','stock_movements','customer_payments','sync_queue','purchases','purchase_items','variant_costs','closings','sale_edits'];
+const CORE_TABLES = ['products','variants','sales','sale_items'];
+// ترتيب الحذف: الجداول اللي بتشاور على غيرها الأول
+const DELETE_ORDER = ['sale_items','purchase_items','purchases','variant_costs','variants','products','sales','returns','expenses','stock_movements','customer_payments','closings','sale_edits'];
+function dumpAllTables() {
+  const out = { schema_version: SCHEMA_VERSION, exported_at: new Date().toISOString(), app: 'REMONTADA POS' };
+  for (const t of ALL_TABLES) { try { out[t] = db.prepare('SELECT * FROM ' + t).all(); } catch { out[t] = []; } }
+  return out;
+}
 ipcMain.handle('pos:backup-export', async () => {
   initDb();
   const win = BrowserWindow.getAllWindows()[0];
@@ -714,19 +725,7 @@ ipcMain.handle('pos:backup-export', async () => {
     filters: [{ name: 'JSON', extensions: ['json'] }],
   });
   if (canceled || !filePath) return { canceled: true };
-  const dump = {
-    exported_at: new Date().toISOString(),
-    app: 'REMONTADA POS',
-    products: db.prepare('SELECT * FROM products').all(),
-    variants: db.prepare('SELECT * FROM variants').all(),
-    sales: db.prepare('SELECT * FROM sales').all(),
-    sale_items: db.prepare('SELECT * FROM sale_items').all(),
-    returns: db.prepare('SELECT * FROM returns').all(),
-    expenses: db.prepare('SELECT * FROM expenses').all(),
-    stock_movements: db.prepare('SELECT * FROM stock_movements').all(),
-    customer_payments: db.prepare('SELECT * FROM customer_payments').all(),
-    sync_queue: db.prepare('SELECT * FROM sync_queue').all(),
-  };
+  const dump = dumpAllTables();
   fs.writeFileSync(filePath, JSON.stringify(dump, null, 2), 'utf-8');
   return { path: filePath };
 });
@@ -742,6 +741,16 @@ ipcMain.handle('pos:reset-data', async (_e, scope = {}) => {
     purchases: !!scope.purchases,
   };
   const win = BrowserWindow.getAllWindows()[0];
+  const scopeTypes = [];
+  if (sc.sales) scopeTypes.push('sale', 'invoice_edit');
+  if (sc.returns) scopeTypes.push('return');
+  if (sc.expenses) scopeTypes.push('expense');
+  if (sc.products) scopeTypes.push('product_upsert', 'restock', 'adjustment');
+  if (scopeTypes.length) {
+    const ph = scopeTypes.map(() => '?').join(',');
+    const notSynced = db.prepare('SELECT count(*) n FROM sync_queue WHERE synced=0 AND event_type IN (' + ph + ')').get(...scopeTypes).n;
+    if (notSynced > 0) return { blocked: true, pending: notSynced, message: 'فيه ' + notSynced + ' حركة من اللي هتتمسح لسه ما اترفعتش للسيرفر. اعمل مزامنة الأول وبعدين صفّر — عشان ما تضيعش.' };
+  }
   const now = new Date();
   const p2 = (n) => String(n).padStart(2, '0');
   const stamp = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()) + '_' + p2(now.getHours()) + '-' + p2(now.getMinutes());
@@ -751,25 +760,8 @@ ipcMain.handle('pos:reset-data', async (_e, scope = {}) => {
     filters: [{ name: 'JSON', extensions: ['json'] }],
   });
   if (canceled || !filePath) return { canceled: true };
-  const dump = {
-    exported_at: now.toISOString(),
-    app: 'REMONTADA POS',
-    reason: 'backup before reset',
-    products: db.prepare('SELECT * FROM products').all(),
-    variants: db.prepare('SELECT * FROM variants').all(),
-    sales: db.prepare('SELECT * FROM sales').all(),
-    sale_items: db.prepare('SELECT * FROM sale_items').all(),
-    returns: db.prepare('SELECT * FROM returns').all(),
-    expenses: db.prepare('SELECT * FROM expenses').all(),
-    stock_movements: db.prepare('SELECT * FROM stock_movements').all(),
-    customer_payments: db.prepare('SELECT * FROM customer_payments').all(),
-    purchases: db.prepare('SELECT * FROM purchases').all(),
-    purchase_items: db.prepare('SELECT * FROM purchase_items').all(),
-    variant_costs: db.prepare('SELECT * FROM variant_costs').all(),
-    closings: db.prepare('SELECT * FROM closings').all(),
-    sale_edits: db.prepare('SELECT * FROM sale_edits').all(),
-    sync_queue: db.prepare('SELECT * FROM sync_queue').all(),
-  };
+  const dump = dumpAllTables();
+  dump.reason = 'backup before reset';
   fs.writeFileSync(filePath, JSON.stringify(dump, null, 2), 'utf-8');
   const cleared = [];
   const countOf = (sql) => { try { return db.prepare(sql).get().n; } catch { return 0; } };
@@ -781,17 +773,17 @@ ipcMain.handle('pos:reset-data', async (_e, scope = {}) => {
       db.prepare('DELETE FROM sales').run();
       db.prepare('DELETE FROM sale_edits').run();
       db.prepare('DELETE FROM customer_payments').run();
-      db.prepare("DELETE FROM sync_queue WHERE event_type IN ('sale','invoice_edit')").run();
+      db.prepare("DELETE FROM sync_queue WHERE synced=1 AND event_type IN ('sale','invoice_edit')").run();
     }
     if (sc.returns) {
       cleared.push({ label: 'المرتجعات', count: countOf('SELECT count(*) n FROM returns') });
       db.prepare('DELETE FROM returns').run();
-      db.prepare("DELETE FROM sync_queue WHERE event_type='return'").run();
+      db.prepare("DELETE FROM sync_queue WHERE synced=1 AND event_type='return'").run();
     }
     if (sc.expenses) {
       cleared.push({ label: 'المصروفات', count: countOf('SELECT count(*) n FROM expenses') });
       db.prepare('DELETE FROM expenses').run();
-      db.prepare("DELETE FROM sync_queue WHERE event_type='expense'").run();
+      db.prepare("DELETE FROM sync_queue WHERE synced=1 AND event_type='expense'").run();
     }
     if (sc.closings) {
       cleared.push({ label: 'تقفيل اليوم والشهر', count: countOf('SELECT count(*) n FROM closings') });
@@ -808,7 +800,7 @@ ipcMain.handle('pos:reset-data', async (_e, scope = {}) => {
       db.prepare('DELETE FROM stock_movements').run();
       db.prepare('DELETE FROM variants').run();
       db.prepare('DELETE FROM products').run();
-      db.prepare("DELETE FROM sync_queue WHERE event_type IN ('product_upsert','restock','adjustment')").run();
+      db.prepare("DELETE FROM sync_queue WHERE synced=1 AND event_type IN ('product_upsert','restock','adjustment')").run();
     }
   });
   tx();
@@ -831,18 +823,25 @@ ipcMain.handle('pos:backup-restore', async () => {
   if (canceled || !filePaths || !filePaths[0]) return { canceled: true };
   const raw = JSON.parse(fs.readFileSync(filePaths[0], 'utf-8'));
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.products)) throw new Error('الملف ده مش نسخة احتياطية صحيحة من البرنامج');
+  if (!Number.isFinite(Number(raw.schema_version))) throw new Error('الملف ده قديم ومفيهوش رقم إصدار، وممكن يكون ناقص جداول. اعمل نسخة احتياطية جديدة من النسخة الحالية واسترجع بيها.');
+  for (const t of CORE_TABLES) if (!Array.isArray(raw[t])) throw new Error('النسخة ناقصة جدول «' + t + '» — مش هنسترجع عشان ما نمسحش بيانات.');
+  const pendingNow = db.prepare('SELECT count(*) n FROM sync_queue WHERE synced=0').get().n;
+  if (pendingNow > 0) throw new Error('فيه ' + pendingNow + ' حركة لسه ما اترفعتش للسيرفر. اعمل مزامنة الأول، وبعدين استرجع النسخة.');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const safetyPath = path.join(app.getPath('userData'), 'before-restore-' + stamp + '.json');
   const safety = {};
   for (const t of BACKUP_TABLES) { try { safety[t] = db.prepare('SELECT * FROM ' + t).all(); } catch { safety[t] = []; } }
   fs.writeFileSync(safetyPath, JSON.stringify({ exported_at: new Date().toISOString(), app: 'REMONTADA POS', ...safety }, null, 2), 'utf-8');
   const counts = {};
+  // بنمسح وبنرجّع الجداول اللي الملف فيه بس — عشان ملف ناقص ما يمسحش بيانات مش موجودة فيه
+  // طابور المزامنة مش بيترجع: الحركات القديمة اترفعت خلاص، ورجوعها ممكن يزوّد مبيعات مرتين
+  const present = ALL_TABLES.filter(t => t !== 'sync_queue' && Array.isArray(raw[t]));
   const tx = db.transaction(() => {
-    for (const t of RESTORE_DELETE) db.prepare('DELETE FROM ' + t).run();
-    for (const t of RESTORE_INSERT) {
+    for (const t of DELETE_ORDER) if (present.includes(t)) db.prepare('DELETE FROM ' + t).run();
+    for (const t of present) {
       const rows = raw[t];
       counts[t] = 0;
-      if (!Array.isArray(rows) || !rows.length) continue;
+      if (!rows.length) continue;
       for (const row of rows) {
         const cols = Object.keys(row).filter(k => row[k] !== undefined);
         if (!cols.length) continue;

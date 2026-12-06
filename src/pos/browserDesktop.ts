@@ -60,6 +60,14 @@ const browserDesktop={
  exportData:async()=>copy(await read()),
  resetData:async(scope={})=>{
    const sc={sales:scope.sales!==false,returns:scope.returns!==false,expenses:scope.expenses!==false,closings:scope.closings!==false,products:!!scope.products,purchases:!!scope.purchases};
+   const types=[];
+   if(sc.sales)types.push('sale','invoice_edit');
+   if(sc.returns)types.push('return');
+   if(sc.expenses)types.push('expense');
+   if(sc.products)types.push('product_upsert','restock','adjustment');
+   const now=await read();
+   const notSynced=(now.queue||[]).filter(e=>!e.synced&&types.includes(e.event_type)).length;
+   if(notSynced>0)return {blocked:true,pending:notSynced,message:'فيه '+notSynced+' حركة من اللي هتتمسح لسه ما اترفعتش للسيرفر. اعمل مزامنة الأول وبعدين صفّر — عشان ما تضيعش.'};
    let cleared=[];
    const out=await update(s=>{
      cleared=[];
