@@ -591,27 +591,8 @@ export default function App() {
     document.head.appendChild(link);
   }, []);
 
-  // تفضيل الوضع (فاتح/غامق) بيتحفظ على جهاز العميل نفسه ومش بيغيّر إعدادات المتجر
-  const [themePref, setThemePref] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('remontada_theme_pref');
-    } catch {
-      return null;
-    }
-  });
-  // المتجر بيفضل غامق دايماً للعميل (وضع المتجر الرسمي) — مفيش سويتش في واجهة العميل
-  const isLight = store.theme === 'light';
   // عناصر المنيو بتتحكم من إعدادات الإدارة
   const menuOn = (key) => (store.settings?.menuItems?.[key] ?? true) !== false;
-  const flipTheme = () => {
-    const next = isLight ? 'dark' : 'light';
-    try {
-      localStorage.setItem('remontada_theme_pref', next);
-    } catch {
-      /* ignore */
-    }
-    setThemePref(next);
-  };
 
   // الصفحات: 'home' | 'shop' | 'account' | 'courier' | 'admin'
   const [activePage, setActivePage] = useState(() => {
@@ -627,6 +608,10 @@ export default function App() {
     if (typeof window === 'undefined') return;
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [activePage]);
+
+  // المتجر بيفضل غامق دايماً للعميل — مفيش سويتش في واجهة العميل ومفيش تفضيل محفوظ يغيّره.
+  // الوضع الفاتح مسموح في لوحة الإدارة بس.
+  const isLight = store.theme === 'light' && activePage === 'admin';
 
   const [adminTab, setAdminTab] = useState('products'); // 'products' | 'promotions' | 'orders' | 'agents' | 'shipping' | 'security'
 
