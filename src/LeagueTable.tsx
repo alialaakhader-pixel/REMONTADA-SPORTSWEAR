@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { arClub } from './lib/clubNames';
 
 /**
  * جدول ترتيب الدوري — نفس المصدر المجاني (ESPN) بدون مفتاح أو تسجيل.
@@ -15,63 +16,6 @@ const LEAGUES = [
   { slug: 'ger.1', label: 'الألماني' },
   { slug: 'fra.1', label: 'الفرنسي' },
 ];
-
-const AR: Record<string, string> = {
-  'Real Madrid': 'ريال مادريد',
-  Barcelona: 'برشلونة',
-  'Atletico Madrid': 'أتلتيكو مادريد',
-  'Athletic Club': 'أتلتيك بلباو',
-  'Real Sociedad': 'ريال سوسيداد',
-  Villarreal: 'فياريال',
-  'Real Betis': 'ريال بيتيس',
-  Sevilla: 'إشبيلية',
-  Valencia: 'فالنسيا',
-  'Manchester United': 'مانشستر يونايتد',
-  'Manchester City': 'مانشستر سيتي',
-  Liverpool: 'ليفربول',
-  Chelsea: 'تشيلسي',
-  Arsenal: 'أرسنال',
-  'Tottenham Hotspur': 'توتنهام',
-  Newcastle: 'نيوكاسل',
-  'Aston Villa': 'أستون فيلا',
-  Everton: 'إيفرتون',
-  'West Ham United': 'وست هام',
-  Brighton: 'برايتون',
-  'Crystal Palace': 'كريستال بالاس',
-  Fulham: 'فولهام',
-  'Nottingham Forest': 'نوتنجهام فورست',
-  'AFC Bournemouth': 'بورنموث',
-  'Wolverhampton Wanderers': 'وولفرهامبتون',
-  'Leeds United': 'ليدز يونايتد',
-  'Hull City': 'هال سيتي',
-  'Sunderland': 'سندرلاند',
-  'Burnley': 'بيرنلي',
-  Juventus: 'يوفنتوس',
-  'AC Milan': 'ميلان',
-  Inter: 'إنتر ميلان',
-  'Inter Milan': 'إنتر ميلان',
-  Napoli: 'نابولي',
-  Roma: 'روما',
-  Lazio: 'لاتسيو',
-  Atalanta: 'أتالانتا',
-  Fiorentina: 'فيورنتينا',
-  Bologna: 'بولونيا',
-  'Bayern Munich': 'بايرن ميونخ',
-  'Borussia Dortmund': 'بوروسيا دورتموند',
-  'Bayer Leverkusen': 'باير ليفركوزن',
-  'RB Leipzig': 'لايبزيج',
-  'Eintracht Frankfurt': 'فرانكفورت',
-  'VfB Stuttgart': 'شتوتجارت',
-  'Paris Saint-Germain': 'باريس سان جيرمان',
-  Marseille: 'مارسيليا',
-  Lyon: 'ليون',
-  Monaco: 'موناكو',
-  Lille: 'ليل',
-  Nice: 'نيس',
-  Lens: 'لانس',
-};
-
-const arName = (n: string) => AR[n] || n;
 
 const val = (entry: Entry, key: string) => {
   const s = (entry.stats || []).find((x) => x.name === key);
@@ -133,11 +77,20 @@ export default function LeagueTable() {
             {[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-9 animate-pulse rounded-xl bg-white/5" />)}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] border-collapse text-right">
+          <div className="w-full">
+            <table className="w-full table-fixed border-collapse text-right">
+              <colgroup>
+                <col className="w-6 sm:w-8" />
+                <col />
+                <col className="w-8 sm:w-12" />
+                <col className="w-8 sm:w-12" />
+                <col className="w-9 sm:w-12" />
+                <col className="w-8 sm:w-12" />
+                <col className="w-9 sm:w-12" />
+              </colgroup>
               <thead>
-                <tr className="text-[10px] font-black text-sky-300">
-                  <th className="py-2 pe-2 font-black">#</th>
+                <tr className="text-[9px] font-black text-sky-300 sm:text-[10px]">
+                  <th className="py-2 font-black">#</th>
                   <th className="py-2 font-black">الفريق</th>
                   <th className="py-2 text-center font-black">لعب</th>
                   <th className="py-2 text-center font-black">فاز</th>
@@ -152,13 +105,13 @@ export default function LeagueTable() {
                   const rank = val(e, 'rank') || String(i + 1);
                   return (
                     <tr key={`${name}-${i}`} className="border-t border-white/8 text-white">
-                      <td className="py-2 pe-2 text-[11px] font-black text-sky-300">{rank}</td>
-                      <td className="py-2 text-[12px] font-extrabold">{arName(name)}</td>
-                      <td className="py-2 text-center text-[11px] font-bold text-slate-300">{val(e, 'gamesPlayed')}</td>
-                      <td className="py-2 text-center text-[11px] font-bold text-slate-300">{val(e, 'wins')}</td>
-                      <td className="py-2 text-center text-[11px] font-bold text-slate-300">{val(e, 'ties')}</td>
-                      <td className="py-2 text-center text-[11px] font-bold text-slate-300">{val(e, 'losses')}</td>
-                      <td className="py-2 text-center text-[12px] font-black text-white">{val(e, 'points')}</td>
+                      <td className="py-2 text-[10px] font-black text-sky-300 sm:text-[11px]">{rank}</td>
+                      <td className="py-2 pe-1 text-[11px] font-extrabold leading-tight sm:text-[12px]">{arClub(name)}</td>
+                      <td className="py-2 text-center text-[10px] font-bold text-slate-300 sm:text-[11px]">{val(e, 'gamesPlayed')}</td>
+                      <td className="py-2 text-center text-[10px] font-bold text-slate-300 sm:text-[11px]">{val(e, 'wins')}</td>
+                      <td className="py-2 text-center text-[10px] font-bold text-slate-300 sm:text-[11px]">{val(e, 'ties')}</td>
+                      <td className="py-2 text-center text-[10px] font-bold text-slate-300 sm:text-[11px]">{val(e, 'losses')}</td>
+                      <td className="py-2 text-center text-[11px] font-black text-white sm:text-[12px]">{val(e, 'points')}</td>
                     </tr>
                   );
                 })}

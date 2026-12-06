@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { arClub } from './lib/clubNames';
 
 /**
  * قسم "مباريات اليوم" — بيانات مجانية بدون أي مفتاح أو تسجيل.
@@ -43,67 +44,7 @@ const LEAGUES: Array<{ slug: string; label: string }> = [
   { slug: 'uefa.champions', label: 'أبطال أوروبا' },
 ];
 
-// أسماء عربية للأندية المعروفة — أي فريق مش موجود بيظهر باسمه الإنجليزي
-const AR: Record<string, string> = {
-  'Real Madrid': 'ريال مادريد',
-  Barcelona: 'برشلونة',
-  'Atletico Madrid': 'أتلتيكو مادريد',
-  Sevilla: 'إشبيلية',
-  'Real Betis': 'ريال بيتيس',
-  Valencia: 'فالنسيا',
-  'Athletic Club': 'أتلتيك بلباو',
-  'Real Sociedad': 'ريال سوسيداد',
-  Villarreal: 'فياريال',
-  'Manchester United': 'مانشستر يونايتد',
-  'Manchester City': 'مانشستر سيتي',
-  Liverpool: 'ليفربول',
-  Chelsea: 'تشيلسي',
-  Arsenal: 'أرسنال',
-  Tottenham: 'توتنهام',
-  'Tottenham Hotspur': 'توتنهام',
-  Newcastle: 'نيوكاسل',
-  'Aston Villa': 'أستون فيلا',
-  Everton: 'إيفرتون',
-  'West Ham': 'وست هام',
-  'West Ham United': 'وست هام',
-  Brighton: 'برايتون',
-  'Crystal Palace': 'كريستال بالاس',
-  Fulham: 'فولهام',
-  'Nottingham Forest': 'نوتنجهام فورست',
-  'AFC Bournemouth': 'بورنموث',
-  'Wolverhampton Wanderers': 'وولفرهامبتون',
-  'Leeds United': 'ليدز يونايتد',
-  'Hull City': 'هال سيتي',
-  Juventus: 'يوفنتوس',
-  'AC Milan': 'ميلان',
-  Inter: 'إنتر ميلان',
-  'Inter Milan': 'إنتر ميلان',
-  Napoli: 'نابولي',
-  Roma: 'روما',
-  Lazio: 'لاتسيو',
-  Atalanta: 'أتالانتا',
-  Fiorentina: 'فيورنتينا',
-  'Bayern Munich': 'بايرن ميونخ',
-  'Borussia Dortmund': 'بوروسيا دورتموند',
-  'Bayer Leverkusen': 'باير ليفركوزن',
-  'RB Leipzig': 'لايبزيج',
-  'Eintracht Frankfurt': 'فرانكفورت',
-  'Paris Saint-Germain': 'باريس سان جيرمان',
-  'Paris SG': 'باريس سان جيرمان',
-  Marseille: 'مارسيليا',
-  Lyon: 'ليون',
-  Monaco: 'موناكو',
-  Lille: 'ليل',
-  Benfica: 'بنفيكا',
-  Porto: 'بورتو',
-  Ajax: 'أياكس',
-  PSV: 'آيندهوفن',
-  AlAhly: 'الأهلي',
-  Zamalek: 'الزمالك',
-  Egypt: 'مصر',
-};
-
-const arName = (name: string) => AR[name] || name;
+const arName = arClub;
 
 const shortName = (name: string) => {
   const ar = arName(name);
