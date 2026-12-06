@@ -90,4 +90,4 @@ class MobileErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
-createRoot(document.getElementById('root')).render(<React.StrictMode><MobileErrorBoundary><><TabletPos /><UpdateNotice /></></MobileErrorBoundary></React.StrictMode>);
+createRoot(document.getElementById('root')).render(<React.StrictMode><MobileErrorBoundary><TabletPos /></MobileErrorBoundary></React.StrictMode>);

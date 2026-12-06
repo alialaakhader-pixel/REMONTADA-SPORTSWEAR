@@ -7,11 +7,11 @@ function publish(status) {
   }
 }
 
-autoUpdater.autoDownload = true;
-autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = false;
 autoUpdater.allowDowngrade = false;
 autoUpdater.on('checking-for-update', () => publish({ state: 'checking', message: 'جارٍ فحص تحديثات البرنامج...' }));
-autoUpdater.on('update-available', info => publish({ state: 'available', version: info.version, message: 'يوجد تحديث؛ جارٍ تنزيله في الخلفية.' }));
+autoUpdater.on('update-available', info => publish({ state: 'available', version: info.version, message: 'فيه تحديث جديد.' }));
 autoUpdater.on('download-progress', p => publish({ state: 'downloading', percent: Math.round(p.percent), message: 'جارٍ تنزيل التحديث...' }));
 autoUpdater.on('update-downloaded', info => publish({ state: 'downloaded', version: info.version, message: 'التحديث جاهز. أعد تشغيل البرنامج لتثبيته.' }));
 autoUpdater.on('update-not-available', () => publish({ state: 'current', message: 'البرنامج محدث إلى آخر إصدار.' }));
@@ -29,6 +29,8 @@ ipcMain.handle('app:check-for-updates', async () => {
   try { await autoUpdater.checkForUpdates(); return { state: 'checking', message: 'جارٍ فحص التحديثات...' }; }
   catch (err) { return { state: 'error', message: String(err?.message || err) }; }
 });
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('app:download-update', async () => { await autoUpdater.downloadUpdate(); return true; });
 ipcMain.handle('app:install-update', () => {
   if (app.isPackaged && process.platform === 'win32') autoUpdater.quitAndInstall();
   return true;

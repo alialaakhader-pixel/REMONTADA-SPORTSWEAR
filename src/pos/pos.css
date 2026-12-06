@@ -265,3 +265,12 @@ html.light .palette{background:#f4f8fc;border-color:#d5e0ec}html.light .swatch{b
 
 .var-row{grid-template-columns:1fr 1.7fr 80px 64px!important}
 .taxo-line{align-items:center;flex-wrap:wrap}.taxo-btns{display:flex;gap:6px;flex-wrap:wrap}.taxo-btns .ghost{padding:5px 10px}.taxo-btns select{padding:6px;border-radius:8px;background:#081321;color:#f2f7ff;border:1px solid #28415e}html.light .taxo-btns select{background:#fff;color:#22384d}
+
+.upd-banner{position:sticky;top:0;z-index:9999;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#0d9488;color:#fff;flex-wrap:wrap}
+.upd-banner small{display:block;opacity:.92;margin-top:2px}
+.upd-btns{display:flex;gap:8px}
+.upd-btns .primary{background:#fff;color:#0f766e;border:0;font-weight:800}
+.upd-btns .ghost{color:#fff;border-color:#ffffff88}
+.upd-bar{height:20px;background:#ffffff40;border-radius:10px;margin-top:6px;position:relative;overflow:hidden;min-width:220px}
+.upd-bar i{position:absolute;inset:0 auto 0 0;background:#fff;border-radius:10px}
+.upd-bar small{position:relative;text-align:center;color:#0f4f49;font-weight:700;line-height:20px;margin:0}

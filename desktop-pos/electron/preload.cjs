@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('remontadaDesktop', {
   clearPin: () => ipcRenderer.invoke('pos:clear-pin'),
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   netDiag: () => ipcRenderer.invoke('app:net-diag'),
+  appVersion: () => ipcRenderer.invoke('app:version'),
+  downloadUpdate: () => ipcRenderer.invoke('app:download-update'),
   installUpdate: () => ipcRenderer.invoke('app:install-update'),
   onUpdateStatus: (callback) => {
     const handler = (_event, status) => callback(status);

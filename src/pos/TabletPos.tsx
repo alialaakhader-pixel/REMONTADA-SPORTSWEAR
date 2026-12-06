@@ -82,6 +82,80 @@ function receiptHtml(r,paperWidthMm){
     +'<div class="tot">الإجمالي: '+money(r.total)+'</div><div class="meta">طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي')+'</div><p class="thanks">شكراً لزيارتكم</p></body></html>';
 }
 
+/* ===== تحديث البرنامج: إشعار + زر «تحديث» (ويندوز: تنزيل وتثبيت — أندرويد: فتح رابط الـ APK) ===== */
+const UPD_REPO='alialaakhader-pixel/REMONTADA-SPORTSWEAR';
+const updCmp=(a:string,b:string)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;};
+const updStore:{st:any;ver:string;subs:Set<()=>void>;dismissed:boolean;manual:boolean}={st:{state:'idle'},ver:'',subs:new Set(),dismissed:false,manual:false};
+const updSet=(patch:any)=>{updStore.st={...updStore.st,...patch};updStore.subs.forEach(f=>f());};
+const updWin=()=>typeof window!=='undefined'&&!!(window as any).remontadaDesktop?.onUpdateStatus;
+async function updCheck(manual:boolean){
+  updStore.manual=manual;if(manual)updStore.dismissed=false;
+  const d:any=(window as any).remontadaDesktop;
+  if(updWin()){
+    updSet({state:'checking',message:'بنشوف لو فيه تحديث...'});
+    try{const r=await d.checkForUpdates();if(r&&r.state==='unsupported')updSet({state:'current',message:'التحديث بالزرار شغال على نسخة ويندوز المثبتة بس.'});else if(r&&r.state==='error')updSet({state:'error',message:r.message});}catch(e:any){updSet({state:'error',message:String(e?.message||e)});}
+    return;
+  }
+  if(isNative()){
+    if(!navigator.onLine){updSet({state:'error',message:'مفيش إنترنت دلوقتي.'});return;}
+    updSet({state:'checking',message:'بنشوف لو فيه تحديث...'});
+    try{
+      const r=await fetch('https://api.github.com/repos/'+UPD_REPO+'/releases?per_page=20',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+      if(!r.ok)throw Error('مقدرناش نفحص التحديث دلوقتي');
+      const rel:any[]=await r.json();
+      const latest=rel.find(x=>!x.draft&&!x.prerelease&&String(x.tag_name||'').startsWith('pos-android-')&&(x.assets||[]).some((a:any)=>a.name==='REMONTADA-POS-Android.apk'));
+      if(latest){const v=String(latest.tag_name).replace('pos-android-v','');
+        if(updCmp(v,updStore.ver)>0)updSet({state:'available',version:v,url:latest.assets.find((a:any)=>a.name==='REMONTADA-POS-Android.apk').browser_download_url,message:''});
+        else updSet({state:'current',message:'إنت على آخر نسخة ('+updStore.ver+').'});}
+      else updSet({state:'current',message:'مفيش تحديث جديد.'});
+    }catch(e:any){updSet({state:'error',message:e?.message||'مقدرناش نفحص التحديث'});}
+  }
+}
+let updInit=false;
+function updBoot(){
+  if(updInit||typeof window==='undefined')return;updInit=true;
+  const d:any=(window as any).remontadaDesktop;
+  if(updWin()){
+    d.appVersion?.().then((v:string)=>{updStore.ver=v;updSet({});}).catch(()=>{});
+    d.onUpdateStatus((s:any)=>{updSet(s);});
+    setTimeout(()=>updCheck(false),6000);
+  }else if(isNative()){
+    updStore.ver=document.querySelector('meta[name="app-version"]')?.getAttribute('content')||'';
+    setTimeout(()=>updCheck(false),4000);
+    window.addEventListener('online',()=>updCheck(false));
+    setInterval(()=>updCheck(false),6*3600*1000);
+  }
+}
+function useUpd(){const [,f]=React.useState(0);React.useEffect(()=>{updBoot();const fn=()=>f(n=>n+1);updStore.subs.add(fn);return()=>{updStore.subs.delete(fn);};},[]);return updStore;}
+function UpdateBanner(){
+  const u=useUpd();const st=u.st;
+  const show=!u.dismissed&&(st.state==='available'||st.state==='downloading'||st.state==='downloaded');
+  if(!show)return null;
+  const startWin=async()=>{try{updSet({state:'downloading',percent:0});await (window as any).remontadaDesktop.downloadUpdate();}catch(e:any){updSet({state:'error',message:String(e?.message||e)});}};
+  const startAndroid=async()=>{const url=st.url;try{const B=(window as any).Capacitor?.Plugins?.Browser;if(B?.open)await B.open({url});else window.open(url,'_blank','noopener');}catch{window.open(url,'_blank','noopener');}};
+  return <div className="upd-banner" dir="rtl" role="status">
+    <div className="upd-text"><b>فيه تحديث جديد — النسخة {st.version}</b>
+      {st.state==='downloading'?<div className="upd-bar"><i style={{width:Math.max(4,Number(st.percent||0))+'%'}}/><small>جارٍ التنزيل... {Number(st.percent||0)}%</small></div>
+      :st.state==='downloaded'?<small>التحديث نزل وجاهز. اضغط «أعد التشغيل» وهيتثبت.</small>
+      :<small>{updWin()?'اضغط «تحديث» وهينزل ويتثبت. شغلك مش هيتأثر لحد ما تقرر.':'اضغط «تحديث» وهيفتح التنزيل. بعدها افتح ملف الـ APK ووافق على التثبيت (النسخة الحالية متتمسحش).'}</small>}
+    </div>
+    <div className="upd-btns">
+      {st.state==='available'?<button className="primary" onClick={updWin()?startWin:startAndroid}>تحديث</button>:null}
+      {st.state==='downloaded'?<button className="primary" onClick={()=>(window as any).remontadaDesktop.installUpdate()}>أعد التشغيل وثبّت</button>:null}
+      {st.state!=='downloading'?<button className="ghost" onClick={()=>{updStore.dismissed=true;updSet({});}}>بعدين</button>:null}
+    </div>
+  </div>;
+}
+function UpdateSettings(){
+  const u=useUpd();const st=u.st;
+  const msg=st.state==='checking'?'بنشوف لو فيه تحديث...':(st.state==='current'||st.state==='error')&&u.manual?st.message:'';
+  return <div className="z-panel"><h3>تحديث البرنامج</h3>
+    <p className="muted">النسخة الحالية: <b>{u.ver||'—'}</b>{st.state==='available'?' · فيه نسخة أحدث: '+st.version:''}</p>
+    <button className="ghost" onClick={()=>updCheck(true)} disabled={st.state==='checking'||st.state==='downloading'}><RefreshCw size={15}/> تحقق من التحديث</button>
+    {msg?<p className="muted">{msg}</p>:null}
+  </div>;
+}
+
 function App() {
   const [session,setSession]=useState(null), [authorized,setAuthorized]=useState(false), [offlineMode,setOfflineMode]=useState(false);
   const [email,setEmail]=useState(''), [password,setPassword]=useState('');
@@ -943,6 +1017,7 @@ function App() {
   </form></main>;
 
   return <div className="app-shell">
+    <UpdateBanner/>
     <header className="topbar"><div className="brand"><div className="brand-mark small">R</div><div><b>REMONTADA <span>POS</span></b><small>نظام البيع والمخزون المحلي والمركزي</small></div></div>
       <div className="top-actions"><span className={online?'online':'offline'}>{online?<Wifi size={15}/>:<WifiOff size={15}/>} {online?'متصل بالإنترنت':'وضع عدم الاتصال'}</span>
       <span className="queue-count"><CloudUpload size={15}/> حركات معلقة: {pending}</span>
@@ -1114,6 +1189,7 @@ function App() {
       </div>
     </section>:tab==='settings'?<section className="stock-page"><div className="section-head"><div><h2>الإعدادات</h2><p>الطابعة الحرارية وتنبيهات المخزون والنسخ الاحتياطي</p></div></div>
       <div className="z-split">
+        <UpdateSettings/>
         <div className="z-panel"><h3>الطابعة الحرارية</h3>
           {hasDesktopPrint()?<>
             <label>الطابعة<div className="coupon-row"><select value={printerName} onChange={e=>{setPrinterName(e.target.value);lsSet(LS_PRINTER,e.target.value);}}><option value="">الطابعة الافتراضية للنظام</option>{printers.map(p=><option key={p.name} value={p.name}>{p.displayName||p.name}</option>)}</select><button type="button" className="ghost" onClick={loadPrinters}><RefreshCw size={14}/> تحديث القائمة</button></div></label>
