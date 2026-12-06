@@ -30,6 +30,7 @@ const POS_CATEGORIES=[
   {id:'accessories',name:'إكسسوارات'},
   {id:'other',name:'أخرى'},
 ];
+const BASE_COLORS=[['أسود','#111111'],['أبيض','#ffffff'],['رمادي','#808080'],['رمادي فاتح','#c8c8c8'],['رمادي غامق','#3d3d3d'],['كحلي','#0b1f4b'],['أزرق','#1565c0'],['أزرق سماوي','#4fc3f7'],['أزرق ملكي','#1a3fd0'],['تركواز','#1abc9c'],['أخضر','#2e7d32'],['أخضر فاتح','#8bc34a'],['زيتي','#556b2f'],['أصفر','#fdd835'],['برتقالي','#fb8c00'],['أحمر','#d32f2f'],['نبيتي','#6d1230'],['وردي','#ec7aa8'],['فوشيا','#d81b8c'],['بنفسجي','#7b3fb3'],['بني','#6d4c41'],['بيج','#d9c3a0'],['كريمي','#f3ead3'],['ذهبي','#c9a227'],['فضي','#b8bcc4']];
 const POS_SECTIONS=[
   {id:'all',name:'كل الأقسام'},
   {id:'men',name:'رجالي'},
@@ -135,6 +136,12 @@ function App() {
   const [purLines,setPurLines]=useState<any[]>([]);
   const [purList,setPurList]=useState<any[]>([]);
   const [costs,setCosts]=useState<Record<string,number>>({});
+  const [colorLib,setColorLib]=useState<any[]>(()=>lsGet('remontada-pos-colors',[]));
+  const [sizeLib,setSizeLib]=useState<string[]>(()=>lsGet('remontada-pos-sizes',[]));
+  const [palRow,setPalRow]=useState(-1);
+  const allColors=[...BASE_COLORS.map(([name,hex])=>({name,hex})),...colorLib.filter((c:any)=>!BASE_COLORS.some(b=>b[0]===c.name))];
+  const allSizes=Array.from(new Set(['XS','S','M','L','XL','2XL','3XL','4XL','5XL','فري سايز','2','4','6','8','10','12','14','16','36','37','38','39','40','41','42','43','44','45','46',...sizeLib]));
+  const colorHexOf=(n:string)=>allColors.find((c:any)=>c.name===String(n||'').trim())?.hex||'';
   const [hasPin,setHasPin]=useState(false),[pinOkUntil,setPinOkUntil]=useState(0);
   const [light,setLight]=useState(()=>lsGet('remontada-pos-theme','light')!=='dark');
   const [counts,setCounts]=useState(()=>lsGet('remontada.pos.count',{}));
@@ -482,15 +489,19 @@ function App() {
 
   function openProductEditor(p) {
     setEditingId(p?.id||'');
-    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageFile:null}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:['S','M','L'].map(z=>({id:id(),size:z,colorName:'أسود',qty:'0',orig:0,isNew:true})),imageFile:null});
+    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',colorHex:v.colorHex||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageFile:null}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}],imageFile:null});
     setManageOpen(true);
   }
   async function saveProduct(e) {
     e.preventDefault();
     const p=products.find(x=>x.id===editingId);
     const rows=productForm.variants.filter(r=>String(r.size).trim()||String(r.colorName).trim());
-    const variants=rows.map(r=>{const size=String(r.size).trim(),colorName=String(r.colorName).trim();const old=p?.variants?.find(x=>String(x.id)===String(r.id));return {...(old||{}),id:r.id,size,colorName,stockQty:Math.max(0,Math.floor(Number(r.qty)||0)),variantCode:productForm.modelCode+(size?'-'+size:'')+(colorName&&rows.filter(z=>String(z.size).trim()===size).length>1?'-'+colorName:'')};});
+    const variants=rows.map(r=>{const size=String(r.size).trim(),colorName=String(r.colorName).trim();const old=p?.variants?.find(x=>String(x.id)===String(r.id));return {...(old||{}),id:r.id,size,colorName,colorHex:String(r.colorHex||colorHexOf(colorName)||''),stockQty:Math.max(0,Math.floor(Number(r.qty)||0)),variantCode:productForm.modelCode+(size?'-'+size:'')+(colorName&&rows.filter(z=>String(z.size).trim()===size).length>1?'-'+colorName:'')};});
     try {
+      const ns=Array.from(new Set([...sizeLib,...rows.map(r=>String(r.size).trim()).filter(z=>z&&!allSizes.includes(z))]));
+      if(ns.length!==sizeLib.length){setSizeLib(ns);lsSet('remontada-pos-sizes',ns);}
+      const nc=[...colorLib];for(const r of rows){const n=String(r.colorName).trim();if(n&&!allColors.some((c:any)=>c.name===n)&&!nc.some((c:any)=>c.name===n))nc.push({name:n,hex:r.colorHex||'#888888'});else if(n&&r.colorHex&&nc.some((c:any)=>c.name===n)){const c=nc.find((c:any)=>c.name===n);c.hex=r.colorHex;}}
+      if(nc.length!==colorLib.length||rows.some(r=>r.colorHex&&String(r.colorName).trim()&&nc.some((c:any)=>c.name===String(r.colorName).trim()))){setColorLib(nc);lsSet('remontada-pos-colors',nc);}
       const productId=editingId||id();
       const uploadedImage=productForm.imageFile?await uploadProductImage(productForm.imageFile,productId,session):null;
       const images=uploadedImage?[uploadedImage,...(p?.images||[]).filter(x=>x!==uploadedImage)]:p?.images||[];
@@ -939,7 +950,7 @@ function App() {
         <div className="cat-chips">{POS_CATEGORIES.map(c=><button key={c.id} type="button" className={catFilter===c.id?'chip active':'chip'} onClick={()=>setCatFilter(c.id)}>{c.name}</button>)}</div>
         {lowStockItems.length>0&&<div className="low-stock-banner"><AlertCircle size={15}/> تنبيه مخزون منخفض: {lowStockItems.length} صنف وصل للحد الأدنى — راجع تبويب المنتجات والجرد.<button type="button" onClick={()=>setTab('stock')}>عرض</button></div>}
         <div className="product-grid">{visibleProducts.map(p=><article className="product-card" key={p.id}><div className="product-info">{productImageUrl(p)&&<img className="pos-product-image" src={productImageUrl(p)} alt={p.title}/>}<div><b>{p.title}</b><small className="model-code">كود الموديل: {p.modelCode||'—'} · {categoryName(p.categoryId||'other')} · {sectionName(p.gender||'unisex')}</small></div><strong>{money(p.basePrice)}</strong></div>
-          {(p.variants||[]).map(v=>{const key=String(p.id)+':'+String(v.id),qty=Number(stock[key]?.quantity??v.stockQty??0),code=variantCode(p,v);return <div className="variant-row" key={v.id}><div><span>{variantLabel(v)}</span><small>الكود: <b>{code}</b> · المتاح: {qty}</small></div><button className="add" disabled={qty<=0||busy} onClick={()=>addToCart(p,v)}><Plus size={16}/> إضافة</button></div>;})}
+          {(p.variants||[]).map(v=>{const key=String(p.id)+':'+String(v.id),qty=Number(stock[key]?.quantity??v.stockQty??0),code=variantCode(p,v);return <div className="variant-row" key={v.id}><div><span>{(v.colorHex||colorHexOf(v.colorName))?<i className="dot" style={{background:v.colorHex||colorHexOf(v.colorName)}}/>:null}{variantLabel(v)}</span><small>الكود: <b>{code}</b> · المتاح: {qty}</small></div><button className="add" disabled={qty<=0||busy} onClick={()=>addToCart(p,v)}><Plus size={16}/> إضافة</button></div>;})}
         </article>)}</div>
         {!visibleProducts.length&&<div className="empty"><Package size={32}/><b>{products.length?'لا توجد منتجات في هذا القسم':'لا توجد منتجات محفوظة'}</b><span>{products.length?'جرّب قسمًا آخر أو امسح البحث.':'اتصل بالإنترنت واضغط مزامنة لتحميل المنتجات أول مرة.'}</span></div>}
       </section>
@@ -1234,12 +1245,15 @@ function App() {
       <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{POS_CATEGORIES.filter(c=>c.id!=='all').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{POS_SECTIONS.filter(s=>s.id!=='all').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>السعر<input type="number" min="0" step="0.01" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
-      <div className="var-editor"><b>المقاسات والألوان والكميات</b>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
-        <input placeholder="المقاس" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
-        <input placeholder="اللون" value={r.colorName} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:e.target.value}:z)}))}/>
+      <div className="var-editor"><b>المقاسات والألوان والكميات</b><datalist id="pos-sizes">{allSizes.map(z=><option key={z} value={z}/>)}</datalist><datalist id="pos-colors">{allColors.map((c:any)=><option key={c.name} value={c.name}/>)}</datalist>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
+        <input list="pos-sizes" placeholder="المقاس (اكتب أي مقاس)" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
+        <div className="color-cell"><input list="pos-colors" placeholder="اللون (اكتب أي لون)" value={r.colorName} onChange={e=>{const v=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:v,colorHex:colorHexOf(v)||z.colorHex}:z)}));}}/>
+          <input type="color" className="color-pick" title="اختار لون من الباليت" value={r.colorHex||colorHexOf(r.colorName)||'#888888'} onChange={e=>{const h=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorHex:h}:z)}));}}/>
+          <button type="button" className="ghost" onClick={()=>setPalRow(palRow===i?-1:i)}>ألوان</button></div>
+        {palRow===i&&<div className="palette">{allColors.map((c:any)=><button type="button" key={c.name} className="swatch" title={c.name} onClick={()=>{setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:c.name,colorHex:c.hex}:z)}));setPalRow(-1);}}><i style={{background:c.hex}}/><span>{c.name}</span></button>)}</div>}
         <input type="number" min="0" step="1" placeholder="الكمية" value={r.qty} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,qty:e.target.value}:z)}))}/>
         {r.isNew?<button type="button" className="ghost danger" onClick={()=>setProductForm(x=>({...x,variants:x.variants.filter((z,j)=>j!==i)}))}>حذف</button>:<span className="muted">محفوظ</span>}</div>)}
-        <button type="button" className="ghost" onClick={()=>setProductForm(x=>({...x,variants:[...x.variants,{id:id(),size:'',colorName:'',qty:'0',orig:0,isNew:true}]}))}><Plus size={14}/> إضافة مقاس / لون</button></div>
+        <button type="button" className="ghost" onClick={()=>setProductForm(x=>({...x,variants:[...x.variants,{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}]}))}><Plus size={14}/> إضافة مقاس / لون</button></div>
       <label>صورة المنتج من معرض جهازك<input type="file" accept="image/*" onChange={e=>setProductForm(x=>({...x,imageFile:e.target.files?.[0]||null}))}/></label>
       <div className="modal-actions"><button className="ghost" type="button" onClick={()=>setManageOpen(false)}>إلغاء</button><button className="primary" type="submit">حفظ ومزامنة مع الموقع</button></div>
     </form></div>:null}
