@@ -193,6 +193,7 @@ ipcMain.handle('notifier:save', async (_e, next) => {
   return state();
 });
 ipcMain.handle('notifier:check', () => poll(true));
+ipcMain.handle('notifier:open-external', async (_e, url) => { try { await require('electron').shell.openExternal(String(url || '')); return true; } catch { return false; } });
 ipcMain.handle('notifier:open-order', async (_e, num) => {
   const o = orders.find((x) => x.order_number === num);
   if (o) { showWindow(); if (win) win.webContents.send('notifier:focus', num); }

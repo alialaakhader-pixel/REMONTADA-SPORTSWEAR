@@ -121,4 +121,19 @@ public class OrderWatchPlugin extends Plugin {
             call.reject("dialer: " + e.getMessage());
         }
     }
+
+    // فتح رابط في المتصفح
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String url = call.getString("url", "");
+        if (url == null || url.isEmpty()) { call.reject("missing url"); return; }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("openUrl: " + e.getMessage());
+        }
+    }
 }

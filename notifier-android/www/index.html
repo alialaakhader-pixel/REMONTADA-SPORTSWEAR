@@ -32,6 +32,9 @@
   .call{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;
     background:var(--accent);color:var(--accent-ink);font-family:inherit;font-size:18px;
     font-weight:800;cursor:pointer;text-align:center;text-decoration:none}
+  .open{display:block;width:100%;margin-top:9px;padding:14px;border:1.5px solid var(--accent);
+    border-radius:14px;background:#fff;color:var(--accent);font-family:inherit;font-size:17px;
+    font-weight:800;cursor:pointer}
   .empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;
     padding:34px 18px;text-align:center;color:var(--muted);font-size:17px}
   .toast{position:fixed;bottom:18px;right:50%;transform:translateX(50%);background:#2c3520;
@@ -46,6 +49,7 @@
 <script>
   const FEED='https://remontada-sportswear.vercel.app/api/order-feed';
   const KEY='__READ_KEY__';
+  const ADMIN='https://remontada-admin.vercel.app/#/admin';
   const LS={last:'rmn-last'};
   const get=k=>localStorage.getItem(k)||'';
   const set=(k,v)=>localStorage.setItem(k,v);
@@ -73,7 +77,8 @@
       +(addressText(o)?'<div class="addr">'+esc(addressText(o))+'</div>':'')
       +'<div class="items">'+esc(itemsText(o))+'</div>'
       +'<div class="total">'+money(o.total)+'</div>'
-      +(tel?'<button class="call" data-tel="'+tel+'">اتصال بالعميل</button>':'')
+      +'<button class="call" data-tel="'+tel+'">اتصال بالعميل</button>'
+      +'<button class="open" data-num="'+esc(o.order_number||'')+'">فتح الطلب</button>'
       +'</article>';
   }
   function render(list){
@@ -81,9 +86,15 @@
     if(!list.length){box.innerHTML='<div class="empty">مفيش أوردرات لسه. أول أوردر هيظهر هنا وهطلع إشعار بيه.</div>';return;}
     box.innerHTML=list.map(card).join('');
     box.querySelectorAll('button.call').forEach(b=>b.onclick=()=>callCustomer(b.getAttribute('data-tel')));
+    box.querySelectorAll('button.open').forEach(b=>b.onclick=()=>openAdmin());
   }
   function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),1800);}
 
+  function openAdmin(){
+    const P=nativePlugin();
+    if(P&&P.openUrl){P.openUrl({url:ADMIN}).catch(()=>{try{window.open(ADMIN,'_blank');}catch(e){}});return;}
+    try{window.open(ADMIN,'_blank');}catch(e){}
+  }
   function nativePlugin(){return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.OrderWatch)||null;}
   function callCustomer(tel){ const P=nativePlugin();
     if(P&&P.openDialer&&tel){P.openDialer({phone:tel}).catch(()=>{location.href='tel:'+tel;});return;}

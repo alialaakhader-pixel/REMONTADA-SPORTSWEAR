@@ -4,5 +4,6 @@ contextBridge.exposeInMainWorld('notifier', {
   save: (cfg) => ipcRenderer.invoke('notifier:save', cfg),
   checkNow: () => ipcRenderer.invoke('notifier:check'),
   openOrder: (num) => ipcRenderer.invoke('notifier:open-order', num),
+  openExternal: (url) => ipcRenderer.invoke('notifier:open-external', url),
   onState: (cb) => ipcRenderer.on('notifier:state', (_e, s) => cb(s)),
 });

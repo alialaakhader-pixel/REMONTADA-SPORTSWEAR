@@ -32,6 +32,9 @@
   .call{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;
     background:var(--accent);color:var(--accent-ink);font-family:inherit;font-size:18px;
     font-weight:800;cursor:pointer;text-align:center;text-decoration:none}
+  .open{display:block;width:100%;margin-top:9px;padding:14px;border:1.5px solid var(--accent);
+    border-radius:14px;background:#fff;color:var(--accent);font-family:inherit;font-size:17px;
+    font-weight:800;cursor:pointer}
   .empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;
     padding:34px 18px;text-align:center;color:var(--muted);font-size:17px}
   .toast{position:fixed;bottom:18px;right:50%;transform:translateX(50%);background:#2c3520;
@@ -58,6 +61,8 @@
       return q+'× '+t+(v?' ('+v+')':'');}).join(' · ');
   }
   const addressText=o=>[o.governorate,o.city,o.address].filter(Boolean).join(' — ');
+  const ADMIN='https://remontada-admin.vercel.app/#/admin';
+  function openAdmin(){ if(window.notifier&&window.notifier.openExternal) window.notifier.openExternal(ADMIN); }
   function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),1800);}
   function card(o){
     const tel=String(o.customer_phone||'').replace(/[^0-9+]/g,'');
@@ -68,7 +73,8 @@
       +(addressText(o)?'<div class="addr">'+esc(addressText(o))+'</div>':'')
       +'<div class="items">'+esc(itemsText(o))+'</div>'
       +'<div class="total">'+money(o.total)+'</div>'
-      +(tel?'<button class="call" data-tel="'+tel+'">اتصال بالعميل</button>':'')
+      +'<button class="call" data-tel="'+tel+'">اتصال بالعميل</button>'
+      +'<button class="open" data-num="'+esc(o.order_number||'')+'">فتح الطلب</button>'
       +'</article>';
   }
   function render(list){
@@ -80,6 +86,7 @@
       try{ await navigator.clipboard.writeText(tel); toast('الرقم اتنسخ: '+tel); }
       catch(e){ toast(tel); }
     });
+    box.querySelectorAll('button.open').forEach(b=>b.onclick=()=>openAdmin());
   }
   async function boot(){
     if(!window.notifier){setStatus('البرنامج مش شغال صح',true);return;}
