@@ -1,0 +1,6 @@
+{
+  "appId": "com.remontada.notifier",
+  "appName": "REMONTADA Notifier",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
