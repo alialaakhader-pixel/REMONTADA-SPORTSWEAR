@@ -22,6 +22,13 @@ import LeagueTable from './LeagueTable';
 
 const STORAGE_KEY = 'remontada_sportswear_pro_v6';
 
+// الأرقام العربية (٠-٩) والفارسية (۰-۹) بتتحول لأرقام إنجليزية قبل أي بحث أو مقارنة،
+// لأن العميل ساعات بيكتب رقم الطلب أو الموبايل من كيبورد عربي.
+const toEnDigits = (v) =>
+  String(v ?? '')
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+
 const ADMIN_MODE = import.meta.env.VITE_APP_MODE === 'admin';
 const API_BASE = ADMIN_MODE ? 'https://remontada-sportswear.vercel.app' : '';
 const HIDE_PUBLIC_ADMIN = false;
@@ -3682,12 +3689,12 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
       setError('اكتب رقم الطلب ورقم الموبايل المستخدم في الطلب');
       return;
     }
-    const cleanPhone = phone.replace(/[^0-9]/g, '');
+    const cleanPhone = toEnDigits(phone).replace(/[^0-9]/g, '');
     if (cleanPhone.length < 8) {
       setError('رقم الموبايل لازم يكون أرقام بس (11 رقم زي 01XXXXXXXXX)');
       return;
     }
-    const cleanNumber = orderNumber.trim().toUpperCase().replace(/\s+/g, '');
+    const cleanNumber = toEnDigits(orderNumber).trim().toUpperCase().replace(/\s+/g, '');
     setLoading(true);
     try {
       const r = await fetch(`/api/track-order?number=${encodeURIComponent(cleanNumber)}&phone=${encodeURIComponent(cleanPhone)}`);
@@ -3729,7 +3736,7 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
             <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">رقم الطلب</label>
             <input
               value={orderNumber}
-              onChange={(e) => setOrderNumber(e.target.value)}
+              onChange={(e) => setOrderNumber(toEnDigits(e.target.value).toUpperCase())}
               placeholder="RMT-000000"
               dir="ltr"
               className={`w-full rounded-xl border border-[#0066FF]/40 px-4 py-3 text-sm font-bold outline-none focus:border-[#0066FF] ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}
