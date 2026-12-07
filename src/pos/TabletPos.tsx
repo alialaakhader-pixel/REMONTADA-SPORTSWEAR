@@ -912,13 +912,23 @@ function App() {
       else setMessage('تم حفظ تسوية الجرد محليًا وستُزامن عند عودة الإنترنت.');
     } catch(err){setMessage(err.message||'تعذر تعديل الجرد');}
   }
+  function retLeft(saleId:any, it:any){
+    const sold=Number(it?.quantity||0);
+    const already=(returns||[]).filter((r:any)=>String(r.sale_id)===String(saleId)&&String(r.product_id)===String(it?.product_id)&&String(r.variant_id)===String(it?.variant_id)).reduce((n:number,r:any)=>n+Number(r.quantity||0),0);
+    return Math.max(0,sold-already);
+  }
   async function recordReturn(e) {
     e.preventDefault();
     const sale=retPool.find(x=>x.sale_id===returnForm.saleId), item=sale?.items?.[Number(returnForm.itemIndex)];
-    if(!returnForm.saleId)return setMessage('اختر الفاتورة الأول من القايمة.');
-    if(!item)return setMessage('الفاتورة دي ملهاش أصناف مسجلة — اختار فاتورة تانية.');
+    if(!returnForm.saleId){showFormError('اختر الفاتورة الأول من القايمة.');return;}
+    if(!item){showFormError('الفاتورة دي ملهاش أصناف مسجلة — اختار فاتورة تانية.');return;}
+    const left=retLeft(returnForm.saleId,item);
+    const retQty=Math.floor(num(returnForm.quantity));
+    if(!(retQty>=1)){showFormError('اكتب كمية صحيحة (1 أو أكتر).');return;}
+    if(left<=0){showFormError('الصنف ده اترجع بالكامل — مفيش باقي منه في الفاتورة دي.');return;}
+    if(retQty>left){showFormError('المتبقي من الصنف ده '+left+' قطعة بس.');return;}
     try {
-      const snap=await desktop.returnSaleItem({event_id:id(),return_id:id(),sale_id:sale.sale_id,product_id:item.product_id,variant_id:item.variant_id,product_title:item.product_title,variant_label:item.variant_label,quantity:Number(returnForm.quantity),refund_amount:Number(returnForm.refund||Math.round((Number(item.unit_price)-Number(item.item_discount||0)/Math.max(1,Number(item.quantity)))*Number(returnForm.quantity)*100)/100),reason:returnForm.reason,restock:returnForm.restock,refund_method:returnForm.refund_method});
+      const snap=await desktop.returnSaleItem({event_id:id(),return_id:id(),sale_id:sale.sale_id,product_id:item.product_id,variant_id:item.variant_id,product_title:item.product_title,variant_label:item.variant_label,quantity:retQty,refund_amount:Number(returnForm.refund||Math.round((Number(item.unit_price)-Number(item.item_discount||0)/Math.max(1,Number(item.quantity)))*retQty*100)/100),reason:returnForm.reason,restock:returnForm.restock,refund_method:returnForm.refund_method});
       applySnapshot(snap);
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم تسجيل المرتجع وتحديث المخزون المركزي.');}else setMessage('تم تسجيل المرتجع محليًا والمزامنة معلقة.');}
       else setMessage('تم تسجيل المرتجع محليًا وسيُزامن عند عودة الإنترنت.');
@@ -1436,12 +1446,13 @@ function App() {
         <label className="ret-search">ابحث عن الفاتورة (تاريخ، رقم موبايل، اسم عميل، رقم الفاتورة، اسم صنف)<input className="search-input" value={retQuery} onChange={e=>setRetQuery(e.target.value)} placeholder="مثال: 01012345678 أو أحمد أو 2026-12-06 أو 6/12 أو RMT-1234"/></label>
         {retRows.length===0?<div className="empty compact">{retPool.length===0?'لسه مفيش فواتير محفوظة على الجهاز ده.':'مفيش فواتير بالبحث ده. جرّب رقم موبايل كامل، اسم العميل، رقم الفاتورة، أو تاريخ تاني.'}</div>:<label>الفاتورة ({retRows.length} نتيجة{!retQuery.trim()&&retPool.length>60?' — آخر 60، اكتب للبحث في الباقي':''})<select value={returnForm.saleId} onChange={e=>setReturnForm(x=>({...x,saleId:e.target.value,itemIndex:'0'}))}><option value="">اختر الفاتورة</option>{(retPool.find(z=>z.sale_id===returnForm.saleId)&&!retRows.some(z=>z.sale_id===returnForm.saleId)?[retPool.find(z=>z.sale_id===returnForm.saleId),...retRows]:retRows).map(z=><option key={z.sale_id} value={z.sale_id}>{z.receipt_number} — {new Date(z.created_at).toLocaleDateString('ar-EG')} {new Date(z.created_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}{z.customer_name?' — '+z.customer_name:''}{z.customer_phone?' — '+z.customer_phone:''} — {money(z.total)}</option>)}</select></label>}
         {returnForm.saleId?<>
-        <label>الصنف المرتجع<select value={returnForm.itemIndex} onChange={e=>setReturnForm(x=>({...x,itemIndex:Number(e.target.value)}))}>{(retPool.find(s=>s.sale_id===returnForm.saleId)?.items||[]).map((it,i)=><option key={i} value={i}>{it.product_title} — {it.variant_label} × {it.quantity} — {money(it.unit_price)}{Number(it.item_discount||0)>0?' (بخصم '+money(it.item_discount)+' ← صافي '+money(Number(it.unit_price)*Number(it.quantity)-Number(it.item_discount))+')':''}</option>)}</select></label>
-        <label>الكمية<input type="number" min="1" step="1" value={returnForm.quantity} onChange={e=>setReturnForm(x=>({...x,quantity:e.target.value}))}/></label>
+        <label>الصنف المرتجع<select value={returnForm.itemIndex} onChange={e=>setReturnForm(x=>({...x,itemIndex:Number(e.target.value)}))}>{(retPool.find(s=>s.sale_id===returnForm.saleId)?.items||[]).map((it,i)=><option key={i} value={i}>{it.product_title} — {it.variant_label} × {it.quantity} — متبقي {retLeft(returnForm.saleId,it)} — {money(it.unit_price)}{Number(it.item_discount||0)>0?' (بخصم '+money(it.item_discount)+' ← صافي '+money(Number(it.unit_price)*Number(it.quantity)-Number(it.item_discount))+')':''}</option>)}</select></label>
+        <label>الكمية (المتبقي {retLeft(returnForm.saleId,(retPool.find(s=>s.sale_id===returnForm.saleId)?.items||[])[Number(returnForm.itemIndex)])})<input type="text" inputMode="numeric" value={returnForm.quantity} onChange={e=>setReturnForm(x=>({...x,quantity:e.target.value}))}/></label>
         <label>قيمة الاسترداد<input type="number" min="0" step="0.01" value={returnForm.refund} onChange={e=>setReturnForm(x=>({...x,refund:e.target.value}))} placeholder="تلقائي حسب سعر القطعة بعد خصمها"/></label>
         <label>سبب المرتجع<input value={returnForm.reason} onChange={e=>setReturnForm(x=>({...x,reason:e.target.value}))}/></label>
         <label>طريقة رد الفلوس<select value={returnForm.refund_method} onChange={e=>setReturnForm(x=>({...x,refund_method:e.target.value}))}><option value="cash">كاش من الدرج</option><option value="other">تحويل أو بطاقة</option></select></label>
         <label className="check-line"><input type="checkbox" checked={returnForm.restock} onChange={e=>setReturnForm(x=>({...x,restock:e.target.checked}))}/> إرجاع القطعة للمخزون</label>
+        <button className="primary wide" type="submit" disabled={busy}>{busy?'جارٍ تسجيل المرتجع...':'تسجيل المرتجع'}</button>
         </>:null}
       </form>
       <div className="stock-table"><div className="table-row table-head"><span>المرتجع</span><span>الفاتورة</span><span>الاسترداد</span><span>السبب</span></div>
