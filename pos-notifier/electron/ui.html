@@ -44,7 +44,7 @@
 <main>
   <section class="card">
     <h3>الإعدادات</h3>
-    <label>رابط الأوردرات على الموقع<input id="feedUrl" dir="ltr" placeholder="https://…/api/order-feed"></label>
+    <label>رابط الأوردرات على الموقع<input id="feedUrl" dir="ltr" placeholder="https://remontada-sportswear.vercel.app/api/order-feed"></label>
     <label>إيميل الإدارة<input id="email" type="text" dir="ltr" placeholder="الإيميل اللي بتدخل بيه على لوحة الإدارة"></label>
     <label>باسورد الإدارة<input id="password" type="password" dir="ltr" placeholder="بيتخزن على الجهاز مش في الموقع"></label>
     <div class="row"><span class="hint" id="who"></span><button id="signout" style="margin-inline-start:auto">خروج من الحساب</button></div>
@@ -77,14 +77,13 @@
     list.innerHTML = s.orders.map((o) => {
       const items = (o.items || []).map((it) => (it.q || it.qty || 1) + '× ' + (it.t || it.productTitle || '') + ([it.s || it.size, it.c || it.colorName].filter(Boolean).length ? ' (' + [it.s || it.size, it.c || it.colorName].filter(Boolean).join(' / ') + ')' : '')).join(' · ');
       const addr = [o.governorate, o.city, o.address].filter(Boolean).join(' — ');
-      const wa = (String(o.customer_phone || '').replace(/\D/g, '')).replace(/^0/, '20');
       return '<article class="order" data-num="' + o.order_number + '">'
         + '<div class="top"><span class="num">' + o.order_number + '</span><span class="when">' + when(o.created_at) + '</span></div>'
         + '<div class="line">' + (o.customer_name || '—') + ' — <bdi dir="ltr">' + (o.customer_phone || '—') + '</bdi></div>'
         + (addr ? '<div class="line">' + addr + '</div>' : '')
         + '<div class="items">' + items + '</div>'
         + '<div class="total">' + money(o.total) + (o.payment_method ? ' · ' + o.payment_method : '') + '</div>'
-        + '<div class="acts">' + (wa ? '<button data-wa="' + wa + '">واتساب العميل</button>' : '') + '</div>'
+
         + '</article>';
     }).join('');
   }

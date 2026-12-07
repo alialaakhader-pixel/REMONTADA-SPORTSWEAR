@@ -7,7 +7,7 @@ const ICON = nativeImage.createFromBuffer(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAA
 const cfgFile = () => path.join(app.getPath('userData'), 'notifier.json');
 const SB_URL = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
 const SB_ANON = 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
-let cfg = { feedUrl: '', key: '', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
+let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', key: '', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
 let win = null, tray = null, timer = null, busy = false, lastError = '', lastCheck = '', orders = [];
 
 const load = () => { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch {} };
