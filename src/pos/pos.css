@@ -99,7 +99,7 @@ strong.ok,.table-row .ok{color:#6fe0b3}
 .modal h3{margin:0;color:#edf4ff}
 .modal label{display:grid;gap:7px;margin-top:14px;color:#c5d5e8;font-size:13px;font-weight:700}
 .modal textarea{resize:vertical;line-height:1.8}
-.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;position:sticky;bottom:-24px;z-index:2;padding:10px 0 2px;background:linear-gradient(180deg,rgba(9,17,31,0),rgba(9,17,31,.97) 45%)}
 @media print{.print-receipt{width:auto !important;max-width:80mm}}
 .z-card b{font-size:28px}
 .z-panel .table-row{grid-template-columns:1.2fr 1fr 1fr 1fr}
@@ -173,6 +173,8 @@ html.light .ghost{background:#fff;border-color:#d6e0ec;color:#25415a}
 html.light .add{background:#e6f6fb;border-color:#9ed8ea;color:#08718c}
 html.light .qty button{background:#eef4fa;border-color:#d3dfea;color:#2b4a63}
 html.light .modal{background:#fff;border-color:#dde6f0}
+html.light .modal-actions{background:linear-gradient(180deg,rgba(255,255,255,0),#fff 45%)}
+.modal.modal-form{padding-bottom:92px}
 html.light .modal-backdrop{background:rgba(12,26,42,.35)}
 html.light .notice{background:#e8f2fb;color:#1c4f70}
 html.light .notice-bar{background:#e8f4fb;border-color:#bcd9ea;color:#1b4a68}
