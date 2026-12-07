@@ -1,0 +1,104 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<title>REMONTADA — إشعارات الأوردرات</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:#0a111c;color:#eaf2ff;font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:14px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid #1d3149;position:sticky;top:0;background:#0a111cf2;backdrop-filter:blur(6px);z-index:5}
+  header b{font-size:16px}
+  .status{font-size:12px;color:#9db3cc}
+  .status.err{color:#ffb56b}
+  main{padding:16px 18px 24px}
+  .card{border:1px solid #1d3149;border-radius:14px;padding:14px;margin-bottom:12px;background:#0e1929}
+  .card h3{margin:0 0 8px;font-size:14px;color:#8fd0ff}
+  label{display:grid;gap:6px;margin-top:10px;font-size:12px;color:#a9bed6;font-weight:700}
+  input{width:100%;padding:10px 12px;border:1px solid #27425f;border-radius:10px;background:#081321;color:#eaf2ff;outline:none;font-family:inherit}
+  input:focus{border-color:#2f7fd0}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  button{cursor:pointer;border:1px solid #2a4a6b;border-radius:10px;padding:9px 14px;background:#122238;color:#dcecff;font-family:inherit;font-weight:700}
+  button.primary{background:linear-gradient(180deg,#1f8ef1,#0b6cc4);border-color:#1f8ef1;color:#fff}
+  button:disabled{opacity:.6;cursor:default}
+  .order{border:1px solid #1d3149;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#0e1929;transition:border-color .2s}
+  .order.focus{border-color:#2f9bff;box-shadow:0 0 0 1px #2f9bff55}
+  .order .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+  .order .num{font-weight:800;color:#fff;font-size:15px}
+  .order .when{font-size:11px;color:#8ea6c0}
+  .order .line{margin-top:6px;color:#c6d8ec;font-size:13px}
+  .order .items{margin-top:6px;color:#9fb6cd;font-size:12px;line-height:1.7}
+  .order .total{margin-top:8px;font-weight:800;color:#6fe0b3}
+  .order .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .empty{border:1px dashed #27425f;border-radius:14px;padding:26px;text-align:center;color:#8ea6c0}
+  .hint{font-size:11px;color:#7d93aa;margin-top:6px;line-height:1.7}
+  .dot{width:8px;height:8px;border-radius:50%;background:#6fe0b3;display:inline-block;margin-inline-end:6px}
+  .dot.bad{background:#ffb56b}
+</style>
+</head>
+<body>
+<header>
+  <div><b>إشعارات أوردرات الموقع</b><div class="status" id="status">جارٍ التحميل…</div></div>
+  <button id="check">فحص الآن</button>
+</header>
+<main>
+  <section class="card">
+    <h3>الإعدادات</h3>
+    <label>رابط الأوردرات على الموقع<input id="feedUrl" dir="ltr" placeholder="https://…/api/order-feed"></label>
+    <label>المفتاح (من إعدادات الموقع — بيتخزن على الجهاز بس)<input id="key" type="password" dir="ltr" placeholder="اتركه فاضي لو مش عايز تغيّره"></label>
+    <div class="row">
+      <label style="margin:0;flex:1">كل كام ثانية يفحص<input id="poll" type="number" min="10" max="300" step="5" dir="ltr"></label>
+      <label style="margin:0;display:flex;align-items:center;gap:8px;color:#c6d8ec"><input id="login" type="checkbox" style="width:18px;height:18px"> تشغيل مع الويندوز</label>
+    </div>
+    <div class="row"><button class="primary" id="save">حفظ وجرّب</button><button id="reset">من الأول (جيب كل الأوردرات)</button></div>
+    <p class="hint">البرنامج بيقعد في التراي. أول ما يجي أوردر بيطلع إشعار بصوت. لو النت قطع بيرجع يجيب اللي فاته من آخر أوردر.</p>
+  </section>
+  <section id="list"></section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const money = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ج.م';
+  const when = (iso) => { try { return new Date(iso).toLocaleString('ar-EG'); } catch { return ''; } };
+  let state = null;
+
+  function render(s) {
+    state = s;
+    $('feedUrl').value = s.cfg.feedUrl || '';
+    $('poll').value = s.cfg.pollSeconds || 30;
+    $('login').checked = !!s.cfg.openAtLogin;
+    const st = $('status');
+    if (s.lastError) { st.className = 'status err'; st.textContent = 'آخر مشكلة: ' + s.lastError + (s.lastCheck ? ' — آخر فحص ناجح: ' + when(s.lastCheck) : ''); }
+    else { st.className = 'status'; st.innerHTML = '<span class="dot"></span>' + (s.cfg.hasKey ? 'متصل — آخر فحص: ' + (s.lastCheck ? when(s.lastCheck) : 'لسه') : 'محتاج المفتاح'); }
+    const list = $('list');
+    if (!s.orders.length) { list.innerHTML = '<div class="empty">لسه مفيش أوردرات ظاهرة هنا. أول أوردر جديد هيظهر هنا وهطلع إشعار بيه.</div>'; return; }
+    list.innerHTML = s.orders.map((o) => {
+      const items = (o.items || []).map((it) => (it.q || it.qty || 1) + '× ' + (it.t || it.productTitle || '') + ([it.s || it.size, it.c || it.colorName].filter(Boolean).length ? ' (' + [it.s || it.size, it.c || it.colorName].filter(Boolean).join(' / ') + ')' : '')).join(' · ');
+      const addr = [o.governorate, o.city, o.address].filter(Boolean).join(' — ');
+      const wa = (String(o.customer_phone || '').replace(/\D/g, '')).replace(/^0/, '20');
+      return '<article class="order" data-num="' + o.order_number + '">'
+        + '<div class="top"><span class="num">' + o.order_number + '</span><span class="when">' + when(o.created_at) + '</span></div>'
+        + '<div class="line">' + (o.customer_name || '—') + ' — <bdi dir="ltr">' + (o.customer_phone || '—') + '</bdi></div>'
+        + (addr ? '<div class="line">' + addr + '</div>' : '')
+        + '<div class="items">' + items + '</div>'
+        + '<div class="total">' + money(o.total) + (o.payment_method ? ' · ' + o.payment_method : '') + '</div>'
+        + '<div class="acts">' + (wa ? '<button data-wa="' + wa + '">واتساب العميل</button>' : '') + '</div>'
+        + '</article>';
+    }).join('');
+  }
+
+  $('save').onclick = async () => {
+    $('save').disabled = true;
+    const s = await window.notifier.save({ feedUrl: $('feedUrl').value, key: $('key').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked });
+    $('key').value = ''; $('save').disabled = false; render(s);
+  };
+  $('reset').onclick = async () => { const s = await window.notifier.save({ feedUrl: $('feedUrl').value, key: $('key').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked, resetSeen: true }); $('key').value = ''; render(s); };
+  $('check').onclick = async () => { $('check').disabled = true; render(await window.notifier.checkNow()); $('check').disabled = false; };
+  document.addEventListener('click', (e) => {
+    const wa = e.target.closest('[data-wa]');
+    if (wa) { window.open('https://wa.me/' + wa.dataset.wa, '_blank'); return; }
+  });
+  window.notifier.onState(render);
+  window.notifier.getState().then(render);
+</script>
+</body>
+</html>
