@@ -47,8 +47,8 @@ const BASE_COLORS=[['أسود','#111111'],['أبيض','#ffffff'],['رمادي','
 const sectionName=g=>TAXO.secs.find((s:any)=>s.id===g)?.name||'غير محدد';
 const categoryName=cid=>TAXO.cats.find((c:any)=>c.id===cid)?.name||'أخرى';
 const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',other:'أخرى'};
-const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',product_upsert:'حفظ منتج'};
-const LS={coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
+const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',expense_edit:'تعديل مصروف',product_upsert:'حفظ منتج',customer_payment:'دفعة عميل',closing:'تقفيلة',purchase:'فاتورة شراء',invoice_edit:'تعديل فاتورة'};
+const LS={modelCodes:'remontada-pos-model-codes',coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
 const lsGet=(k,f)=>{try{const v=localStorage.getItem(k);return v==null?f:JSON.parse(v);}catch{return f;}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const isNative=()=>typeof window!=='undefined'&&!!window.Capacitor?.isNativePlatform?.();
@@ -255,6 +255,7 @@ function UpdateSettings(){
 function App() {
   const [session,setSession]=useState(null), [authorized,setAuthorized]=useState(false), [offlineMode,setOfflineMode]=useState(false);
   const [email,setEmail]=useState(''), [password,setPassword]=useState('');
+  const catalogHashRef=React.useRef('');
   const [busy,setBusy]=useState(false), [message,setMessage]=useState(''), [products,setProducts]=useState([]), [stock,setStock]=useState({});
   const [cart,setCart]=useState([]), [query,setQuery]=useState(''), [payment,setPayment]=useState('cash'), [tab,setTab]=useState('sale');
   const [lastReceipt,setLastReceipt]=useState(null), [restock,setRestock]=useState({productId:'',variantId:'',qty:'1'}), [pending,setPending]=useState(0);
@@ -525,7 +526,7 @@ function App() {
           ? await supabase.rpc('pos_apply_invoice_edit',{p_event_id:ev.event_id,p_payload:ev.payload})
           : await supabase.rpc('pos_apply_offline_event',{p_event_id:ev.event_id,p_event_type:ev.event_type,p_payload:ev.payload});
         if(error) throw error;
-        const snap=await desktop.markSynced(ev.event_id); applySnapshot(snap);
+        await desktop.markSynced(ev.event_id);
       } catch(err) {
         const rawMsg=String(err?.message||'');
         const extra=['customer_payment','closing','purchase','expense_edit'].includes(String(ev.event_type));
@@ -546,7 +547,8 @@ function App() {
     return allSynced;
   }
 
-  async function refreshData(activeSession=session) {
+  async function refreshData(activeSession=session, opts:any={}) {
+    const silent=opts?.silent===true;
     if(!activeSession && navigator.onLine) {
       const local=await desktop?.init(); applySnapshot(local);
       setMessage('لإرسال المبيعات والتوريدات للموقع، اضغط تسجيل الدخول للمزامنة وأدخل حساب الإدارة.');
@@ -554,10 +556,10 @@ function App() {
     }
     if(!navigator.onLine) {
       const local=await desktop?.init(); applySnapshot(local);
-      setMessage('أنت تعمل دون إنترنت. المبيعات محفوظة على جهاز المحل وستتزامن عند عودة الاتصال.');
+      if(!silent) setMessage('أنت تعمل دون إنترنت. المبيعات محفوظة على جهاز المحل وستتزامن عند عودة الاتصال.');
       return false;
     }
-    setBusy(true);
+    if(!silent) setBusy(true);
     try {
       const allSynced=await syncPending(activeSession);
       if(!allSynced) throw new Error('توجد حركة محلية لم تُزامن؛ أوقفنا البيع الإلكتروني مؤقتًا لحماية المخزون.');
@@ -568,6 +570,12 @@ function App() {
       // كوبونات الموقع نفسها تُخزن محليًا لتعمل في الكاشير حتى دون إنترنت
       const freshCoupons=Array.isArray(stateRow?.public_state?.coupons)?stateRow.public_state.coupons:[];
       setCoupons(freshCoupons); lsSet(LS.coupons,freshCoupons);
+      const {data:rows,error}=await supabase.from('inventory_stock').select('*');
+      if(error) throw error;
+      const stockRows=rows||[];
+      const rowByKey=new Map(stockRows.map((r:any)=>[String(r.product_id)+':'+String(r.variant_id),r]));
+      // كاش أكواد الموديل: بنسأل السيرفر مرة واحدة بس لكل موديل/لون، والباقي من كاش الجهاز أو من السيرفر نفسه
+      const codeCache:any=lsGet(LS.modelCodes,{});
       const enriched=[];
       for(const p of list) {
         const variants=[];
@@ -575,46 +583,65 @@ function App() {
         for(const v of p.variants||[]) {
           const color=String(v.colorName||'').trim();
           const modelKey=String(p.id)+'::color::'+(color?color.toLocaleLowerCase('ar-EG'):'default');
-          const {data:assignedCode,error:codeError}=await supabase.rpc('inventory_assign_model_code',{
-            p_product_id:modelKey,p_product_title:(p.title||'منتج')+(color?' - '+color:'')
-          });
-          if(codeError) throw codeError;
-          const modelCode=String(assignedCode);
+          const row:any=rowByKey.get(String(p.id)+':'+String(v.id));
+          const sizeSuffix=v.size?'-'+String(v.size):'';
+          let modelCode=String(codeCache[modelKey]||'');
+          let code='';
+          if(row&&row.sku){
+            // السيرفر عنده الصنف ده بالفعل — كود المقاس الحقيقي هو sku اللي في المخزون
+            code=String(row.sku);
+            modelCode=(sizeSuffix&&code.endsWith(sizeSuffix))?code.slice(0,code.length-sizeSuffix.length):code;
+            if(!modelCode) modelCode=code;
+            codeCache[modelKey]=modelCode;
+          } else {
+            if(!modelCode) {
+              const {data:assignedCode,error:codeError}=await supabase.rpc('inventory_assign_model_code',{
+                p_product_id:modelKey,p_product_title:(p.title||'منتج')+(color?' - '+color:'')
+              });
+              if(codeError) throw codeError;
+              modelCode=String(assignedCode);
+              codeCache[modelKey]=modelCode;
+            }
+            code=String(modelCode+sizeSuffix);
+            const {error}=await supabase.rpc('inventory_initialize_stock',{
+              p_product_id:String(p.id),p_variant_id:String(v.id),p_product_title:p.title||'منتج',
+              p_variant_label:variantLabel(v),p_sku:code,p_initial_quantity:Math.max(0,Number(v.stockQty||0))
+            });
+            if(error) throw error;
+          }
           assignedCodes.add(modelCode);
-          const code=String(modelCode+(v.size?'-'+v.size:''));
-          const {error}=await supabase.rpc('inventory_initialize_stock',{
-            p_product_id:String(p.id),p_variant_id:String(v.id),p_product_title:p.title||'منتج',
-            p_variant_label:variantLabel(v),p_sku:code,p_initial_quantity:Math.max(0,Number(v.stockQty||0))
-          });
-          if(error) throw error;
           variants.push({...v,modelCode,sku:code,variantCode:code});
         }
         const productModelCode=assignedCodes.size===1?[...assignedCodes][0]:'';
         enriched.push({...p,modelCode:productModelCode,variants});
       }
-      const {data:rows,error}=await supabase.from('inventory_stock').select('*');
-      if(error) throw error;
+      lsSet(LS.modelCodes,codeCache);
       // حدود انخفاض المخزون من لوحة الإدارة المركزية
       const thMap={};
-      for(const r of rows||[]){ const t=Number(r.low_stock_threshold); if(Number.isFinite(t)&&t>0) thMap[r.product_id+':'+r.variant_id]=t; }
+      for(const r of stockRows){ const t=Number(r.low_stock_threshold); if(Number.isFinite(t)&&t>0) thMap[r.product_id+':'+r.variant_id]=t; }
       setThresholds(thMap); lsSet(LS.thresholds,thMap);
-      const snap=await desktop.replaceCatalog({products:enriched,stockRows:rows||[]});
-      applySnapshot(snap);
+      // لو مفيش أي تغيير في المنتجات أو المخزون، مش بنعيد كتابة الكتالوج على الجهاز كل 20 ثانية
+      const hash=JSON.stringify({p:enriched,s:stockRows});
+      if(hash!==catalogHashRef.current){
+        const snap=await desktop.replaceCatalog({products:enriched,stockRows});
+        catalogHashRef.current=hash;
+        applySnapshot(snap);
+      }
       const {error:heartbeatError}=await supabase.rpc('pos_device_heartbeat');
       if(heartbeatError) throw heartbeatError;
       const nowIso=new Date().toISOString(); setLastSyncAt(nowIso); lsSet(LS.lastSync,nowIso);
-      setOfflineMode(false); setMessage('تم تحديث المنتجات والمخزون والمزامنة بنجاح.');
+      setOfflineMode(false); if(!silent) setMessage('تم تحديث المنتجات والمخزون والمزامنة بنجاح.');
       return true;
     } catch(err) {
       const local=await desktop?.init(); applySnapshot(local); setOfflineMode(true);
-      setMessage('تعذر الاتصال بالمخزون المركزي؛ تم الاحتفاظ بالبيانات المحلية. '+(err.message||''));
+      if(!silent) setMessage('تعذر الاتصال بالمخزون المركزي؛ تم الاحتفاظ بالبيانات المحلية. '+(err.message||''));
       return false;
-    } finally { setBusy(false); }
+    } finally { if(!silent) setBusy(false); }
   }
 
   useEffect(()=>{
     if(!isAdmin) return;
-    const timer=setInterval(()=>{if(navigator.onLine && session) refreshData(session);},20000);
+    const timer=setInterval(()=>{if(navigator.onLine && session && !document.hidden) refreshData(session,{silent:true});},20000);
     return ()=>clearInterval(timer);
   },[isAdmin,session]);
 
