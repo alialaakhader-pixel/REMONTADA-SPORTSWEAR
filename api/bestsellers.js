@@ -4,7 +4,13 @@ import { neon } from '@neondatabase/serverless';
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
   try {
-    const sql = neon(process.env.DATABASE_URL);
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) {
+      console.error('[bestsellers] DATABASE_URL is not configured for this deployment');
+      res.setHeader('cache-control', 'no-store');
+      return res.status(503).json({ top: [], degraded: true, code: 'DATABASE_URL_MISSING' });
+    }
+    const sql = neon(databaseUrl);
     const rows = await sql`select items from remontada_orders order by created_at desc limit 300`;
     const agg = new Map();
     for (const r of rows) {
