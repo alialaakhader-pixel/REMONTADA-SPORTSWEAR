@@ -136,6 +136,7 @@ declare
   v_items jsonb := p_payload->'items';
   v_existing jsonb;
   v_subtotal numeric;
+  v_item_discount numeric;
   v_discount numeric;
   v_total numeric;
   v_item jsonb;
@@ -181,9 +182,10 @@ begin
   end if;
 
   v_subtotal := (select coalesce(sum(line_total),0) from public.pos_sale_items where sale_id = v_sale);
+  v_item_discount := (select coalesce(sum(item_discount),0) from public.pos_sale_items where sale_id = v_sale);
   v_discount := greatest(0, coalesce((p_payload->>'discount')::numeric, 0));
-  if v_discount > v_subtotal then v_discount := v_subtotal; end if;
-  v_total := v_subtotal - v_discount;
+  if v_discount + v_item_discount > v_subtotal then v_discount := greatest(0, v_subtotal - v_item_discount); end if;
+  v_total := greatest(0, v_subtotal - v_discount - v_item_discount);
 
   update public.pos_sales
      set subtotal = v_subtotal,
@@ -193,7 +195,7 @@ begin
          customer_phone = case when p_payload ? 'customer_phone' then coalesce(p_payload->>'customer_phone','') else customer_phone end
    where id = v_sale;
 
-  return jsonb_build_object('invoice_edited', true, 'sale_id', v_sale, 'subtotal', v_subtotal, 'discount', v_discount, 'total', v_total);
+  return jsonb_build_object('invoice_edited', true, 'sale_id', v_sale, 'subtotal', v_subtotal, 'item_discount', v_item_discount, 'discount', v_discount, 'total', v_total);
 end;
 $function$;
 

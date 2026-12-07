@@ -514,6 +514,7 @@ function App() {
     if(!activeSession || !navigator.onLine) return;
     const queue=await desktop?.pending()||[];
     let allSynced=true;
+    const skipped=[];
     for(const ev of queue) {
       try {
         const {error}=ev.event_type==='invoice_edit'
@@ -525,8 +526,8 @@ function App() {
         const rawMsg=String(err?.message||'');
         const extra=['customer_payment','closing','purchase','expense_edit'].includes(String(ev.event_type));
         if(extra && /نوع الحركة غير مدعوم|event_type_check|Could not find the function|schema cache|does not exist/i.test(rawMsg)) {
-          await desktop?.markSynced(ev.event_id);
-          setMessage('حركة ('+ev.event_type+') لسه مش مدعومة على السيرفر — اتخطيناها والمزامنة كملت.');
+          await desktop?.syncError({eventId:ev.event_id,error:'غير مدعوم على السيرفر بعد: '+rawMsg});
+          skipped.push(ev.event_type);
           continue;
         }
         await desktop?.syncError({eventId:ev.event_id,error:err.message});
@@ -537,6 +538,7 @@ function App() {
     }
     const latest=await desktop?.init(); applySnapshot(latest);
     loadPending();
+    if(skipped.length) setMessage('حركات لسه مش مدعومة على السيرفر وفضلت محفوظة على الجهاز (هتترفع لوحدها بعد التحديث): '+Array.from(new Set(skipped)).join(', '));
     return allSynced;
   }
 
