@@ -2,106 +2,97 @@
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="utf-8">
-<title>REMONTADA — إشعارات الأوردرات</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>REMONTADA — أوردرات الموقع</title>
 <style>
-  :root{color-scheme:dark}
+  :root{
+    --bg:#f6f6f2; --card:#ffffff; --text:#1e2418; --muted:#5f6656; --line:#e2e5d8;
+    --accent:#6b7d3f; --accent-ink:#ffffff;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:#0a111c;color:#eaf2ff;font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:14px}
-  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid #1d3149;position:sticky;top:0;background:#0a111cf2;backdrop-filter:blur(6px);z-index:5}
-  header b{font-size:16px}
-  .status{font-size:12px;color:#9db3cc}
-  .status.err{color:#ffb56b}
-  main{padding:16px 18px 24px}
-  .card{border:1px solid #1d3149;border-radius:14px;padding:14px;margin-bottom:12px;background:#0e1929}
-  .card h3{margin:0 0 8px;font-size:14px;color:#8fd0ff}
-  label{display:grid;gap:6px;margin-top:10px;font-size:12px;color:#a9bed6;font-weight:700}
-  input{width:100%;padding:10px 12px;border:1px solid #27425f;border-radius:10px;background:#081321;color:#eaf2ff;outline:none;font-family:inherit}
-  input:focus{border-color:#2f7fd0}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
-  button{cursor:pointer;border:1px solid #2a4a6b;border-radius:10px;padding:9px 14px;background:#122238;color:#dcecff;font-family:inherit;font-weight:700}
-  button.primary{background:linear-gradient(180deg,#1f8ef1,#0b6cc4);border-color:#1f8ef1;color:#fff}
-  button:disabled{opacity:.6;cursor:default}
-  .order{border:1px solid #1d3149;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#0e1929;transition:border-color .2s}
-  .order.focus{border-color:#2f9bff;box-shadow:0 0 0 1px #2f9bff55}
-  .order .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-  .order .num{font-weight:800;color:#fff;font-size:15px}
-  .order .when{font-size:11px;color:#8ea6c0}
-  .order .line{margin-top:6px;color:#c6d8ec;font-size:13px}
-  .order .items{margin-top:6px;color:#9fb6cd;font-size:12px;line-height:1.7}
-  .order .total{margin-top:8px;font-weight:800;color:#6fe0b3}
-  .order .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
-  .empty{border:1px dashed #27425f;border-radius:14px;padding:26px;text-align:center;color:#8ea6c0}
-  .hint{font-size:11px;color:#7d93aa;margin-top:6px;line-height:1.7}
-  .dot{width:8px;height:8px;border-radius:50%;background:#6fe0b3;display:inline-block;margin-inline-end:6px}
-  .dot.bad{background:#ffb56b}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:17px;line-height:1.6}
+  header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);
+    padding:14px 18px}
+  header b{font-size:20px}
+  #status{font-size:14px;color:var(--muted);margin-top:2px}
+  #status.err{color:#a4462b}
+  main{padding:14px 14px 40px;max-width:760px;margin:0 auto}
+  .order{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:16px 18px;margin-bottom:14px}
+  .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .num{font-size:21px;font-weight:800}
+  .time{font-size:14px;color:var(--muted)}
+  .name{font-size:19px;font-weight:700;margin-top:6px}
+  .phone{display:inline-block;margin-top:2px;font-size:19px;font-weight:700;color:var(--accent);
+    text-decoration:none;direction:ltr}
+  .addr{margin-top:6px;font-size:16px}
+  .items{margin-top:8px;font-size:15px;color:var(--muted)}
+  .total{margin-top:10px;font-size:20px;font-weight:800}
+  .call{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;
+    background:var(--accent);color:var(--accent-ink);font-family:inherit;font-size:18px;
+    font-weight:800;cursor:pointer;text-align:center;text-decoration:none}
+  .empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;
+    padding:34px 18px;text-align:center;color:var(--muted);font-size:17px}
+  .toast{position:fixed;bottom:18px;right:50%;transform:translateX(50%);background:#2c3520;
+    color:#fff;padding:11px 18px;border-radius:12px;font-size:16px;opacity:0;transition:.2s}
+  .toast.on{opacity:1}
+
+  header .bar{display:flex;justify-content:space-between;align-items:center;gap:10px}
 </style>
 </head>
 <body>
-<header>
-  <div><b>إشعارات أوردرات الموقع</b><div class="status" id="status">جارٍ التحميل…</div></div>
-  <button id="check">فحص الآن</button>
-</header>
-<main>
-  <section class="card">
-    <h3>الإعدادات</h3>
-    <label>رابط الأوردرات على الموقع<input id="feedUrl" dir="ltr" placeholder="https://remontada-sportswear.vercel.app/api/order-feed"></label>
-    <label>إيميل الإدارة<input id="email" type="text" dir="ltr" placeholder="الإيميل اللي بتدخل بيه على لوحة الإدارة"></label>
-    <label>باسورد الإدارة<input id="password" type="password" dir="ltr" placeholder="بيتخزن على الجهاز مش في الموقع"></label>
-    <div class="row"><span class="hint" id="who"></span><button id="signout" style="margin-inline-start:auto">خروج من الحساب</button></div>
-    <div class="row">
-      <label style="margin:0;flex:1">كل كام ثانية يفحص<input id="poll" type="number" min="10" max="300" step="5" dir="ltr"></label>
-      <label style="margin:0;display:flex;align-items:center;gap:8px;color:#c6d8ec"><input id="login" type="checkbox" style="width:18px;height:18px"> تشغيل مع الويندوز</label>
-    </div>
-    <div class="row"><button class="primary" id="save">حفظ وجرّب</button><button id="reset">من الأول (جيب كل الأوردرات)</button></div>
-    <p class="hint">البرنامج بيقعد في التراي. أول ما يجي أوردر بيطلع إشعار بصوت. لو النت قطع بيرجع يجيب اللي فاته من آخر أوردر.</p>
-  </section>
-  <section id="list"></section>
-</main>
+<header><div class="bar"><b>أوردرات الموقع</b></div><div id="status">جارٍ التحميل…</div></header>
+<main><section id="list"></section></main>
+<div class="toast" id="toast"></div>
 <script>
-  const $ = (id) => document.getElementById(id);
-  const money = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ج.م';
-  const when = (iso) => { try { return new Date(iso).toLocaleString('ar-EG'); } catch { return ''; } };
-  let state = null;
-
-  function render(s) {
-    state = s;
-    $('feedUrl').value = s.cfg.feedUrl || '';
-    $('poll').value = s.cfg.pollSeconds || 30;
-    $('login').checked = !!s.cfg.openAtLogin;
-    $('who').textContent = s.cfg.signedIn ? 'مسجل دخول: ' + (s.cfg.who || '') : 'مش مسجل دخول';
-    const st = $('status');
-    if (s.lastError) { st.className = 'status err'; st.textContent = 'آخر مشكلة: ' + s.lastError + (s.lastCheck ? ' — آخر فحص ناجح: ' + when(s.lastCheck) : ''); }
-    else { st.className = 'status'; st.innerHTML = '<span class="dot"></span>' + ((s.cfg.hasKey || s.cfg.signedIn) ? 'متصل — آخر فحص: ' + (s.lastCheck ? when(s.lastCheck) : 'لسه') : 'محتاج تسجيل الدخول'); }
-    const list = $('list');
-    if (!s.orders.length) { list.innerHTML = '<div class="empty">لسه مفيش أوردرات ظاهرة هنا. أول أوردر جديد هيظهر هنا وهطلع إشعار بيه.</div>'; return; }
-    list.innerHTML = s.orders.map((o) => {
-      const items = (o.items || []).map((it) => (it.q || it.qty || 1) + '× ' + (it.t || it.productTitle || '') + ([it.s || it.size, it.c || it.colorName].filter(Boolean).length ? ' (' + [it.s || it.size, it.c || it.colorName].filter(Boolean).join(' / ') + ')' : '')).join(' · ');
-      const addr = [o.governorate, o.city, o.address].filter(Boolean).join(' — ');
-      return '<article class="order" data-num="' + o.order_number + '">'
-        + '<div class="top"><span class="num">' + o.order_number + '</span><span class="when">' + when(o.created_at) + '</span></div>'
-        + '<div class="line">' + (o.customer_name || '—') + ' — <bdi dir="ltr">' + (o.customer_phone || '—') + '</bdi></div>'
-        + (addr ? '<div class="line">' + addr + '</div>' : '')
-        + '<div class="items">' + items + '</div>'
-        + '<div class="total">' + money(o.total) + (o.payment_method ? ' · ' + o.payment_method : '') + '</div>'
-
-        + '</article>';
-    }).join('');
+  const $=id=>document.getElementById(id);
+  const money=n=>new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2}).format(Number(n||0))+' ج.م';
+  function setStatus(t,err){const s=$('status');s.className=err?'err':'';s.textContent=t;}
+  const fmtTime=iso=>{try{return new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(iso));}catch{return '';}};
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function itemsText(o){
+    const items=Array.isArray(o.items)?o.items:[];
+    return items.map(it=>{const q=it.q||it.qty||1,t=it.t||it.productTitle||'';
+      const v=[it.s||it.size,it.c||it.colorName].filter(Boolean).join(' / ');
+      return q+'× '+t+(v?' ('+v+')':'');}).join(' · ');
   }
-
-  $('save').onclick = async () => {
-    $('save').disabled = true;
-    const s = await window.notifier.save({ feedUrl: $('feedUrl').value, email: $('email').value, password: $('password').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked });
-    $('password').value = ''; $('save').disabled = false; render(s);
-  };
-  $('reset').onclick = async () => { const s = await window.notifier.save({ feedUrl: $('feedUrl').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked, resetSeen: true }); render(s); };
-  $('signout').onclick = async () => { render(await window.notifier.save({ signOut: true })); };
-  $('check').onclick = async () => { $('check').disabled = true; render(await window.notifier.checkNow()); $('check').disabled = false; };
-  document.addEventListener('click', (e) => {
-    const wa = e.target.closest('[data-wa]');
-    if (wa) { window.open('https://wa.me/' + wa.dataset.wa, '_blank'); return; }
-  });
-  window.notifier.onState(render);
-  window.notifier.getState().then(render);
+  const addressText=o=>[o.governorate,o.city,o.address].filter(Boolean).join(' — ');
+  function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),1800);}
+  function card(o){
+    const tel=String(o.customer_phone||'').replace(/[^0-9+]/g,'');
+    return '<article class="order">'
+      +'<div class="top"><span class="num">'+esc(o.order_number||'')+'</span><span class="time">'+esc(fmtTime(o.created_at))+'</span></div>'
+      +'<div class="name">'+esc(o.customer_name||'بدون اسم')+'</div>'
+      +'<div class="phone">'+esc(o.customer_phone||'')+'</div>'
+      +(addressText(o)?'<div class="addr">'+esc(addressText(o))+'</div>':'')
+      +'<div class="items">'+esc(itemsText(o))+'</div>'
+      +'<div class="total">'+money(o.total)+'</div>'
+      +(tel?'<button class="call" data-tel="'+tel+'">اتصال بالعميل</button>':'')
+      +'</article>';
+  }
+  function render(list){
+    const box=$('list');
+    if(!list||!list.length){box.innerHTML='<div class="empty">مفيش أوردرات لسه. أول أوردر هيظهر هنا وهطلع إشعار بيه.</div>';return;}
+    box.innerHTML=list.map(card).join('');
+    box.querySelectorAll('button.call').forEach(b=>b.onclick=async()=>{
+      const tel=b.getAttribute('data-tel');
+      try{ await navigator.clipboard.writeText(tel); toast('الرقم اتنسخ: '+tel); }
+      catch(e){ toast(tel); }
+    });
+  }
+  async function boot(){
+    if(!window.notifier){setStatus('البرنامج مش شغال صح',true);return;}
+    window.notifier.onState(s=>{
+      render(s.orders||[]);
+      if(s.lastError) setStatus(s.lastError,true);
+      else setStatus('شغال — آخر تحديث '+new Intl.DateTimeFormat('ar-EG',{hour:'2-digit',minute:'2-digit'}).format(new Date(s.lastCheck||Date.now())));
+    });
+    const s=await window.notifier.getState();
+    render(s.orders||[]);
+    if(s.lastError) setStatus(s.lastError,true);
+  }
+  boot();
 </script>
 </body>
 </html>

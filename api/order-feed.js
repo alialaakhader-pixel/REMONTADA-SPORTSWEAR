@@ -3,6 +3,14 @@ import { neon } from '@neondatabase/serverless';
 const SB_URL = process.env.SUPABASE_URL || 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
 const SB_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
 
+// مفاتيح قراءة للتطبيقات (أندرويد/ويندوز) — بنخزن الهاش بس، المفتاح نفسه مش في الريبو.
+// عشان تغيّر المفتاح: ولّد مفتاح جديد، حط الهاش بتاعه هنا، وابني نسخة جديدة من البرنامج.
+import { createHash } from 'node:crypto';
+const APP_KEY_HASHES = [
+  '603cf0bd17eb58740b2898db8d3c772e74605e28f843a5992ab38c3423344ac7',
+];
+const keyOk = (given) => !!given && APP_KEY_HASHES.includes(createHash('sha256').update(given).digest('hex'));
+
 // قراءة أوردرات الموقع لبرنامج الإشعارات — مسار محمي بمفتاح، للقراءة فقط.
 // المفتاح في متغير بيئة على الموقع (POS_FEED_KEY) ومش موجود في الريبو.
 export default async function handler(req, res) {
@@ -23,6 +31,7 @@ export default async function handler(req, res) {
   // مفتاح البرنامج، أو جلسة أدمن حقيقية على Supabase (بدون أي مفتاح مشترك)
   let ok = false;
   if (expected && given.length === expected.length && given === expected) ok = true;
+  else if (keyOk(given)) ok = true;
   else {
     try {
       const u = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + given } });

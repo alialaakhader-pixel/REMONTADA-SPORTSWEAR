@@ -106,4 +106,19 @@ public class OrderWatchPlugin extends Plugin {
             }
         }).start();
     }
+
+    // فتح شاشة الاتصال بالرقم
+    @PluginMethod
+    public void openDialer(PluginCall call) {
+        String phone = call.getString("phone", "");
+        if (phone == null || phone.isEmpty()) { call.reject("missing phone"); return; }
+        try {
+            Intent i = new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + phone));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("dialer: " + e.getMessage());
+        }
+    }
 }

@@ -3,81 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>REMONTADA — إشعارات الأوردرات</title>
+<title>REMONTADA — أوردرات الموقع</title>
 <style>
-  :root{color-scheme:dark}
+  :root{
+    --bg:#f6f6f2; --card:#ffffff; --text:#1e2418; --muted:#5f6656; --line:#e2e5d8;
+    --accent:#6b7d3f; --accent-ink:#ffffff;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:#0a111c;color:#eaf2ff;font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:15px;padding-bottom:24px}
-  header{padding:16px 18px;border-bottom:1px solid #1d3149;position:sticky;top:0;background:#0a111cf2;backdrop-filter:blur(6px);z-index:5}
-  header b{font-size:17px}
-  .status{font-size:12px;color:#9db3cc;margin-top:4px}
-  .status.err{color:#ffb56b}
-  main{padding:14px 16px}
-  .card{border:1px solid #1d3149;border-radius:14px;padding:14px;margin-bottom:12px;background:#0e1929}
-  .card h3{margin:0 0 6px;font-size:14px;color:#8fd0ff}
-  label{display:grid;gap:6px;margin-top:10px;font-size:13px;color:#a9bed6;font-weight:700}
-  input{width:100%;padding:12px;border:1px solid #27425f;border-radius:10px;background:#081321;color:#eaf2ff;outline:none;font-family:inherit;font-size:15px}
-  .row{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
-  button{cursor:pointer;border:1px solid #2a4a6b;border-radius:10px;padding:11px 15px;background:#122238;color:#dcecff;font-family:inherit;font-weight:700;font-size:14px}
-  button.primary{background:linear-gradient(180deg,#1f8ef1,#0b6cc4);border-color:#1f8ef1;color:#fff}
-  .order{border:1px solid #1d3149;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#0e1929}
-  .order .num{font-weight:800;font-size:15px}
-  .order .line{margin-top:6px;color:#c6d8ec;font-size:13px}
-  .order .items{margin-top:6px;color:#9fb6cd;font-size:12px;line-height:1.7}
-  .order .total{margin-top:8px;font-weight:800;color:#6fe0b3}
-  .hint{font-size:12px;color:#7d93aa;margin-top:8px;line-height:1.7}
-  .empty{border:1px dashed #27425f;border-radius:14px;padding:24px;text-align:center;color:#8ea6c0}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:17px;line-height:1.6}
+  header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);
+    padding:14px 18px}
+  header b{font-size:20px}
+  #status{font-size:14px;color:var(--muted);margin-top:2px}
+  #status.err{color:#a4462b}
+  main{padding:14px 14px 40px;max-width:760px;margin:0 auto}
+  .order{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:16px 18px;margin-bottom:14px}
+  .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .num{font-size:21px;font-weight:800}
+  .time{font-size:14px;color:var(--muted)}
+  .name{font-size:19px;font-weight:700;margin-top:6px}
+  .phone{display:inline-block;margin-top:2px;font-size:19px;font-weight:700;color:var(--accent);
+    text-decoration:none;direction:ltr}
+  .addr{margin-top:6px;font-size:16px}
+  .items{margin-top:8px;font-size:15px;color:var(--muted)}
+  .total{margin-top:10px;font-size:20px;font-weight:800}
+  .call{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;
+    background:var(--accent);color:var(--accent-ink);font-family:inherit;font-size:18px;
+    font-weight:800;cursor:pointer;text-align:center;text-decoration:none}
+  .empty{background:var(--card);border:1px dashed var(--line);border-radius:16px;
+    padding:34px 18px;text-align:center;color:var(--muted);font-size:17px}
+  .toast{position:fixed;bottom:18px;right:50%;transform:translateX(50%);background:#2c3520;
+    color:#fff;padding:11px 18px;border-radius:12px;font-size:16px;opacity:0;transition:.2s}
+  .toast.on{opacity:1}
 </style>
 </head>
 <body>
-<header><b>إشعارات أوردرات الموقع</b><div class="status" id="status">جارٍ التحميل…</div></header>
-<main>
-  <section class="card">
-    <h3>الحساب</h3>
-    <label>إيميل الإدارة<input id="email" dir="ltr" placeholder="الإيميل اللي بتدخل بيه على لوحة الإدارة"></label>
-    <label>باسورد الإدارة<input id="password" type="password" dir="ltr"></label>
-    <div class="row"><button class="primary" id="login">دخول وتشغيل الإشعارات</button><button id="out">خروج</button></div>
-    <div class="row"><span class="hint" id="who"></span></div>
-    <p class="hint">لما تسجل الدخول، البرنامج بيقعد شغال في الخلفية بإشعار ثابت، وأول ما يجي أوردر بيطلع إشعار بصوت فيه العميل والرقم والعنوان والمنتجات والإجمالي. لو النت قطع بيرجع يجيب اللي فاته.</p>
-  </section>
-  <section id="list"></section>
-</main>
+<header><b>أوردرات الموقع</b><div id="status">جارٍ التحميل…</div></header>
+<main><section id="list"></section></main>
+<div class="toast" id="toast"></div>
 <script>
-  const SB='https://fkywyxiazbcbzqhlaqfm.supabase.co';
-  const KEY='sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
   const FEED='https://remontada-sportswear.vercel.app/api/order-feed';
-  const LS={feed:'rmn-feed',last:'rmn-last',at:'rmn-at',rt:'rmn-rt',exp:'rmn-exp',who:'rmn-who'};
-  const $=id=>document.getElementById(id);
+  const KEY='__READ_KEY__';
+  const LS={last:'rmn-last'};
   const get=k=>localStorage.getItem(k)||'';
   const set=(k,v)=>localStorage.setItem(k,v);
+
   const money=n=>new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2}).format(Number(n||0))+' ج.م';
-  const feedUrl=()=>get(LS.feed)||FEED;
-  function status(text,err){const s=$('status');s.className='status'+(err?' err':'');s.textContent=text;}
-  async function sbLogin(email,password){
-    let r;
-    try{ r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'content-type':'application/json'},body:JSON.stringify({email:email.trim(),password})}); }
-    catch(netErr){ throw new Error('مش قادر أوصل بالسيرفر — اتأكد من الإنترنت'); }
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){const raw=String(d.error_description||d.error||'');throw new Error(/invalid login|credentials/i.test(raw)?'الإيميل أو الباسورد غلط':(raw||'تعذر تسجيل الدخول'));}
-    set(LS.at,d.access_token||'');set(LS.rt,d.refresh_token||'');set(LS.exp,String(Date.now()+((d.expires_in||3600)-60)*1000));set(LS.who,(d.user&&d.user.email)||email.trim());
-    return d.access_token;
+  const $=id=>document.getElementById(id);
+  function setStatus(t,err){const s=$('status');s.className=err?'err':'';s.textContent=t;}
+  const fmtTime=iso=>{try{const d=new Date(iso);return new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(d);}catch{return '';}};
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function itemsText(o){
+    const items=Array.isArray(o.items)?o.items:[];
+    return items.map(it=>{
+      const q=it.q||it.qty||1, t=it.t||it.productTitle||'';
+      const v=[it.s||it.size,it.c||it.colorName].filter(Boolean).join(' / ');
+      return q+'× '+t+(v?' ('+v+')':'');
+    }).join(' · ');
   }
-  async function sbRefresh(){
-    const rt=get(LS.rt);if(!rt)throw new Error('سجّل الدخول الأول');
-    const r=await fetch(SB+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'content-type':'application/json'},body:JSON.stringify({refresh_token:rt})});
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){localStorage.removeItem(LS.at);localStorage.removeItem(LS.rt);throw new Error('الجلسة انتهت — سجّل الدخول تاني');}
-    set(LS.at,d.access_token||'');set(LS.rt,d.refresh_token||rt);set(LS.exp,String(Date.now()+((d.expires_in||3600)-60)*1000));
-    return d.access_token;
+  function addressText(o){return [o.governorate,o.city,o.address].filter(Boolean).join(' — ');}
+  function card(o){
+    const tel=String(o.customer_phone||'').replace(/[^0-9+]/g,'');
+    return '<article class="order">'
+      +'<div class="top"><span class="num">'+esc(o.order_number||'')+'</span><span class="time">'+esc(fmtTime(o.created_at))+'</span></div>'
+      +'<div class="name">'+esc(o.customer_name||'بدون اسم')+'</div>'
+      +(tel?'<a class="phone" href="tel:'+tel+'">'+esc(o.customer_phone)+'</a>':'')
+      +(addressText(o)?'<div class="addr">'+esc(addressText(o))+'</div>':'')
+      +'<div class="items">'+esc(itemsText(o))+'</div>'
+      +'<div class="total">'+money(o.total)+'</div>'
+      +(tel?'<button class="call" data-tel="'+tel+'">اتصال بالعميل</button>':'')
+      +'</article>';
   }
-  async function token(){
-    if(!get(LS.at)&&get(LS.rt))await sbRefresh();
-    if(!get(LS.at))throw new Error('محتاج تسجيل دخول');
-    if(Date.now()>=Number(get(LS.exp)||0))await sbRefresh();
-    return get(LS.at);
+  function render(list){
+    const box=$('list');
+    if(!list.length){box.innerHTML='<div class="empty">مفيش أوردرات لسه. أول أوردر هيظهر هنا وهطلع إشعار بيه.</div>';return;}
+    box.innerHTML=list.map(card).join('');
+    box.querySelectorAll('button.call').forEach(b=>b.onclick=()=>callCustomer(b.getAttribute('data-tel')));
   }
-  function nativePlugin(){ return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.OrderWatch)||null; }
-  // على أندرويد بنقرا الأوردرات من جوه التطبيق نفسه عشان مفيش قيود أصل مختلف (CORS)
+  function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),1800);}
+
+  function nativePlugin(){return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.OrderWatch)||null;}
+  function callCustomer(tel){ const P=nativePlugin();
+    if(P&&P.openDialer&&tel){P.openDialer({phone:tel}).catch(()=>{location.href='tel:'+tel;});return;}
+    location.href='tel:'+tel; }
   async function feedGet(u,t){
     const P=nativePlugin();
     if(P&&P.fetchFeed){
@@ -86,60 +96,29 @@
     }
     return fetch(u,{headers:{authorization:'Bearer '+t,accept:'application/json'}});
   }
-  async function fetchOrders(){
-    const t=await token();
-    const since=get(LS.last);
-    const u=feedUrl()+(since?'?since='+encodeURIComponent(since):'');
-    let r;
+  async function load(){
     try{
-      r=await feedGet(u,t);
-      if(r.status===401){const t2=await sbRefresh();r=await feedGet(u,t2);}
-    }catch(netErr){ throw new Error('مش قادر أوصل للسيرفر — اتأكد من الإنترنت'); }
-    if(r.status===401||r.status===403) throw new Error('الإيميل أو الباسورد غلط أو الحساب مش حساب إدارة');
-    if(!r.ok)throw new Error('الموقع رد بـ '+r.status);
-    const d=await r.json();
-    return Array.isArray(d.orders)?d.orders:[];
+      const since=get(LS.last);
+      const u=FEED+(since?'?since='+encodeURIComponent(since):'');
+      const r=await feedGet(u,KEY);
+      if(r.status===401||r.status===403){setStatus('المفتاح مش مقبول — كلّم المسؤول عن الموقع',true);render([]);return;}
+      if(!r.ok){setStatus('الموقع رد بـ '+r.status,true);return;}
+      const d=await r.json();
+      const list=Array.isArray(d.orders)?d.orders:[];
+      if(list.length)set(LS.last,list[list.length-1].created_at||since);
+      list.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+      render(list);
+      setStatus('شغال — آخر تحديث '+new Intl.DateTimeFormat('ar-EG',{hour:'2-digit',minute:'2-digit'}).format(new Date()));
+    }catch(e){ setStatus('مش قادر أوصل للسيرفر — اتأكد من الإنترنت',true); }
   }
   async function startWatch(){
-    try{
-      const t=await token();
-      const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.OrderWatch;
-      if(P&&P.start)await P.start({feedUrl:feedUrl(),token:t,lastSeen:get(LS.last)||''});
-      status('شغال في الخلفية — '+(get(LS.who)||''));
-    }catch(e){status('الإشعارات مش شغالة: '+e.message,true);}
+    const P=nativePlugin();
+    if(!P||!P.start)return;
+    try{ await P.start({feedUrl:FEED,token:KEY,lastSeen:get(LS.last)||''}); }catch(e){}
   }
-  async function refresh(){
-    try{
-      const orders=await fetchOrders();
-      if(orders.length){set(LS.last,orders[orders.length-1].created_at||get(LS.last));}
-      render(orders);
-      status('متصل — '+(get(LS.who)||''));
-    }catch(e){status('مشكلة: '+e.message,true);render([]);}
-  }
-  function render(orders){
-    const list=$('list');
-    if(!orders.length){list.innerHTML='<div class="empty">مفيش أوردرات جديدة. أول أوردر هيظهر هنا وهطلع إشعار بيه.</div>';return;}
-    list.innerHTML=orders.slice().reverse().map(o=>{
-      const items=(o.items||[]).map(it=>(it.q||1)+'× '+(it.t||'')+([it.s,it.c].filter(Boolean).length?' ('+[it.s,it.c].filter(Boolean).join(' / ')+')':'')).join(' · ');
-      const addr=[o.governorate,o.city,o.address].filter(Boolean).join(' — ');
-      return '<article class="order"><div class="num">'+o.order_number+'</div><div class="line">'+(o.customer_name||'—')+' — <bdi dir="ltr">'+(o.customer_phone||'—')+'</bdi></div>'+(addr?'<div class="line">'+addr+'</div>':'')+'<div class="items">'+items+'</div><div class="total">'+money(o.total)+'</div></article>';
-    }).join('');
-  }
-  $('login').onclick=async()=>{
-    try{ await sbLogin($('email').value,$('password').value); $('password').value=''; $('who').textContent='مسجل دخول: '+get(LS.who); await startWatch(); await refresh(); }
-    catch(e){ status(e.message,true); }
-  };
-  $('out').onclick=async()=>{
-    localStorage.removeItem(LS.at);localStorage.removeItem(LS.rt);localStorage.removeItem(LS.exp);localStorage.removeItem(LS.who);
-    const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.OrderWatch;
-    if(P&&P.stop)await P.stop();
-    $('who').textContent='مش مسجل دخول';status('متوقف');
-  };
-  (async()=>{
-    $('who').textContent=get(LS.who)?'مسجل دخول: '+get(LS.who):'مش مسجل دخول';
-    if(get(LS.rt)||get(LS.at)){await startWatch();await refresh();}
-    setInterval(()=>{if(get(LS.at)||get(LS.rt))refresh();},30000);
-  })();
+  startWatch(); load();
+  setInterval(()=>{load();},30000);
 </script>
+
 </body>
 </html>

@@ -7,7 +7,7 @@ const ICON = nativeImage.createFromBuffer(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAA
 const cfgFile = () => path.join(app.getPath('userData'), 'notifier.json');
 const SB_URL = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
 const SB_ANON = 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
-let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', sbUrl: SB_URL, key: '', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
+let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', sbUrl: SB_URL, key: '__READ_KEY__', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
 let win = null, tray = null, timer = null, busy = false, lastError = '', lastCheck = '', orders = [];
 
 const load = () => { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch {} };
@@ -93,14 +93,14 @@ async function sbRefresh() {
 async function authHeader() {
   if (cfg.key) return 'Bearer ' + cfg.key;
   if (!cfg.accessToken && cfg.refreshToken) await sbRefresh();
-  if (!cfg.accessToken) throw new Error('محتاج تسجيل دخول أو مفتاح في الإعدادات');
+  if (!cfg.accessToken) throw new Error('المفتاح مش متظبط');
   if (Date.now() >= cfg.tokenExp) await sbRefresh();
   return 'Bearer ' + cfg.accessToken;
 }
 
 async function poll(manual) {
   if (busy) return state();
-  if (!cfg.feedUrl || (!cfg.key && !cfg.accessToken && !cfg.refreshToken)) { lastError = 'محتاج رابط الأوردرات وتسجيل دخول في الإعدادات'; push(); return state(); }
+  if (!cfg.feedUrl) { lastError = 'محتاج رابط الأوردرات في الإعدادات'; push(); return state(); }
   busy = true;
   try {
     const u = new URL(cfg.feedUrl);
@@ -111,7 +111,7 @@ async function poll(manual) {
     let r = await fetch(u, { headers: { authorization: auth, accept: 'application/json' }, signal: ctl.signal });
     if (r.status === 401 && cfg.refreshToken) { await sbRefresh(); auth = 'Bearer ' + cfg.accessToken; r = await fetch(u, { headers: { authorization: auth, accept: 'application/json' }, signal: ctl.signal }); }
     clearTimeout(t);
-    if (r.status === 401 || r.status === 403) throw new Error('المفتاح غلط أو مش متظبط على الموقع');
+    if (r.status === 401 || r.status === 403) throw new Error('المفتاح مش مقبول — كلّم المسؤول عن الموقع');
     if (!r.ok) throw new Error('الموقع رد بـ ' + r.status);
     const data = await r.json();
     const list = Array.isArray(data.orders) ? data.orders : [];
@@ -170,7 +170,6 @@ app.whenReady().then(() => {
   try { app.setLoginItemSettings({ openAtLogin: !!cfg.openAtLogin }); } catch {}
   createWindow();
   createTray();
-  if (!cfg.feedUrl || !cfg.key) showWindow();
   poll(false);
   schedule();
   app.on('activate', showWindow);

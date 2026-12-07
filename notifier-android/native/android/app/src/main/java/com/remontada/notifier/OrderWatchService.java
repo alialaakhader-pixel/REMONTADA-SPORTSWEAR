@@ -109,7 +109,7 @@ public class OrderWatchService extends Service {
             c.setReadTimeout(15000);
             int code = c.getResponseCode();
             if (code == 401 || code == 403) {
-                if (!authFailedNotified) { notifyText("الإيميل أو الباسورد غلط", "افتح البرنامج وسجّل الدخول تاني بإيميل الإدارة الصح عشان الإشعارات ترجع."); authFailedNotified = true; }
+                if (!authFailedNotified) { notifyText("المفتاح مش مقبول", "مفتاح القراءة اتغير على الموقع — لازم نسخة جديدة من البرنامج."); authFailedNotified = true; }
                 return;
             }
             if (code != 200) return;
