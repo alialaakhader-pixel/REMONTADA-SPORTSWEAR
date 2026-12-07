@@ -82,7 +82,7 @@
     const P=nativePlugin();
     if(P&&P.fetchFeed){
       const res=await P.fetchFeed({url:u,token:t});
-      return {status:res.status,text:async()=>String(res.body||''),json:async()=>JSON.parse(res.body||'{}')};
+      return {status:res.status,ok:res.status>=200&&res.status<300,text:async()=>String(res.body||''),json:async()=>JSON.parse(res.body||'{}')};
     }
     return fetch(u,{headers:{authorization:'Bearer '+t,accept:'application/json'}});
   }
