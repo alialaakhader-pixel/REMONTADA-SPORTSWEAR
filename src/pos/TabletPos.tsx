@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createWebSupabaseClient } from './webSupabase';
 import { browserDesktop } from './browserDesktop';
 import { ShoppingCart, Package, RefreshCw, LogOut, Plus, Minus, Search, Printer, AlertCircle, CheckCircle2, Boxes, Wifi, WifiOff, CloudUpload, Tag, Users, BarChart3, Settings, Share2, Download, Banknote, Trash2 } from 'lucide-react';
@@ -294,6 +294,13 @@ function App() {
   },[]);
   const [zDate,setZDate]=useState(()=>ymd(new Date()));
   const [printers,setPrinters]=useState([]),[printerName,setPrinterName]=useState(()=>lsGet(LS.printer,''));
+  // نافذة إدخال داخل البرنامج بدل window.prompt (مش مدعومة في تطبيق ويندوز)
+  const [askBox,setAskBox]=useState<any>(null);
+  const askResolve=useRef<any>(null);
+  function askText(title:string,def='',password=false):Promise<string|null>{
+    return new Promise(res=>{askResolve.current=res;setAskBox({title,value:def,password});});
+  }
+  function askFinish(v:string|null){const r=askResolve.current;askResolve.current=null;setAskBox(null);if(r)r(v);}
   const [paperWidth,setPaperWidth]=useState(()=>Number(lsGet(LS.paper,80))===58?58:80);
   const [mHist,setMHist]=useState(null);
   const [manualDisc,setManualDisc]=useState('');
@@ -358,7 +365,7 @@ function App() {
   }
   const taxoId=(name:string,list:any[])=>{let base='c-'+Date.now().toString(36);let k=base,n=1;while(list.some((x:any)=>x.id===k))k=base+'-'+(n++);return k;};
   function taxoAdd(kind:'cats'|'secs',name:string){const nm=name.trim();if(!nm){setMessage('اكتب الاسم الأول.');return;}if(TAXO[kind].some((x:any)=>x.name===nm)){setMessage('الاسم ده موجود بالفعل.');return;}const newId=taxoId(nm,TAXO[kind]);saveTaxo({...TAXO,[kind]:[...TAXO[kind],{id:newId,name:nm}]});setMessage('تمت الإضافة: '+nm);if(kind==='cats'){ensureStoreCategory(newId).then(ok=>{setMessage(ok?('تمت إضافة القسم «'+nm+'» في الكاشير والموقع.'):('القسم «'+nm+'» اتضاف في الكاشير، ولسه ما وصلش للموقع — اتأكد من الإنترنت وحاول تاني.'));});}}
-  function taxoRename(kind:'cats'|'secs',id:string){const cur=TAXO[kind].find((x:any)=>x.id===id);const nm=window.prompt('الاسم الجديد',cur?.name||'');if(!nm||!nm.trim())return;saveTaxo({...TAXO,[kind]:TAXO[kind].map((x:any)=>x.id===id?{...x,name:nm.trim()}:x)});setMessage('اتغير الاسم — المنتجات والمخزون زي ما هم.');}
+  async function taxoRename(kind:'cats'|'secs',id:string){const cur=TAXO[kind].find((x:any)=>x.id===id);const nm=await askText('الاسم الجديد',cur?.name||'');if(!nm||!nm.trim())return;saveTaxo({...TAXO,[kind]:TAXO[kind].map((x:any)=>x.id===id?{...x,name:nm.trim()}:x)});setMessage('اتغير الاسم — المنتجات والمخزون زي ما هم.');}
   function taxoMove(kind:'cats'|'secs',id:string,d:number){const a=[...TAXO[kind]];const i=a.findIndex((x:any)=>x.id===id),j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];saveTaxo({...TAXO,[kind]:a});}
   function taxoHide(kind:'cats'|'secs',id:string){saveTaxo({...TAXO,[kind]:TAXO[kind].map((x:any)=>x.id===id?{...x,hidden:!x.hidden}:x)});}
   const taxoCount=(kind:'cats'|'secs',id:string)=>products.filter((p:any)=>(kind==='cats'?(p.categoryId||'other'):(p.gender||'unisex'))===id).length;
@@ -746,7 +753,7 @@ function App() {
     window.addEventListener('keydown',onKey,true);return()=>window.removeEventListener('keydown',onKey,true);
   },[]);
   async function printLabel(pp:any,v:any){
-    const n=Number(window.prompt('كام ملصق تطبع؟','1')||0);if(!n)return;
+    const n=Number(await askText('كام ملصق تطبع؟','1')||0);if(!n)return;
     const html=labelHtml(pp.title,variantLabel(v),money(v.price??pp.basePrice),variantCode(pp,v),n,50,30);
     try{
       if(hasDesktopPrint()){await desktop.printReceipt({html,printerName:printerName||'',paperWidthMm:50,heightMm:30});setMessage('أُرسل '+n+' ملصق باركود للطابعة.');}
@@ -772,7 +779,7 @@ function App() {
   async function whatsappReceipt(r:any){
     if(!r)return;
     let num=waNumber(r.customerPhone);
-    if(num.length<10){const typed=window.prompt('رقم واتساب العميل (مثال 01012345678):','');if(!typed)return;num=waNumber(typed);}
+    if(num.length<10){const typed=await askText('رقم واتساب العميل (مثال 01012345678):','');if(!typed)return;num=waNumber(typed);}
     if(num.length<10){setMessage('رقم الواتساب مش مظبوط.');return;}
     const url='https://wa.me/'+num+'?text='+encodeURIComponent(receiptText(r));
     try{
@@ -1071,7 +1078,7 @@ function App() {
   async function askPin(what:string){
     if(Date.now()<pinOkUntil) return true;
     try{ const info=await (desktop as any)?.pinInfo?.(); if(!info?.hasPin) return true; }catch{ return true; }
-    const pin=window.prompt('اكتب باسورد لوحة الإدارة عشان '+what);
+    const pin=await askText('اكتب باسورد لوحة الإدارة عشان '+what,'',true);
     if(pin===null) return false;
     const ok=await (desktop as any)?.verifyPin?.(pin);
     if(!ok){ window.alert('الباسورد غلط.'); return false; }
@@ -1079,7 +1086,7 @@ function App() {
     return true;
   }
   async function savePinNow(){
-    const pin=window.prompt('اكتب باسورد لوحة الإدارة (4 لـ 6 أرقام) — هيتطلب قبل تعديل أو إلغاء أي فاتورة');
+    const pin=await askText('اكتب باسورد لوحة الإدارة (4 لـ 6 أرقام) — هيتطلب قبل تعديل أو إلغاء أي فاتورة','',true);
     if(!pin) return;
     try{ await (desktop as any)?.setPin?.(pin.trim()); setHasPin(true); setPinOkUntil(Date.now()+10*60*1000); setMessage('تم حفظ باسورد لوحة الإدارة على الجهاز.'); }
     catch(err){ setMessage(err.message||'تعذر حفظ الباسورد'); }
@@ -1618,6 +1625,7 @@ function App() {
         {products.map((p:any)=>{const tot=(p.variants||[]).reduce((n:number,v:any)=>n+Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),0);return <div className="z-line taxo-line" key={p.id}><span>{p.title} <small className="model-code">كود <bdi dir="ltr">{p.modelCode||'—'}</bdi> · مخزون {tot} · {money(p.basePrice)}</small></span><span className="taxo-btns"><select value={p.categoryId||'other'} onChange={e=>moveProduct(p,'cats',e.target.value)}>{TAXO.cats.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select value={p.gender||'unisex'} onChange={e=>moveProduct(p,'secs',e.target.value)}>{TAXO.secs.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></span></div>;})}
       </div>
     </section>:null}
+    {askBox?<div className="modal-backdrop"><form className="modal" onSubmit={e=>{e.preventDefault();askFinish(askBox.value);}}><h3>{askBox.title}</h3><label>{askBox.password?'الباسورد':'اكتب هنا'}<input autoFocus dir={askBox.password?'ltr':'rtl'} type={askBox.password?'password':'text'} value={askBox.value} onChange={e=>setAskBox((x:any)=>({...x,value:e.target.value}))} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();askFinish(null);}}}/></label><div className="modal-actions"><button type="button" className="ghost" onClick={()=>askFinish(null)}>إلغاء</button><button type="submit" className="primary">موافق</button></div></form></div>:null}
     {delAsk?<div className="modal-backdrop"><div className="modal"><h3>في {delAsk.n} منتج على الفئة دي</h3><p className="muted">اختار تنقلهم فين قبل الحذف. المخزون والأسعار والأكواد والصور مش هتتغير.</p><label>انقلهم إلى<select value={delAsk.target} onChange={e=>setDelAsk((x:any)=>({...x,target:e.target.value}))}>{TAXO[delAsk.kind].filter((x:any)=>x.id!==delAsk.id).map((x:any)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><div className="modal-actions"><button className="ghost" onClick={()=>setDelAsk(null)}>إلغاء</button><button className="primary" disabled={busy} onClick={taxoConfirmDelete}>انقل واحذف</button></div></div></div>:null}
     {tab==='purchases'?<section className="stock-page">
       <div className="section-head"><div><h2>فواتير الشراء من الموردين</h2><p>سجّل اللي اشتريته من المورد: المخزون بيزيد أوتوماتيك، وسعر الشراء بيتحفظ لكل صنف عشان تقرير المكسب بعد كده.</p></div></div>
