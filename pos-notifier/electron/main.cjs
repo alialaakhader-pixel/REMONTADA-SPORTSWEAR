@@ -7,7 +7,7 @@ const ICON = nativeImage.createFromBuffer(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAA
 const cfgFile = () => path.join(app.getPath('userData'), 'notifier.json');
 const SB_URL = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
 const SB_ANON = 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
-let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', key: '', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
+let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', sbUrl: SB_URL, key: '', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
 let win = null, tray = null, timer = null, busy = false, lastError = '', lastCheck = '', orders = [];
 
 const load = () => { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch {} };
@@ -53,13 +53,20 @@ function notify(o) {
 
 
 async function sbLogin(email, password) {
-  const r = await fetch(SB_URL + '/auth/v1/token?grant_type=password', {
+  const r = await fetch((cfg.sbUrl || SB_URL) + '/auth/v1/token?grant_type=password', {
     method: 'POST',
     headers: { apikey: SB_ANON, 'content-type': 'application/json' },
     body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') }),
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error_description || d.msg || d.error || 'الإيميل أو الباسورد غلط');
+  if (!r.ok) {
+    const raw = String(d.error_description || d.msg || d.error || '');
+    const ar = /invalid login|invalid_grant|credentials/i.test(raw) ? 'الإيميل أو الباسورد غلط'
+      : /email not confirmed/i.test(raw) ? 'الإيميل مش متأكد على الموقع'
+      : /rate limit|too many/i.test(raw) ? 'محاولات كتير — استنى شوية وجرب تاني'
+      : (raw || 'تعذر تسجيل الدخول');
+    throw new Error(ar);
+  }
   cfg.accessToken = d.access_token || '';
   cfg.refreshToken = d.refresh_token || '';
   cfg.tokenExp = Date.now() + (Number(d.expires_in || 3600) - 60) * 1000;
@@ -70,7 +77,7 @@ async function sbLogin(email, password) {
 
 async function sbRefresh() {
   if (!cfg.refreshToken) throw new Error('سجّل الدخول الأول');
-  const r = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
+  const r = await fetch((cfg.sbUrl || SB_URL) + '/auth/v1/token?grant_type=refresh_token', {
     method: 'POST',
     headers: { apikey: SB_ANON, 'content-type': 'application/json' },
     body: JSON.stringify({ refresh_token: cfg.refreshToken }),
