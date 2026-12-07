@@ -3682,9 +3682,15 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
       setError('اكتب رقم الطلب ورقم الموبايل المستخدم في الطلب');
       return;
     }
+    const cleanPhone = phone.replace(/[^0-9]/g, '');
+    if (cleanPhone.length < 8) {
+      setError('رقم الموبايل لازم يكون أرقام بس (11 رقم زي 01XXXXXXXXX)');
+      return;
+    }
+    const cleanNumber = orderNumber.trim().toUpperCase().replace(/\s+/g, '');
     setLoading(true);
     try {
-      const r = await fetch(`/api/track-order?number=${encodeURIComponent(orderNumber.trim())}&phone=${encodeURIComponent(phone.trim())}`);
+      const r = await fetch(`/api/track-order?number=${encodeURIComponent(cleanNumber)}&phone=${encodeURIComponent(cleanPhone)}`);
       if (r.status === 404 || r.status === 400) {
         setError('لم نجد طلباً بهذا الرقم مع رقم الموبايل — تأكد من البيانات وحاول تاني');
         return;
@@ -3732,6 +3738,7 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
           <div>
             <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">رقم الموبايل</label>
             <input
+              type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="01XXXXXXXXX"
