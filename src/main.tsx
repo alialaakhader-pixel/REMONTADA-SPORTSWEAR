@@ -19,7 +19,6 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: bo
     try {
       localStorage.removeItem("remontada_sportswear_pro_v5");
       localStorage.removeItem("remontada_sportswear_pro_v6");
-      localStorage.removeItem("remontada_supabase_session");
     } finally {
       window.location.replace("/");
     }
