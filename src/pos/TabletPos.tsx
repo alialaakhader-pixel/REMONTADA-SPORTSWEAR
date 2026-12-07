@@ -71,6 +71,9 @@ async function uploadProductImage(file, productId, session) {
   if(!r.ok) throw new Error('تعذر رفع الصورة ('+r.status+'). سجّل دخول الإدارة وحاول مجددًا.');
   return `${SUPABASE_URL}/storage/v1/object/public/product-images/${path}`;
 }
+// أرقام عربية/فارسية تتحول لأرقام إنجليزية — الكيبورد العربي بيكتب ٤٥٠ بدل 450
+const arDigits=(v:any)=>String(v??'').replace(/[\u0660-\u0669]/g,d=>String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d))).replace(/[\u06F0-\u06F9]/g,d=>String('\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d))).replace(/[\u060C,]/g,'.');
+const num=(v:any)=>{const n=Number(arDigits(v).trim());return Number.isFinite(n)?n:0;};
 // ضغط الصورة قبل الرفع — المتجر يفضل سريع مهما كان عدد الصور
 async function compressImage(file,maxSide=1280,quality=0.8){
   if(!file||!String(file.type||'').startsWith('image/')) throw new Error('اختر ملف صورة صالحًا.');
@@ -841,12 +844,20 @@ function App() {
     setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',colorHex:v.colorHex||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageItems:(p?.images||[]).map((u:any,k:number)=>({id:'old-'+k,url:typeof u==='string'?u:(u?.url||''),file:null})),mainIndex:0,supportsNamePrinting:p?.supportsNamePrinting===true}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}],imageItems:[],mainIndex:0,supportsNamePrinting:false});
     setManageOpen(true);
   }
+  function showFormError(m:string){
+    setMessage(m);
+    setTimeout(()=>{const el=document.querySelector('.notice-bar') as any;if(el&&el.scrollIntoView)el.scrollIntoView({block:'center'});},40);
+  }
   async function saveProduct(e) {
     e.preventDefault();
-    const p=products.find(x=>x.id===editingId);
-    const rows=productForm.variants.filter(r=>String(r.size).trim()||String(r.colorName).trim());
-    const variants=rows.map(r=>{const size=String(r.size).trim(),colorName=String(r.colorName).trim();const old=p?.variants?.find(x=>String(x.id)===String(r.id));return {...(old||{}),id:r.id,size,colorName,colorHex:String(r.colorHex||colorHexOf(colorName)||''),stockQty:Math.max(0,Math.floor(Number(r.qty)||0)),variantCode:productForm.modelCode+(size?'-'+size:'')+(colorName&&rows.filter(z=>String(z.size).trim()===size).length>1?'-'+colorName:'')};});
     try {
+      const p=products.find(x=>x.id===editingId);
+      const rows=productForm.variants.filter(r=>String(r.size).trim()||String(r.colorName).trim());
+      if(!String(productForm.title||'').trim()){showFormError('اكتب اسم القطعة الأول.');return;}
+      if(!String(productForm.modelCode||'').trim()){showFormError('اكتب رقم / كود الموديل.');return;}
+      if(!(num(productForm.basePrice)>0)){showFormError('اكتب سعر صحيح أكبر من صفر.');return;}
+      if(!rows.length){showFormError('ضيف مقاس أو لون واحد على الأقل بالكمية.');return;}
+      const variants=rows.map(r=>{const size=String(r.size).trim(),colorName=String(r.colorName).trim();const old=p?.variants?.find(x=>String(x.id)===String(r.id));return {...(old||{}),id:r.id,size,colorName,colorHex:String(r.colorHex||colorHexOf(colorName)||''),stockQty:Math.max(0,Math.floor(num(r.qty))),variantCode:productForm.modelCode+(size?'-'+size:'')+(colorName&&rows.filter(z=>String(z.size).trim()===size).length>1?'-'+colorName:'')};});
       const ns=Array.from(new Set([...sizeLib,...rows.map(r=>String(r.size).trim()).filter(z=>z&&!allSizes.includes(z))]));
       if(ns.length!==sizeLib.length){setSizeLib(ns);lsSet('remontada-pos-sizes',ns);}
       const nc=[...colorLib];for(const r of rows){const n=String(r.colorName).trim();if(n&&!allColors.some((c:any)=>c.name===n)&&!nc.some((c:any)=>c.name===n))nc.push({name:n,hex:r.colorHex||'#888888'});else if(n&&r.colorHex&&nc.some((c:any)=>c.name===n)){const c=nc.find((c:any)=>c.name===n);c.hex=r.colorHex;}}
@@ -866,9 +877,9 @@ function App() {
         else if(it?.url)images.push(it.url);
       }
       if(session&&navigator.onLine) await ensureStoreCategory(productForm.categoryId,session);
-      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:Number(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,supportsNamePrinting:!!productForm.supportsNamePrinting,variants};
+      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:num(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,supportsNamePrinting:!!productForm.supportsNamePrinting,variants};
       let snap=await desktop.saveProduct(productPayload);
-      for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(Number(r.qty)||0));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
+      for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(num(r.qty)));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
       applySnapshot(snap);setManageOpen(false);
       if(failedImages.length){
         setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+failedImages[0]+'). سجّل دخول الإدارة وحاول ترفعها من تعديل المنتج.');
@@ -877,7 +888,7 @@ function App() {
       }
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا وسيُزامن عند عودة الاتصال.');}
       else setMessage('تم حفظ المنتج محليًا وسيظهر على الموقع بعد عودة الإنترنت والمزامنة.');
-    } catch(err){setMessage(err.message||'تعذر حفظ المنتج');}
+    } catch(err:any){showFormError(err?.message||'تعذر حفظ المنتج');}
   }
   async function archiveProduct(p) {
     const currentlyArchived=p.isActive===false;
@@ -1692,19 +1703,19 @@ function App() {
       <div className="modal-actions"><button className="ghost" onClick={()=>setEditItem(null)}>إلغاء</button><button className="primary" disabled={busy} onClick={saveItemEdit}>حفظ التعديل</button></div></div></div>:null}
     {editInv?<div className="modal-backdrop"><div className="modal"><h3>تعديل بيانات العميل</h3><label>الاسم<input value={editInv.name} onChange={e=>setEditInv(x=>({...x,name:e.target.value}))}/></label><label>الموبايل<input dir="ltr" value={editInv.phone} onChange={e=>setEditInv(x=>({...x,phone:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر المبالغ.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditInv(null)}>إلغاء</button><button className="primary" onClick={saveInvCustomer}>حفظ</button></div></div></div>:null}
     {editExp?<div className="modal-backdrop"><div className="modal"><h3>تعديل مصروف</h3><label>الاسم<input value={editExp.title} onChange={e=>setEditExp(x=>({...x,title:e.target.value}))}/></label><label>التصنيف<input value={editExp.category} onChange={e=>setEditExp(x=>({...x,category:e.target.value}))}/></label><label>ملاحظة<input value={editExp.note} onChange={e=>setEditExp(x=>({...x,note:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر القيمة.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditExp(null)}>إلغاء</button><button className="primary" onClick={saveExpenseEdit}>حفظ</button></div></div></div>:null}
-    {manageOpen?<div className="modal-backdrop"><form className="modal" onSubmit={saveProduct}><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
+    {manageOpen?<div className="modal-backdrop"><form className="modal" onSubmit={saveProduct} noValidate><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
       <label>اسم القطعة<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label>
       <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>
       <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{TAXO.cats.filter((c:any)=>!c.hidden||c.id===productForm.categoryId).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{TAXO.secs.filter((c:any)=>!c.hidden||c.id===productForm.gender).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <label>السعر<input type="number" min="0" step="0.01" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
+      <label>السعر<input type="text" inputMode="decimal" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
       <div className="var-editor"><b>المقاسات والألوان والكميات</b><datalist id="pos-sizes">{allSizes.map(z=><option key={z} value={z}/>)}</datalist><datalist id="pos-colors">{allColors.map((c:any)=><option key={c.name} value={c.name}/>)}</datalist>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
         <input list="pos-sizes" placeholder="المقاس (اكتب أي مقاس)" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
         <div className="color-cell"><input list="pos-colors" placeholder="اللون (اكتب أي لون)" value={r.colorName} onChange={e=>{const v=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:v,colorHex:colorHexOf(v)||z.colorHex}:z)}));}}/>
           <input type="color" className="color-pick" title="اختار لون من الباليت" value={r.colorHex||colorHexOf(r.colorName)||'#888888'} onChange={e=>{const h=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorHex:h}:z)}));}}/>
           <button type="button" className="ghost" onClick={()=>setPalRow(palRow===i?-1:i)}>ألوان</button></div>
         {palRow===i&&<div className="palette">{allColors.map((c:any)=><button type="button" key={c.name} className="swatch" title={c.name} onClick={()=>{setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:c.name,colorHex:c.hex}:z)}));setPalRow(-1);}}><i style={{background:c.hex}}/><span>{c.name}</span></button>)}</div>}
-        <input type="number" min="0" step="1" placeholder="الكمية" value={r.qty} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,qty:e.target.value}:z)}))}/>
+        <input type="text" inputMode="numeric" placeholder="الكمية" value={r.qty} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,qty:e.target.value}:z)}))}/>
         {r.isNew?<button type="button" className="ghost danger" onClick={()=>setProductForm(x=>({...x,variants:x.variants.filter((z,j)=>j!==i)}))}>حذف</button>:<span className="muted">محفوظ</span>}</div>)}
         <button type="button" className="ghost" onClick={()=>setProductForm(x=>({...x,variants:[...x.variants,{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}]}))}><Plus size={14}/> إضافة مقاس / لون</button></div>
       <label className="check-line"><input type="checkbox" checked={!!productForm.supportsNamePrinting} onChange={e=>setProductForm(x=>({...x,supportsNamePrinting:e.target.checked}))}/> طباعة الاسم على القطعة (العميل بيشوف الخيار ده على الموقع)</label>
