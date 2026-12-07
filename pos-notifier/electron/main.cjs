@@ -5,7 +5,9 @@ const fs = require('node:fs');
 
 const ICON = nativeImage.createFromBuffer(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42u2Xuw0AIAhEncB5HdZdtLcwfMNBuMTW9xrhHKOTLXPt8zthYDcRLthURAtXSVjBRRLWcLZEqIAXnCxBveiNiYAELBHJK0BNC9QVqP8KwgcRxCjubQhRSCAqGUQphajlMB+TjlcuePaFWGgr1u4AAAAASUVORK5CYII=', 'base64'));
 const cfgFile = () => path.join(app.getPath('userData'), 'notifier.json');
-let cfg = { feedUrl: '', key: '', lastSeen: '', pollSeconds: 30, openAtLogin: true };
+const SB_URL = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
+const SB_ANON = 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
+let cfg = { feedUrl: '', key: '', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
 let win = null, tray = null, timer = null, busy = false, lastError = '', lastCheck = '', orders = [];
 
 const load = () => { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch {} };
@@ -27,7 +29,7 @@ function bodyText(o) {
 }
 
 function state() {
-  return { cfg: { feedUrl: cfg.feedUrl, hasKey: !!cfg.key, pollSeconds: cfg.pollSeconds, openAtLogin: !!cfg.openAtLogin }, lastError, lastCheck, orders: orders.slice(0, 100) };
+  return { cfg: { feedUrl: cfg.feedUrl, hasKey: !!cfg.key, pollSeconds: cfg.pollSeconds, openAtLogin: !!cfg.openAtLogin, signedIn: !!(cfg.accessToken || cfg.refreshToken), who: cfg.who || '' }, lastError, lastCheck, orders: orders.slice(0, 100) };
 }
 function push() { if (win && !win.isDestroyed()) win.webContents.send('notifier:state', state()); }
 
@@ -49,16 +51,58 @@ function notify(o) {
   if (win && !win.isDestroyed()) { win.flashFrame(true); win.webContents.send('notifier:new', o); }
 }
 
+
+async function sbLogin(email, password) {
+  const r = await fetch(SB_URL + '/auth/v1/token?grant_type=password', {
+    method: 'POST',
+    headers: { apikey: SB_ANON, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error_description || d.msg || d.error || 'الإيميل أو الباسورد غلط');
+  cfg.accessToken = d.access_token || '';
+  cfg.refreshToken = d.refresh_token || '';
+  cfg.tokenExp = Date.now() + (Number(d.expires_in || 3600) - 60) * 1000;
+  cfg.who = (d.user && d.user.email) || String(email || '').trim();
+  save();
+  return cfg.who;
+}
+
+async function sbRefresh() {
+  if (!cfg.refreshToken) throw new Error('سجّل الدخول الأول');
+  const r = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST',
+    headers: { apikey: SB_ANON, 'content-type': 'application/json' },
+    body: JSON.stringify({ refresh_token: cfg.refreshToken }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { cfg.accessToken = ''; cfg.refreshToken = ''; cfg.tokenExp = 0; save(); throw new Error('الجلسة انتهت — سجّل الدخول تاني'); }
+  cfg.accessToken = d.access_token || '';
+  cfg.refreshToken = d.refresh_token || cfg.refreshToken;
+  cfg.tokenExp = Date.now() + (Number(d.expires_in || 3600) - 60) * 1000;
+  save();
+}
+
+async function authHeader() {
+  if (cfg.key) return 'Bearer ' + cfg.key;
+  if (!cfg.accessToken && cfg.refreshToken) await sbRefresh();
+  if (!cfg.accessToken) throw new Error('محتاج تسجيل دخول أو مفتاح في الإعدادات');
+  if (Date.now() >= cfg.tokenExp) await sbRefresh();
+  return 'Bearer ' + cfg.accessToken;
+}
+
 async function poll(manual) {
   if (busy) return state();
-  if (!cfg.feedUrl || !cfg.key) { lastError = 'محتاج رابط الموقع والمفتاح في الإعدادات'; push(); return state(); }
+  if (!cfg.feedUrl || (!cfg.key && !cfg.accessToken && !cfg.refreshToken)) { lastError = 'محتاج رابط الأوردرات وتسجيل دخول في الإعدادات'; push(); return state(); }
   busy = true;
   try {
     const u = new URL(cfg.feedUrl);
     if (cfg.lastSeen) u.searchParams.set('since', cfg.lastSeen);
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 15000);
-    const r = await fetch(u, { headers: { authorization: 'Bearer ' + cfg.key, accept: 'application/json' }, signal: ctl.signal });
+    let auth = await authHeader();
+    let r = await fetch(u, { headers: { authorization: auth, accept: 'application/json' }, signal: ctl.signal });
+    if (r.status === 401 && cfg.refreshToken) { await sbRefresh(); auth = 'Bearer ' + cfg.accessToken; r = await fetch(u, { headers: { authorization: auth, accept: 'application/json' }, signal: ctl.signal }); }
     clearTimeout(t);
     if (r.status === 401 || r.status === 403) throw new Error('المفتاح غلط أو مش متظبط على الموقع');
     if (!r.ok) throw new Error('الموقع رد بـ ' + r.status);
@@ -135,7 +179,9 @@ ipcMain.handle('notifier:save', async (_e, next) => {
     if (next.pollSeconds) cfg.pollSeconds = Math.max(10, Math.min(300, Number(next.pollSeconds) || 30));
     if (typeof next.openAtLogin === 'boolean') { cfg.openAtLogin = next.openAtLogin; try { app.setLoginItemSettings({ openAtLogin: cfg.openAtLogin }); } catch {} }
     if (next.resetSeen) cfg.lastSeen = '';
+    if (next.signOut) { cfg.accessToken = ''; cfg.refreshToken = ''; cfg.tokenExp = 0; cfg.who = ''; }
     save(); schedule();
+    if (next.email && next.password) { try { await sbLogin(next.email, next.password); lastError = ''; } catch (e) { lastError = e.message || 'تعذر تسجيل الدخول'; } }
   }
   poll(true);
   return state();

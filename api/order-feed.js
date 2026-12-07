@@ -1,5 +1,8 @@
 import { neon } from '@neondatabase/serverless';
 
+const SB_URL = process.env.SUPABASE_URL || 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
+const SB_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
+
 // قراءة أوردرات الموقع لبرنامج الإشعارات — مسار محمي بمفتاح، للقراءة فقط.
 // المفتاح في متغير بيئة على الموقع (POS_FEED_KEY) ومش موجود في الريبو.
 export default async function handler(req, res) {
@@ -7,10 +10,21 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
 
   const expected = process.env.POS_FEED_KEY || '';
-  if (!expected) return res.status(503).json({ error: 'feed not configured' });
   const auth = String(req.headers.authorization || '');
   const given = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!given || given.length !== expected.length || given !== expected) return res.status(401).json({ error: 'unauthorized' });
+  if (!given) return res.status(401).json({ error: 'unauthorized' });
+
+  // مفتاح البرنامج، أو جلسة أدمن حقيقية على Supabase (بدون أي مفتاح مشترك)
+  let ok = false;
+  if (expected && given.length === expected.length && given === expected) ok = true;
+  else {
+    try {
+      const u = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + given } });
+      const user = u.ok ? await u.json().catch(() => null) : null;
+      ok = !!user && user.app_metadata && user.app_metadata.role === 'admin';
+    } catch { ok = false; }
+  }
+  if (!ok) return res.status(401).json({ error: 'unauthorized' });
 
   const rawSince = String(req.query.since || '').trim();
   const since = rawSince ? new Date(rawSince) : null;

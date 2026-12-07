@@ -45,7 +45,9 @@
   <section class="card">
     <h3>الإعدادات</h3>
     <label>رابط الأوردرات على الموقع<input id="feedUrl" dir="ltr" placeholder="https://…/api/order-feed"></label>
-    <label>المفتاح (من إعدادات الموقع — بيتخزن على الجهاز بس)<input id="key" type="password" dir="ltr" placeholder="اتركه فاضي لو مش عايز تغيّره"></label>
+    <label>إيميل الإدارة<input id="email" type="text" dir="ltr" placeholder="الإيميل اللي بتدخل بيه على لوحة الإدارة"></label>
+    <label>باسورد الإدارة<input id="password" type="password" dir="ltr" placeholder="بيتخزن على الجهاز مش في الموقع"></label>
+    <div class="row"><span class="hint" id="who"></span><button id="signout" style="margin-inline-start:auto">خروج من الحساب</button></div>
     <div class="row">
       <label style="margin:0;flex:1">كل كام ثانية يفحص<input id="poll" type="number" min="10" max="300" step="5" dir="ltr"></label>
       <label style="margin:0;display:flex;align-items:center;gap:8px;color:#c6d8ec"><input id="login" type="checkbox" style="width:18px;height:18px"> تشغيل مع الويندوز</label>
@@ -66,9 +68,10 @@
     $('feedUrl').value = s.cfg.feedUrl || '';
     $('poll').value = s.cfg.pollSeconds || 30;
     $('login').checked = !!s.cfg.openAtLogin;
+    $('who').textContent = s.cfg.signedIn ? 'مسجل دخول: ' + (s.cfg.who || '') : 'مش مسجل دخول';
     const st = $('status');
     if (s.lastError) { st.className = 'status err'; st.textContent = 'آخر مشكلة: ' + s.lastError + (s.lastCheck ? ' — آخر فحص ناجح: ' + when(s.lastCheck) : ''); }
-    else { st.className = 'status'; st.innerHTML = '<span class="dot"></span>' + (s.cfg.hasKey ? 'متصل — آخر فحص: ' + (s.lastCheck ? when(s.lastCheck) : 'لسه') : 'محتاج المفتاح'); }
+    else { st.className = 'status'; st.innerHTML = '<span class="dot"></span>' + ((s.cfg.hasKey || s.cfg.signedIn) ? 'متصل — آخر فحص: ' + (s.lastCheck ? when(s.lastCheck) : 'لسه') : 'محتاج تسجيل الدخول'); }
     const list = $('list');
     if (!s.orders.length) { list.innerHTML = '<div class="empty">لسه مفيش أوردرات ظاهرة هنا. أول أوردر جديد هيظهر هنا وهطلع إشعار بيه.</div>'; return; }
     list.innerHTML = s.orders.map((o) => {
@@ -88,10 +91,11 @@
 
   $('save').onclick = async () => {
     $('save').disabled = true;
-    const s = await window.notifier.save({ feedUrl: $('feedUrl').value, key: $('key').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked });
-    $('key').value = ''; $('save').disabled = false; render(s);
+    const s = await window.notifier.save({ feedUrl: $('feedUrl').value, email: $('email').value, password: $('password').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked });
+    $('password').value = ''; $('save').disabled = false; render(s);
   };
-  $('reset').onclick = async () => { const s = await window.notifier.save({ feedUrl: $('feedUrl').value, key: $('key').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked, resetSeen: true }); $('key').value = ''; render(s); };
+  $('reset').onclick = async () => { const s = await window.notifier.save({ feedUrl: $('feedUrl').value, pollSeconds: Number($('poll').value), openAtLogin: $('login').checked, resetSeen: true }); render(s); };
+  $('signout').onclick = async () => { render(await window.notifier.save({ signOut: true })); };
   $('check').onclick = async () => { $('check').disabled = true; render(await window.notifier.checkNow()); $('check').disabled = false; };
   document.addEventListener('click', (e) => {
     const wa = e.target.closest('[data-wa]');
