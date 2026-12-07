@@ -1,0 +1,49 @@
+name: Build REMONTADA Notifier for Windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'pos-notifier/**'
+      - '.github/workflows/build-notifier-windows.yml'
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: remontada-notifier-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pos-notifier
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set version
+        shell: pwsh
+        run: |
+          $p = Get-Content package.json -Raw | ConvertFrom-Json
+          $p.version = "1.0.${{ github.run_number }}"
+          $p | ConvertTo-Json -Depth 100 | Set-Content package.json
+      - name: Install dependencies
+        run: npm install
+      - name: Build installer
+        run: npx electron-builder --win nsis --publish never --config.win.signAndEditExecutable=true
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: REMONTADA-Notifier-Windows
+          path: pos-notifier/dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pos-notifier-v1.0.${{ github.run_number }}
+          name: REMONTADA Notifier 1.0.${{ github.run_number }} (Windows)
+          body: برنامج إشعارات أوردرات الموقع — نسخة ويندوز.
+          files: pos-notifier/dist/*.exe
+          fail_on_unmatched_files: true
