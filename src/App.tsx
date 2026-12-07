@@ -2889,6 +2889,18 @@ function CartDrawer({
   notify,
 }) {
   const [step, setStep] = useState('cart');
+
+  // تعديل الكمية من داخل السلة: ناقص / الرقم / زايد، بحد أقصى المتاح في المخزون
+  const changeQty = (item, delta) => {
+    const max = Math.max(1, Number(item.variant?.stockQty) || 1);
+    setCart((prev) =>
+      prev.map((c) =>
+        c.productId === item.productId && c.variantId === item.variantId
+          ? { ...c, qty: Math.max(1, Math.min(max, (Number(c.qty) || 1) + delta)) }
+          : c
+      )
+    );
+  };
   useEffect(() => {
     try { if (step === 'checkout' && !history.state?.co) history.pushState({ ...(history.state || {}), co: true }, ''); } catch { /* ignore */ }
   }, [step]);
@@ -3100,6 +3112,12 @@ function CartDrawer({
                         {item.variant?.size} — {item.variant?.colorName}
                       </div>
                       <div className="mt-1 text-xs font-black text-[#0066FF]">{formatEGP(item.lineTotal)}</div>
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <button type="button" onClick={() => changeQty(item, -1)} disabled={item.qty <= 1} aria-label="تقليل الكمية" className="grid h-7 w-7 place-items-center rounded-lg border border-[#0066FF]/35 text-sm font-black text-[#0066FF] disabled:opacity-30">−</button>
+                        <span className="min-w-6 text-center text-xs font-black">{item.qty}</span>
+                        <button type="button" onClick={() => changeQty(item, 1)} disabled={item.qty >= Math.max(1, Number(item.variant?.stockQty) || 1)} aria-label="زيادة الكمية" className="grid h-7 w-7 place-items-center rounded-lg border border-[#0066FF]/35 text-sm font-black text-[#0066FF] disabled:opacity-30">+</button>
+                        <span className="text-[10px] font-bold text-[#7A8CA6]">الكمية</span>
+                      </div>
                       {item.product.supportsNamePrinting === true && (
                         <div className="mt-2 space-y-2 rounded-xl border border-[#0066FF]/25 bg-[#0A192F]/60 p-2">
                           <label className="flex items-center gap-2 text-[11px] font-bold text-[#0066FF]">
