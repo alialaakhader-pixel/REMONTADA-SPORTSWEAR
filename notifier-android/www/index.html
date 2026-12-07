@@ -76,14 +76,24 @@
     if(Date.now()>=Number(get(LS.exp)||0))await sbRefresh();
     return get(LS.at);
   }
+  function nativePlugin(){ return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.OrderWatch)||null; }
+  // على أندرويد بنقرا الأوردرات من جوه التطبيق نفسه عشان مفيش قيود أصل مختلف (CORS)
+  async function feedGet(u,t){
+    const P=nativePlugin();
+    if(P&&P.fetchFeed){
+      const res=await P.fetchFeed({url:u,token:t});
+      return {status:res.status,text:async()=>String(res.body||''),json:async()=>JSON.parse(res.body||'{}')};
+    }
+    return fetch(u,{headers:{authorization:'Bearer '+t,accept:'application/json'}});
+  }
   async function fetchOrders(){
     const t=await token();
     const since=get(LS.last);
     const u=feedUrl()+(since?'?since='+encodeURIComponent(since):'');
     let r;
     try{
-      r=await fetch(u,{headers:{authorization:'Bearer '+t,accept:'application/json'}});
-      if(r.status===401){const t2=await sbRefresh();r=await fetch(u,{headers:{authorization:'Bearer '+t2,accept:'application/json'}});}
+      r=await feedGet(u,t);
+      if(r.status===401){const t2=await sbRefresh();r=await feedGet(u,t2);}
     }catch(netErr){ throw new Error('مش قادر أوصل للسيرفر — اتأكد من الإنترنت'); }
     if(r.status===401||r.status===403) throw new Error('الإيميل أو الباسورد غلط أو الحساب مش حساب إدارة');
     if(!r.ok)throw new Error('الموقع رد بـ '+r.status);

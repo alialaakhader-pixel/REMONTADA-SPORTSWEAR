@@ -12,6 +12,12 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 // واجهة بين شاشة البرنامج والخدمة اللي بتشتغل في الخلفية
 @CapacitorPlugin(name = "OrderWatch", permissions = {
         @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
@@ -61,5 +67,43 @@ public class OrderWatchPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("lastSeen", OrderWatchService.readLastSeen(getContext()));
         call.resolve(r);
+    }
+
+    // قراءة الأوردرات من جوه التطبيق نفسه (من غير متصفح) عشان مفيش قيود CORS على أصل مختلف
+    @PluginMethod
+    public void fetchFeed(PluginCall call) {
+        final String url = call.getString("url", "");
+        final String token = call.getString("token", "");
+        if (url.isEmpty() || token.isEmpty()) { call.reject("missing url or token"); return; }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setRequestMethod("GET");
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(20000);
+                    c.setRequestProperty("authorization", "Bearer " + token);
+                    c.setRequestProperty("accept", "application/json");
+                    int code = c.getResponseCode();
+                    InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+                    StringBuilder sb = new StringBuilder();
+                    if (is != null) {
+                        BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"));
+                        String line;
+                        while ((line = br.readLine()) != null) sb.append(line);
+                        br.close();
+                    }
+                    JSObject r = new JSObject();
+                    r.put("status", code);
+                    r.put("body", sb.toString());
+                    call.resolve(r);
+                } catch (Exception e) {
+                    call.reject("network: " + e.getMessage());
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }
+        }).start();
     }
 }
