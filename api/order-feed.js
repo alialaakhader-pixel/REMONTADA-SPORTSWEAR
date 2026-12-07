@@ -7,6 +7,12 @@ const SB_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_bT_Y-bbtOCWzffKi
 // المفتاح في متغير بيئة على الموقع (POS_FEED_KEY) ومش موجود في الريبو.
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
+  // تطبيق أندرويد بيشتغل من أصل مختلف (https://localhost جوه الويب فيو)، فلازم CORS
+  res.setHeader('access-control-allow-origin', '*');
+  res.setHeader('access-control-allow-methods', 'GET, OPTIONS');
+  res.setHeader('access-control-allow-headers', 'authorization, content-type, accept');
+  res.setHeader('access-control-max-age', '600');
+  if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
 
   const expected = process.env.POS_FEED_KEY || '';

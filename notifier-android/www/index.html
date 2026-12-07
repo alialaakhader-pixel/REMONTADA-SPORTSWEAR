@@ -54,7 +54,9 @@
   const feedUrl=()=>get(LS.feed)||FEED;
   function status(text,err){const s=$('status');s.className='status'+(err?' err':'');s.textContent=text;}
   async function sbLogin(email,password){
-    const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'content-type':'application/json'},body:JSON.stringify({email:email.trim(),password})});
+    let r;
+    try{ r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'content-type':'application/json'},body:JSON.stringify({email:email.trim(),password})}); }
+    catch(netErr){ throw new Error('مش قادر أوصل بالسيرفر — اتأكد من الإنترنت'); }
     const d=await r.json().catch(()=>({}));
     if(!r.ok){const raw=String(d.error_description||d.error||'');throw new Error(/invalid login|credentials/i.test(raw)?'الإيميل أو الباسورد غلط':(raw||'تعذر تسجيل الدخول'));}
     set(LS.at,d.access_token||'');set(LS.rt,d.refresh_token||'');set(LS.exp,String(Date.now()+((d.expires_in||3600)-60)*1000));set(LS.who,(d.user&&d.user.email)||email.trim());
@@ -78,8 +80,12 @@
     const t=await token();
     const since=get(LS.last);
     const u=feedUrl()+(since?'?since='+encodeURIComponent(since):'');
-    let r=await fetch(u,{headers:{authorization:'Bearer '+t,accept:'application/json'}});
-    if(r.status===401){const t2=await sbRefresh();r=await fetch(u,{headers:{authorization:'Bearer '+t2,accept:'application/json'}});}
+    let r;
+    try{
+      r=await fetch(u,{headers:{authorization:'Bearer '+t,accept:'application/json'}});
+      if(r.status===401){const t2=await sbRefresh();r=await fetch(u,{headers:{authorization:'Bearer '+t2,accept:'application/json'}});}
+    }catch(netErr){ throw new Error('مش قادر أوصل للسيرفر — اتأكد من الإنترنت'); }
+    if(r.status===401||r.status===403) throw new Error('الإيميل أو الباسورد غلط أو الحساب مش حساب إدارة');
     if(!r.ok)throw new Error('الموقع رد بـ '+r.status);
     const d=await r.json();
     return Array.isArray(d.orders)?d.orders:[];
