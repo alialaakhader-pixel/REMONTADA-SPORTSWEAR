@@ -2,6 +2,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import TabletPos from '../../src/pos/TabletPos';
 import '../../src/pos/pos.css';
+// تسجيل بلجن المتصفح عشان زرار واتساب يفتح واتساب من برّه التطبيق على أندرويد
+import '@capacitor/browser';
 
 class MobileErrorBoundary extends React.Component {
   constructor(props){super(props);this.state={failed:false};}

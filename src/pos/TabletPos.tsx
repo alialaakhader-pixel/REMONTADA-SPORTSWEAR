@@ -167,7 +167,7 @@ function jpegToPdfBytes(dataUrl:string,W:number,H:number){
   x+='trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF';push(enc(x));
   const out=new Uint8Array(len);let o=0;for(const u of parts){out.set(u,o);o+=u.length;}return out;
 }
-const waNumber=(raw:string)=>{let d=String(raw||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='20'+d.slice(1);return d;};
+const waNumber=(raw:string)=>{let d=arDigits(raw).replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='20'+d.slice(1);return d;};
 
 /* ===== تحديث البرنامج: إشعار + زر «تحديث» (ويندوز: تنزيل وتثبيت — أندرويد: فتح رابط الـ APK) ===== */
 const UPD_REPO='alialaakhader-pixel/REMONTADA-SPORTSWEAR';
@@ -776,6 +776,41 @@ function App() {
       setMessage('اتحفظت الفاتورة PDF: '+name);
     }catch(err:any){setMessage(err.message||'تعذر إنشاء PDF');}
   }
+  // فتح واتساب: ويندوز عبر النظام، أندرويد عبر المتصفح الخارجي، والويب في تاب جديد
+  async function openWaUrl(url:string){
+    const d=(window as any).remontadaDesktop;
+    if(d?.openExternal){await d.openExternal(url);return;}
+    if(isNative()){
+      const B=(window as any).Capacitor?.Plugins?.Browser;
+      if(B?.open){try{await B.open({url});return;}catch{}}
+      window.open(url,'_system');
+      return;
+    }
+    window.open(url,'_blank','noopener');
+  }
+
+  // رسالة مرتجع جاهزة على واتساب العميل
+  async function whatsappReturn(r:any){
+    if(!r)return;
+    const sale=retPool.find((z:any)=>z.sale_id===r.sale_id);
+    let num=waNumber(sale?.customer_phone||'');
+    if(num.length<10){const typed=await askText('رقم واتساب العميل (مثال 01012345678):','');if(!typed)return;num=waNumber(typed);}
+    if(num.length<10){setMessage('رقم الواتساب مش مظبوط.');return;}
+    const lines=['REMONTADA SPORTSWEAR','مرتجع','--------------------------------',
+      'فاتورة: '+(sale?.receipt_number||'—'),
+      'التاريخ: '+new Date(r.created_at||Date.now()).toLocaleString('ar-EG')];
+    if(sale?.customer_name)lines.push('العميل: '+sale.customer_name);
+    lines.push('--------------------------------',String(r.product_title||''),String(r.variant_label||''));
+    lines.push('الكمية المرتجعة: '+r.quantity);
+    lines.push('المبلغ المرتجع: '+money(r.refund_amount));
+    lines.push('طريقة الرد: '+(r.refund_method==='cash'?'كاش من الدرج':'تحويل أو بطاقة'));
+    if(r.reason)lines.push('السبب: '+r.reason);
+    lines.push('','تم تسجيل المرتجع في الكاشير.');
+    const url='https://wa.me/'+num+'?text='+encodeURIComponent(lines.join('\n'));
+    try{await openWaUrl(url);setMessage('اتفتح واتساب برسالة المرتجع، دوس إرسال.');}
+    catch(err:any){setMessage(err.message||'تعذر فتح واتساب');}
+  }
+
   async function whatsappReceipt(r:any){
     if(!r)return;
     let num=waNumber(r.customerPhone);
@@ -783,9 +818,7 @@ function App() {
     if(num.length<10){setMessage('رقم الواتساب مش مظبوط.');return;}
     const url='https://wa.me/'+num+'?text='+encodeURIComponent(receiptText(r));
     try{
-      if((window as any).remontadaDesktop?.openExternal)await (window as any).remontadaDesktop.openExternal(url);
-      else if(isNative()){const B=(window as any).Capacitor?.Plugins?.Browser;if(B?.open)await B.open({url});else window.open(url,'_blank');}
-      else window.open(url,'_blank','noopener');
+      await openWaUrl(url);
       setMessage('اتفتح واتساب برسالة الفاتورة، دوس إرسال.');
     }catch(err:any){setMessage(err.message||'تعذر فتح واتساب');}
   }
@@ -1495,7 +1528,7 @@ function App() {
         </>:null}
       </form>
       <div className="stock-table"><div className="table-row table-head"><span>المرتجع</span><span>الفاتورة</span><span>الاسترداد</span><span>السبب</span></div>
-        {returns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}</b><span>{r.variant_label} × {r.quantity}</span><strong>{money(r.refund_amount)}</strong><span>{r.reason||'بدون سبب'}</span></div>)}
+        {returns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}</b><span>{r.variant_label} × {r.quantity}</span><strong>{money(r.refund_amount)}</strong><span>{r.reason||'بدون سبب'} <button type="button" className="ghost" onClick={()=>whatsappReturn(r)}>واتساب</button></span></div>)}
         {!returns.length&&<div className="empty compact">لا توجد مرتجعات محفوظة.</div>}
       </div>
     </section>:tab==='reports'?<section className="stock-page"><div className="section-head"><div><h2>المصروفات اليومية</h2><p>سجل مصروفات المحل اليومية محليًا وتزامنها مع التقارير المركزية</p></div></div>
