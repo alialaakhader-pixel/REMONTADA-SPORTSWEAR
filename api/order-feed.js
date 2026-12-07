@@ -5,21 +5,13 @@ const SB_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_bT_Y-bbtOCWzffKi
 
 // مفاتيح قراءة للتطبيقات (أندرويد/ويندوز) — بنخزن الهاش بس، المفتاح نفسه مش في الريبو.
 // عشان تغيّر المفتاح: ولّد مفتاح جديد، حط الهاش بتاعه هنا، وابني نسخة جديدة من البرنامج.
-import { createHash } from 'node:crypto';
-const APP_KEY_HASHES = [
-  '603cf0bd17eb58740b2898db8d3c772e74605e28f843a5992ab38c3423344ac7',
-];
-const keyOk = (given) => !!given && APP_KEY_HASHES.includes(createHash('sha256').update(given).digest('hex'));
+import { keyOk, cors } from './_keys.js';
 
 // قراءة أوردرات الموقع لبرنامج الإشعارات — مسار محمي بمفتاح، للقراءة فقط.
 // المفتاح في متغير بيئة على الموقع (POS_FEED_KEY) ومش موجود في الريبو.
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
-  // تطبيق أندرويد بيشتغل من أصل مختلف (https://localhost جوه الويب فيو)، فلازم CORS
-  res.setHeader('access-control-allow-origin', '*');
-  res.setHeader('access-control-allow-methods', 'GET, OPTIONS');
-  res.setHeader('access-control-allow-headers', 'authorization, content-type, accept');
-  res.setHeader('access-control-max-age', '600');
+  cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
 

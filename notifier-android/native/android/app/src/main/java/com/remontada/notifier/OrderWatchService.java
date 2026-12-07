@@ -28,6 +28,7 @@ public class OrderWatchService extends Service {
     private static final String CH_ORDERS = "remontada_orders";
     private static final int NOTIF_SERVICE = 1001;
     private static final int NOTIF_ORDER = 2000;
+    private static final int NOTIF_ALERT = 2001;
     private static final long INTERVAL_MS = 30000;
 
     private Handler handler;
@@ -35,6 +36,10 @@ public class OrderWatchService extends Service {
     private String feedUrl = "";
     private String token = "";
     private boolean authFailedNotified = false;
+    private static OrderWatchService INSTANCE = null;
+    private JSONObject pendingOrder = null;
+    private Runnable alertLoop = null;
+    private int alertRepeats = 0;
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("remontada_notifier", Context.MODE_PRIVATE); }
     static String readLastSeen(Context c) { return prefs(c).getString("lastSeen", ""); }
@@ -43,8 +48,37 @@ public class OrderWatchService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        INSTANCE = this;
         createChannels();
         handler = new Handler(Looper.getMainLooper());
+    }
+
+    static void clearAlertsStatic() { if (INSTANCE != null) INSTANCE.clearAlerts(); }
+
+    private void clearAlerts() {
+        pendingOrder = null;
+        alertRepeats = 0;
+        if (handler != null && alertLoop != null) handler.removeCallbacks(alertLoop);
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.cancel(NOTIF_ALERT);
+        } catch (Exception ignored) {}
+    }
+
+    // الإشعار بيفضل يرن كل ٢٠ ثانية لحد ما يفتح البرنامج أو يعلم الأوردر
+    private void startAlert(final JSONObject o) {
+        pendingOrder = o;
+        alertRepeats = 0;
+        if (alertLoop != null) handler.removeCallbacks(alertLoop);
+        alertLoop = new Runnable() {
+            @Override public void run() {
+                if (pendingOrder == null) return;
+                if (alertRepeats++ >= 30) return;
+                showOrder(pendingOrder, true);
+                handler.postDelayed(this, 20000);
+            }
+        };
+        handler.postDelayed(alertLoop, 20000);
     }
 
     @Override
@@ -123,6 +157,17 @@ public class OrderWatchService extends Service {
             JSONArray orders = root.optJSONArray("orders");
             if (orders == null || orders.length() == 0) return;
             String newest = lastSeen;
+            if (lastSeen.isEmpty()) {
+                // أول تشغيل: بنسجل آخر أوردر من غير ما نرن ٣٠ إشعار مرة واحدة
+                for (int i = 0; i < orders.length(); i++) {
+                    JSONObject o = orders.optJSONObject(i);
+                    if (o == null) continue;
+                    String created = o.optString("created_at", "");
+                    if (created.compareTo(newest) > 0) newest = created;
+                }
+                writeLastSeen(this, newest);
+                return;
+            }
             for (int i = 0; i < orders.length(); i++) {
                 JSONObject o = orders.optJSONObject(i);
                 if (o == null) continue;
@@ -169,9 +214,14 @@ public class OrderWatchService extends Service {
     }
 
     private void notifyOrder(JSONObject o) {
+        showOrder(o, false);
+        startAlert(o);
+    }
+
+    private void showOrder(JSONObject o, boolean repeat) {
         String title = "أوردر جديد " + o.optString("order_number", "");
         Intent open = new Intent(this, MainActivity.class);
-        PendingIntent pi = PendingIntent.getActivity(this, (int) (System.currentTimeMillis() % 100000), open, pendingFlags());
+        PendingIntent pi = PendingIntent.getActivity(this, 0, open, pendingFlags());
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CH_ORDERS) : new Notification.Builder(this);
         Notification n = b.setContentTitle(title)
@@ -181,9 +231,12 @@ public class OrderWatchService extends Service {
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .setDefaults(Notification.DEFAULT_ALL)
+                .setOnlyAlertOnce(false)
+                .setVibrate(new long[]{0, 400, 250, 400})
                 .build();
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        nm.notify(NOTIF_ORDER + (int) (System.currentTimeMillis() % 100000), n);
+        int id = repeat ? NOTIF_ALERT : NOTIF_ORDER + (int) (System.currentTimeMillis() % 100000);
+        nm.notify(id, n);
     }
 
     private void notifyText(String title, String body) {
@@ -198,7 +251,9 @@ public class OrderWatchService extends Service {
 
     @Override
     public void onDestroy() {
+        INSTANCE = null;
         if (handler != null && loop != null) handler.removeCallbacks(loop);
+        if (handler != null && alertLoop != null) handler.removeCallbacks(alertLoop);
         super.onDestroy();
     }
 

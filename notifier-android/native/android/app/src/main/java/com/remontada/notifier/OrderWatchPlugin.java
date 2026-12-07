@@ -136,4 +136,52 @@ public class OrderWatchPlugin extends Plugin {
             call.reject("openUrl: " + e.getMessage());
         }
     }
+
+    // وقف رنين الإشعارات لما المستخدم يفتح البرنامج
+    @PluginMethod
+    public void clearAlerts(PluginCall call) {
+        OrderWatchService.clearAlertsStatic();
+        call.resolve();
+    }
+
+    // إرسال JSON للموقع من جوه التطبيق (تغيير حالة أوردر)
+    @PluginMethod
+    public void postJson(PluginCall call) {
+        final String url = call.getString("url", "");
+        final String token = call.getString("token", "");
+        final String body = call.getString("body", "");
+        if (url.isEmpty() || token.isEmpty()) { call.reject("missing url or token"); return; }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(20000);
+                    c.setRequestProperty("authorization", "Bearer " + token);
+                    c.setRequestProperty("content-type", "application/json");
+                    c.setRequestProperty("accept", "application/json");
+                    java.io.OutputStream os = c.getOutputStream();
+                    os.write(body.getBytes("UTF-8"));
+                    os.flush(); os.close();
+                    int code = c.getResponseCode();
+                    InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+                    StringBuilder sb = new StringBuilder();
+                    if (is != null) {
+                        BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"));
+                        String line; while ((line = br.readLine()) != null) sb.append(line);
+                        br.close();
+                    }
+                    JSObject r = new JSObject();
+                    r.put("status", code);
+                    r.put("body", sb.toString());
+                    call.resolve(r);
+                } catch (Exception e) {
+                    call.reject("post: " + e.getMessage());
+                } finally { if (c != null) c.disconnect(); }
+            }
+        }).start();
+    }
 }

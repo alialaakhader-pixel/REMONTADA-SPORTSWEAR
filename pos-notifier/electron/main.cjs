@@ -9,6 +9,11 @@ const SB_URL = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
 const SB_ANON = 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
 let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', sbUrl: SB_URL, key: '__READ_KEY__', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
 let win = null, tray = null, timer = null, busy = false, lastError = '', lastCheck = '', orders = [];
+let pendingAlert = null, alertTimer = null;
+const ordersFile = () => path.join(app.getPath('userData'), 'orders.json');
+const loadOrders = () => { try { const a = JSON.parse(fs.readFileSync(ordersFile(), 'utf8')); if (Array.isArray(a)) orders = a.slice(0, 200); } catch {} };
+const saveOrders = () => { try { fs.writeFileSync(ordersFile(), JSON.stringify(orders.slice(0, 200)), 'utf8'); } catch {} };
+function clearAlerts() { pendingAlert = null; if (alertTimer) { clearInterval(alertTimer); alertTimer = null; } }
 
 const load = () => { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch {} };
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg, null, 2), 'utf8'); } catch {} };
@@ -49,6 +54,19 @@ function notify(o) {
     n.show();
   }
   if (win && !win.isDestroyed()) { win.flashFrame(true); win.webContents.send('notifier:new', o); }
+  // الإشعار بيفضل يرن كل ٢٠ ثانية لحد ما البرنامج يتفتح
+  pendingAlert = o;
+  if (alertTimer) clearInterval(alertTimer);
+  let repeats = 0;
+  alertTimer = setInterval(() => {
+    if (!pendingAlert || repeats++ >= 30) { clearAlerts(); return; }
+    if (Notification.isSupported()) {
+      const n2 = new Notification({ title: 'أوردر جديد ' + (pendingAlert.order_number || ''), body: bodyText(pendingAlert), icon: ICON, silent: false, timeoutType: 'never' });
+      n2.on('click', () => { showWindow(); clearAlerts(); });
+      n2.show();
+    }
+    if (win && !win.isDestroyed()) win.flashFrame(true);
+  }, 20000);
 }
 
 
@@ -118,10 +136,13 @@ async function poll(manual) {
     lastError = '';
     lastCheck = new Date().toISOString();
     if (list.length) {
-      for (const o of list) notify(o);
-      cfg.lastSeen = list[list.length - 1].created_at || cfg.lastSeen;
+      const firstRun = !cfg.lastSeen;
+      if (!firstRun) for (const o of list) notify(o);
+      const newest = list.reduce((acc, o) => (String(o.created_at || '') > acc ? String(o.created_at) : acc), cfg.lastSeen || '');
+      cfg.lastSeen = newest;
       save();
       orders = [...list.slice().reverse(), ...orders].slice(0, 200);
+      saveOrders();
     }
   } catch (e) {
     lastError = e.name === 'AbortError' ? 'الموقع مش بيرد (اتأخر)' : (e.message || 'فشل الاتصال');
@@ -146,7 +167,7 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'ui.html'));
   win.on('close', (e) => { if (!app.isQuitting) { e.preventDefault(); win.hide(); } });
-  win.on('focus', () => win.flashFrame(false));
+  win.on('focus', () => { win.flashFrame(false); clearAlerts(); });
 }
 
 function createTray() {
@@ -167,9 +188,11 @@ function createTray() {
 
 app.whenReady().then(() => {
   load();
+  loadOrders();
   try { app.setLoginItemSettings({ openAtLogin: !!cfg.openAtLogin }); } catch {}
   createWindow();
   createTray();
+  if (orders.length) setTimeout(push, 400);
   poll(false);
   schedule();
   app.on('activate', showWindow);
@@ -193,6 +216,22 @@ ipcMain.handle('notifier:save', async (_e, next) => {
   return state();
 });
 ipcMain.handle('notifier:check', () => poll(true));
+ipcMain.handle('notifier:clear-alerts', () => { clearAlerts(); return true; });
+ipcMain.handle('notifier:set-status', async (_e, orderNumber, status) => {
+  try {
+    const r = await fetch(String(cfg.feedUrl || '').replace(/\/order-feed.*$/, '/notifier-status'), {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + cfg.key, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ orderNumber: String(orderNumber), status: String(status) }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: d.error || ('رد ' + r.status) };
+    const o = orders.find((x) => String(x.order_number) === String(orderNumber));
+    if (o) { o.status = String(status); saveOrders(); }
+    push();
+    return { ok: true, status: d.status || status };
+  } catch (e) { return { ok: false, error: e.message || 'فشل' }; }
+});
 ipcMain.handle('notifier:open-external', async (_e, url) => { try { await require('electron').shell.openExternal(String(url || '')); return true; } catch { return false; } });
 ipcMain.handle('notifier:open-order', async (_e, num) => {
   const o = orders.find((x) => x.order_number === num);
