@@ -98,6 +98,7 @@
     const s=await window.notifier.getState();
     render(s.orders||[]);
     if(s.lastError) setStatus(s.lastError,true);
+    else setStatus('شغال — آخر تحديث '+new Intl.DateTimeFormat('ar-EG',{hour:'2-digit',minute:'2-digit'}).format(new Date(s.lastCheck||Date.now())));
   }
   boot();
 </script>
