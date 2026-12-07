@@ -857,8 +857,12 @@ function App() {
       const mainIdx=imgItems.length?Math.min(Math.max(0,Number(productForm.mainIndex)||0),imgItems.length-1):0;
       const ordered=imgItems.length?[imgItems[mainIdx],...imgItems.filter((_:any,k:number)=>k!==mainIdx)]:imgItems;
       const images:string[]=[];
+      const failedImages:string[]=[];
       for(const it of ordered){
-        if(it?.file){const url=await uploadProductImage(it.file,productId,session);if(url)images.push(url);}
+        if(it?.file){
+          try{const url=await uploadProductImage(it.file,productId,session);if(url)images.push(url);else failedImages.push(String(it.name||'صورة'));}
+          catch(imgErr:any){failedImages.push(String(it.name||'صورة')+' — '+(imgErr?.message||'تعذر الرفع'));}
+        }
         else if(it?.url)images.push(it.url);
       }
       if(session&&navigator.onLine) await ensureStoreCategory(productForm.categoryId,session);
@@ -866,7 +870,12 @@ function App() {
       let snap=await desktop.saveProduct(productPayload);
       for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(Number(r.qty)||0));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
       applySnapshot(snap);setManageOpen(false);
-      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا، والمزامنة معلقة لحين حل التعارض.');}
+      if(failedImages.length){
+        setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+failedImages[0]+'). سجّل دخول الإدارة وحاول ترفعها من تعديل المنتج.');
+        if(session&&navigator.onLine) await syncPending(session);
+        return;
+      }
+      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا وسيُزامن عند عودة الاتصال.');}
       else setMessage('تم حفظ المنتج محليًا وسيظهر على الموقع بعد عودة الإنترنت والمزامنة.');
     } catch(err){setMessage(err.message||'تعذر حفظ المنتج');}
   }
