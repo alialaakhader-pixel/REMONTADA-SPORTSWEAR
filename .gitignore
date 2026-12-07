@@ -3,3 +3,6 @@ dist/
 .env
 .env.local
 *.log
+
+# generated Android project for the notifier (recreated by `npx cap add android`)
+notifier-android/android/
