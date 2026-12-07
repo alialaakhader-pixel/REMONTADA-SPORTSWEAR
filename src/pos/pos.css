@@ -174,7 +174,10 @@ html.light .add{background:#e6f6fb;border-color:#9ed8ea;color:#08718c}
 html.light .qty button{background:#eef4fa;border-color:#d3dfea;color:#2b4a63}
 html.light .modal{background:#fff;border-color:#dde6f0}
 html.light .modal-actions{background:linear-gradient(180deg,rgba(255,255,255,0),#fff 45%)}
-.modal.modal-form{padding-bottom:92px}
+.modal.modal-form{padding:0;display:flex;flex-direction:column;overflow:hidden;max-height:90vh}
+.modal-form .modal-body{overflow:auto;flex:1;min-height:0;padding:24px 24px 8px}
+.modal-form .modal-actions{position:static;margin:0;flex:0 0 auto;padding:14px 24px;border-top:1px solid #1d4263;background:#0b1626}
+html.light .modal-form .modal-actions{background:#fff;border-color:#dde6f0}
 html.light .modal-backdrop{background:rgba(12,26,42,.35)}
 html.light .notice{background:#e8f2fb;color:#1c4f70}
 html.light .notice-bar{background:#e8f4fb;border-color:#bcd9ea;color:#1b4a68}

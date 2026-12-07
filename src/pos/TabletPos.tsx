@@ -259,7 +259,7 @@ function App() {
   const [cart,setCart]=useState([]), [query,setQuery]=useState(''), [payment,setPayment]=useState('cash'), [tab,setTab]=useState('sale');
   const [lastReceipt,setLastReceipt]=useState(null), [restock,setRestock]=useState({productId:'',variantId:'',qty:'1'}), [pending,setPending]=useState(0);
   const [manageOpen,setManageOpen]=useState(false), [editingId,setEditingId]=useState('');
-  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[],imageItems:[],mainIndex:0,supportsNamePrinting:false});
+  const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',description:'',brand:'REMONTADA',variants:[],imageItems:[],mainIndex:0,supportsNamePrinting:false});
   const [adjust,setAdjust]=useState({productId:'',variantId:'',delta:'',note:'جرد فعلي'});
   const [retQuery,setRetQuery]=useState(''),[retList,setRetList]=useState<any[]|null>(null);
   const [retExtra,setRetExtra]=useState<any[]>([]);
@@ -842,7 +842,7 @@ function App() {
 
   function openProductEditor(p) {
     setEditingId(p?.id||'');
-    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',colorHex:v.colorHex||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageItems:(p?.images||[]).map((u:any,k:number)=>({id:'old-'+k,url:typeof u==='string'?u:(u?.url||''),file:null})),mainIndex:0,supportsNamePrinting:p?.supportsNamePrinting===true}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',variants:[{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}],imageItems:[],mainIndex:0,supportsNamePrinting:false});
+    setProductForm(p?{title:p.title,modelCode:p.modelCode||'',basePrice:String(p.basePrice||0),categoryId:p.categoryId||'other',gender:p.gender||'unisex',description:String(p.description||''),brand:String(p.brand||'REMONTADA'),variants:(p.variants||[]).map(v=>({id:String(v.id),size:v.size||'',colorName:v.colorName||'',colorHex:v.colorHex||'',qty:String(Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)),orig:Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0),isNew:false})),imageItems:(p?.images||[]).map((u:any,k:number)=>({id:'old-'+k,url:typeof u==='string'?u:(u?.url||''),file:null})),mainIndex:0,supportsNamePrinting:p?.supportsNamePrinting===true}:{title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',description:'',brand:'REMONTADA',variants:[{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}],imageItems:[],mainIndex:0,supportsNamePrinting:false});
     setManageOpen(true);
   }
   function showFormError(m:string){
@@ -878,7 +878,7 @@ function App() {
         else if(it?.url)images.push(it.url);
       }
       if(session&&navigator.onLine) await ensureStoreCategory(productForm.categoryId,session);
-      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:num(productForm.basePrice),categoryId:productForm.categoryId,brand:p?.brand||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:p?.description||'',images,isActive:p?.isActive??true,supportsNamePrinting:!!productForm.supportsNamePrinting,variants};
+      const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:num(productForm.basePrice),categoryId:productForm.categoryId,brand:String(productForm.brand||'').trim()||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:String(productForm.description||'').trim(),images,isActive:p?.isActive??true,supportsNamePrinting:!!productForm.supportsNamePrinting,variants};
       let snap=await desktop.saveProduct(productPayload);
       for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(num(r.qty)));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
       applySnapshot(snap);setManageOpen(false);
@@ -1715,12 +1715,14 @@ function App() {
       <div className="modal-actions"><button className="ghost" onClick={()=>setEditItem(null)}>إلغاء</button><button className="primary" disabled={busy} onClick={saveItemEdit}>حفظ التعديل</button></div></div></div>:null}
     {editInv?<div className="modal-backdrop"><div className="modal"><h3>تعديل بيانات العميل</h3><label>الاسم<input value={editInv.name} onChange={e=>setEditInv(x=>({...x,name:e.target.value}))}/></label><label>الموبايل<input dir="ltr" value={editInv.phone} onChange={e=>setEditInv(x=>({...x,phone:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر المبالغ.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditInv(null)}>إلغاء</button><button className="primary" onClick={saveInvCustomer}>حفظ</button></div></div></div>:null}
     {editExp?<div className="modal-backdrop"><div className="modal"><h3>تعديل مصروف</h3><label>الاسم<input value={editExp.title} onChange={e=>setEditExp(x=>({...x,title:e.target.value}))}/></label><label>التصنيف<input value={editExp.category} onChange={e=>setEditExp(x=>({...x,category:e.target.value}))}/></label><label>ملاحظة<input value={editExp.note} onChange={e=>setEditExp(x=>({...x,note:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر القيمة.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditExp(null)}>إلغاء</button><button className="primary" onClick={saveExpenseEdit}>حفظ</button></div></div></div>:null}
-    {manageOpen?<div className="modal-backdrop"><form className="modal modal-form" onSubmit={saveProduct} noValidate><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
+    {manageOpen?<div className="modal-backdrop"><form className="modal modal-form" onSubmit={saveProduct} noValidate><div className="modal-body"><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
       <label>اسم القطعة<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label>
       <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>
       <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{TAXO.cats.filter((c:any)=>!c.hidden||c.id===productForm.categoryId).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{TAXO.secs.filter((c:any)=>!c.hidden||c.id===productForm.gender).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>السعر<input type="text" inputMode="decimal" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
+      <label>الماركة<input value={productForm.brand} onChange={e=>setProductForm(x=>({...x,brand:e.target.value}))} placeholder="REMONTADA"/></label>
+      <label>وصف المنتج (بيظهر للعميل على الموقع)<textarea rows={4} value={productForm.description} onChange={e=>setProductForm(x=>({...x,description:e.target.value}))} placeholder="مثال: تيشيرت ريال مدريد خامة قطن، قصّة مريحة، طباعة عالية الجودة"/></label>
       <div className="var-editor"><b>المقاسات والألوان والكميات</b><datalist id="pos-sizes">{allSizes.map(z=><option key={z} value={z}/>)}</datalist><datalist id="pos-colors">{allColors.map((c:any)=><option key={c.name} value={c.name}/>)}</datalist>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
         <input list="pos-sizes" placeholder="المقاس (اكتب أي مقاس)" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
         <div className="color-cell"><input list="pos-colors" placeholder="اللون (اكتب أي لون)" value={r.colorName} onChange={e=>{const v=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:v,colorHex:colorHexOf(v)||z.colorHex}:z)}));}}/>
@@ -1747,7 +1749,7 @@ function App() {
           <input type="file" accept="image/*" multiple onChange={async e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(!files.length)return;setMessage('جارٍ تجهيز الصور...');const added:any[]=[];for(const f of files){try{const c=await compressImage(f);added.push({id:id(),url:URL.createObjectURL(c),file:c});}catch(err){}}setProductForm(x=>({...x,imageItems:[...x.imageItems,...added]}));setMessage(added.length?('تمت إضافة '+added.length+' صورة — هتترفع مضغوطة عند الحفظ.'):'تعذر قراءة الصور المختارة.');}}/>
         </label>
       </div>
-      <div className="modal-actions"><button className="ghost" type="button" onClick={()=>setManageOpen(false)}>إلغاء</button><button className="primary" type="submit">حفظ ومزامنة مع الموقع</button></div>
+      </div><div className="modal-actions"><button className="ghost" type="button" onClick={()=>setManageOpen(false)}>إلغاء</button><button className="primary" type="submit">حفظ ومزامنة مع الموقع</button></div>
     </form></div>:null}
     {resetOpen?<div className="modal-backdrop"><div className="modal">
       <h3>تصفير البيانات</h3>
