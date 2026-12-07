@@ -2218,8 +2218,8 @@ function ShopView({
           <div>
             <label className="mb-1.5 block text-xs font-bold">السعر</label>
             <div className="grid grid-cols-2 gap-2">
-              <input type="number" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="من" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
-              <input type="number" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="إلى" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              <input type="text" inputMode="decimal" data-num="num" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="من" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              <input type="text" inputMode="decimal" data-num="num" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="إلى" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
             </div>
           </div>
           <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs font-bold">
@@ -2427,7 +2427,7 @@ function SizeFinderModal({ onClose, notify }) {
               <div>
                 <label className="mb-1.5 block font-bold text-[#0066FF]">الطول (سم)</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-num="num"
                   min={100}
                   max={230}
                   placeholder="مثال: 178"
@@ -2440,7 +2440,7 @@ function SizeFinderModal({ onClose, notify }) {
               <div>
                 <label className="mb-1.5 block font-bold text-[#0066FF]">الوزن (كجم)</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal" data-num="num"
                   min={25}
                   max={200}
                   placeholder="مثال: 76"
@@ -2512,7 +2512,7 @@ function SizeFinderModal({ onClose, notify }) {
             <div>
               <label className="mb-1.5 block font-bold text-[#0066FF]">طول القدم (سم)</label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-num="num"
                 step="0.1"
                 min={18}
                 max={33}
@@ -2957,6 +2957,10 @@ function CartDrawer({
       fail('يرجى إدخال جميع بيانات التوصيل');
       return;
     }
+    if (!/^[0-9]{10,15}$/.test(customerPhone.trim())) {
+      fail('اكتب رقم موبايل صحيح — أرقام إنجليزي فقط، من غير مسافات');
+      return;
+    }
     if (paymentMethod === 'wallet') {
       if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { fail('اكتب رقم الموبايل اللي حولت منه (11 رقم)'); return; }
       if (!paymentProof) { fail('ارفع صورة (سكرين شوت) التحويل'); return; }
@@ -3153,7 +3157,7 @@ function CartDrawer({
               </div>
             </div>
           ) : (
-            <form id="rmt-checkout" onSubmit={handleCheckoutSubmit} className="mt-5 space-y-3">
+            <form noValidate id="rmt-checkout" onSubmit={handleCheckoutSubmit} className="mt-5 space-y-3">
               <input
                 type="text"
                 required
@@ -3442,10 +3446,11 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
               <h2 className="text-base font-black">{authMode === 'signup' ? 'أنشئ حساب عميل جديد' : 'سجّل دخولك لحساب العميل'}</h2>
               <p className="mt-1 text-xs text-[#A0AEC0]">بالإيميل وكلمة المرور، أو بحساب Google. من غير حساب تقدر تكمل الشراء عادي.</p>
             </div>
-            <form
+            <form noValidate
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!authEmail.trim() || !authPassword) { setAuthError('اكتب الإيميل وكلمة المرور'); return; }
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmail.trim())) { setAuthError('اكتب بريد إلكتروني صحيح'); return; }
                 setAuthBusy(true); setAuthError('');
                 try {
                   await onPasswordAuth(authMode, authEmail.trim(), authPassword);
@@ -3712,7 +3717,7 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
         </p>
       </div>
 
-      <form onSubmit={handleTrack} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
+      <form noValidate onSubmit={handleTrack} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">رقم الطلب</label>
@@ -4278,9 +4283,11 @@ function AdminGateAndDashboard({
             سجّل الدخول بالبريد الإلكتروني وكلمة مرور حساب الإدارة.
           </p>
 
-          <form
+          <form noValidate
             onSubmit={async (e) => {
               e.preventDefault();
+              if (!emailInput.trim() || !passInput) { notify('اكتب بريد الإدارة وكلمة المرور'); return; }
+              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.trim())) { notify('اكتب بريد إلكتروني صحيح للإدارة'); return; }
               try {
                 await onAdminLogin(emailInput.trim(), passInput);
                 setPassInput('');
@@ -4532,7 +4539,7 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   const addCategory = (e) => {
     e.preventDefault();
     const clean = name.trim();
-    if (!clean) return;
+    if (!clean) { notify('اكتب اسم القسم الأول'); return; }
     if (categories.some((c) => c.name.trim() === clean)) { notify('القسم موجود بالفعل'); return; }
     const created = { id: `cat-${Date.now()}`, name: clean, description: description.trim() };
     setStore((prev) => ({ ...prev, categories: [...(prev.categories || DEFAULT_CATEGORIES), created] }));
@@ -4552,7 +4559,7 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
 
   return (
     <div className="space-y-6">
-      <form onSubmit={addCategory} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
+      <form noValidate onSubmit={addCategory} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
         <h3 className="text-base font-black text-[#0066FF]">إضافة قسم جديد</h3>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <input type="text" required placeholder="اسم القسم *" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
@@ -4641,7 +4648,7 @@ function AdminPasswordChanger({ isLight, notify, onChangePassword }) {
   };
 
   return (
-    <form
+    <form noValidate
       onSubmit={handleChangePassword}
       className={`max-w-lg space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${
         isLight ? 'bg-white' : 'bg-[#0A192F]/70'
@@ -4801,7 +4808,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
 
   return (
     <div className="space-y-8">
-      <form
+      <form noValidate
         onSubmit={handleSaveProduct}
         className={`space-y-5 rounded-3xl border border-[#0066FF]/35 p-6 ${
           isLight ? 'bg-white' : 'bg-gradient-to-br from-[#0A192F]/80 to-[#0A192F]'
@@ -4870,7 +4877,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
           </select>
           <label className="block text-[11px] font-bold text-[#0066FF]">سعر بيع القطعة الواحدة (ج.م)</label>
           <input
-            type="number"
+            type="text" inputMode="decimal" data-num="num"
             required
             min={1}
             placeholder="مثال: 850 جنيه"
@@ -5059,7 +5066,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               />
               <label className="text-[10px] font-bold text-[#0066FF]">عدد القطع المتاحة</label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-num="num"
                 min={0}
                 placeholder="مثال: 12 قطعة"
                 value={v.stockQty}
@@ -5074,7 +5081,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               />
               <label className="text-[10px] font-bold text-[#0066FF]">حد التنبيه (قطعة)</label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-num="num"
                 min={0}
                 placeholder="مثال: 3 قطع"
                 value={v.lowStockThreshold ?? 3}
@@ -5269,8 +5276,8 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
                 <tr key={product.id + '-' + variant.id} className="border-t border-[#0066FF]/15">
                   <td className="p-3 font-bold">{product.title}</td>
                   <td className="p-3">{variant.size || '—'} / {variant.colorName || '—'}</td>
-                  <td className="p-3"><input aria-label="الكمية المتاحة" type="number" min="0" value={qty} onChange={(e) => updateQty(variant.id, e.target.value)} className={`w-24 rounded-lg border border-[#0066FF]/40 px-3 py-2 text-center font-black ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
-                  <td className="p-3"><input aria-label="حد تنبيه المخزون" type="number" min="0" value={threshold} onChange={(e) => updateThreshold(product.id, variant.id, e.target.value)} className={`w-20 rounded-lg border border-[#0066FF]/30 px-2 py-2 text-center ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
+                  <td className="p-3"><input aria-label="الكمية المتاحة" type="text" inputMode="decimal" data-num="num" min="0" value={qty} onChange={(e) => updateQty(variant.id, e.target.value)} className={`w-24 rounded-lg border border-[#0066FF]/40 px-3 py-2 text-center font-black ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
+                  <td className="p-3"><input aria-label="حد تنبيه المخزون" type="text" inputMode="decimal" data-num="num" min="0" value={threshold} onChange={(e) => updateThreshold(product.id, variant.id, e.target.value)} className={`w-20 rounded-lg border border-[#0066FF]/30 px-2 py-2 text-center ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
                   <td className="p-3"><span className={qty === 0 ? 'font-bold text-red-500' : qty <= threshold ? 'font-bold text-amber-500' : 'font-bold text-emerald-500'}>{qty === 0 ? 'نفد' : qty <= threshold ? 'منخفض' : 'متوفر'}</span></td>
                   <td className="p-3"><button type="button" disabled={!!savingRows[variant.id]} onClick={() => saveRow(product, variant)} className="rounded-lg bg-[#0066FF] px-3 py-2 font-black text-[#0A192F] disabled:opacity-50">{savingRows[variant.id] ? 'جارٍ الحفظ' : 'حفظ'}</button></td>
                 </tr>
@@ -5303,7 +5310,8 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 
   const handleSavePromo = (e) => {
     e.preventDefault();
-    if (!title.trim() || Number(discountValue) <= 0) return;
+    if (!title.trim()) { notify('اكتب اسم العرض'); return; }
+    if (!(Number(discountValue) > 0)) { notify('اكتب قيمة خصم صحيحة (أرقام)'); return; }
 
     const payload = {
       title: title.trim(),
@@ -5338,7 +5346,8 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 
   const handleAddCoupon = (e) => {
     e.preventDefault();
-    if (!couponCode.trim() || Number(couponValue) <= 0) return;
+    if (!couponCode.trim()) { notify('اكتب كود الخصم'); return; }
+    if (!(Number(couponValue) > 0)) { notify('اكتب قيمة خصم صحيحة (أرقام)'); return; }
     setStore((prev) => ({
       ...prev,
       coupons: [
@@ -5358,7 +5367,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 
   return (
     <div className="space-y-8">
-      <form
+      <form noValidate
         onSubmit={handleSavePromo}
         className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${
           isLight ? 'bg-white' : 'bg-gradient-to-br from-[#0A192F]/80 to-[#0A192F]'
@@ -5391,7 +5400,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
           </select>
           <label className="block text-[11px] font-bold text-[#0066FF]">قيمة الخصم ({discountType === "percentage" ? "نسبة مئوية %" : "جنيه مصري"})</label>
           <input
-            type="number"
+            type="text" inputMode="decimal" data-num="num"
             required
             min={1}
             value={discountValue}
@@ -5537,7 +5546,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 
       <div className={`space-y-4 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
         <h3 className="text-sm font-black text-[#0066FF]">كوبونات الخصم للسلة ({store.coupons.length})</h3>
-        <form onSubmit={handleAddCoupon} className="grid grid-cols-1 gap-3 md:grid-cols-4">
+        <form noValidate onSubmit={handleAddCoupon} className="grid grid-cols-1 gap-3 md:grid-cols-4">
           <input
             type="text"
             required
@@ -5560,7 +5569,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
           </select>
           <label className="block text-[11px] font-bold text-[#0066FF]">قيمة الكوبون ({couponType === "percentage" ? "نسبة مئوية %" : "جنيه مصري"})</label>
           <input
-            type="number"
+            type="text" inputMode="decimal" data-num="num"
             min={1}
             value={couponValue}
             onChange={(e) => setCouponValue(Number(e.target.value))}
@@ -6002,7 +6011,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
                     <span>{sec.label}</span>
                   </label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal" data-num="num"
                     min="1"
                     max="20"
                     value={(store.settings.homeOrder && store.settings.homeOrder.length ? store.settings.homeOrder : ['categories','promotions','recent','bestsellers','latest','howto','matches','league']).indexOf(sec.key) + 1 || i + 1}
@@ -6066,7 +6075,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
           <label className="flex items-center gap-2 text-xs font-bold md:col-span-2">
             <span>شحن مجاني لو إجمالي الطلب أكثر من (ج.م، 0 = بدون):</span>
             <input
-              type="number"
+              type="text" inputMode="decimal" data-num="num"
               min="0"
               value={store.settings.freeShippingMin ?? 1500}
               onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, freeShippingMin: Math.max(0, Number(e.target.value) || 0) } }))}
@@ -6146,15 +6155,15 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
         <h3 className="text-base font-black text-[#0066FF]">إعدادات طباعة أسماء تيشيرتات الكورة</h3>
         <label className="block text-xs font-bold text-[#0066FF]">سعر طباعة الاسم على القطعة الواحدة (ج.م)</label>
-        <input type="number" min={0} step="1" value={store.settings.namePrintingFee ?? 0} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, namePrintingFee: Math.max(0, Number(e.target.value) || 0) } }))} className={`w-full max-w-xs rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} placeholder="مثال: 50 جنيه" />
+        <input type="text" inputMode="decimal" data-num="num" min={0} step="1" value={store.settings.namePrintingFee ?? 0} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, namePrintingFee: Math.max(0, Number(e.target.value) || 0) } }))} className={`w-full max-w-xs rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} placeholder="مثال: 50 جنيه" />
         <p className="text-[11px] text-[#A0AEC0]">السعر بيتحسب لكل قطعة عليها طباعة، وتقدر تغيّره في أي وقت.</p>
       </div>
 
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
         <h3 className="text-base font-black text-[#0066FF]">تكاليف الشحن المدفوع حسب المحافظة (ج.م)</h3>
-        <form onSubmit={(e) => { e.preventDefault(); const name = newGovernorateName.trim(); const fee = Number(newGovernorateFee); if (!name || !Number.isFinite(fee) || fee < 1) { notify('اكتب اسم المحافظة ورسوم شحن صحيحة'); return; } if (store.governorates.some((g) => g.name.trim() === name)) { notify('المحافظة موجودة بالفعل'); return; } setStore((prev) => ({ ...prev, governorates: [...prev.governorates, { id: `gov-${Date.now()}`, name, fee, active: true }] })); setNewGovernorateName(''); setNewGovernorateFee(''); notify('تمت إضافة المحافظة ورسوم الشحن'); }} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <form noValidate onSubmit={(e) => { e.preventDefault(); const name = newGovernorateName.trim(); const fee = Number(newGovernorateFee); if (!name || !Number.isFinite(fee) || fee < 1) { notify('اكتب اسم المحافظة ورسوم شحن صحيحة'); return; } if (store.governorates.some((g) => g.name.trim() === name)) { notify('المحافظة موجودة بالفعل'); return; } setStore((prev) => ({ ...prev, governorates: [...prev.governorates, { id: `gov-${Date.now()}`, name, fee, active: true }] })); setNewGovernorateName(''); setNewGovernorateFee(''); notify('تمت إضافة المحافظة ورسوم الشحن'); }} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <input required value={newGovernorateName} onChange={(e) => setNewGovernorateName(e.target.value)} placeholder="اسم المحافظة الجديدة" className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
-          <input required type="number" min={1} value={newGovernorateFee} onChange={(e) => setNewGovernorateFee(e.target.value)} placeholder="رسوم الشحن (ج.م)" className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+          <input required type="text" inputMode="decimal" data-num="num" min={1} value={newGovernorateFee} onChange={(e) => setNewGovernorateFee(e.target.value)} placeholder="رسوم الشحن (ج.م)" className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
           <button type="submit" className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-[#0A192F]">+ إضافة محافظة</button>
         </form>
         {store.governorates.map((g) => (
@@ -6168,7 +6177,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             <div className="flex items-center gap-2">
               <label className="text-[10px] font-bold text-[#0066FF]">رسوم الشحن (ج.م)</label>
               <input
-                type="number"
+                type="text" inputMode="decimal" data-num="num"
                 min={1}
                 value={g.fee}
                 onChange={(e) => {

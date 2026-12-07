@@ -4,6 +4,45 @@ import "./index.css";
 import App from "./App";
 import TabletPos from "./pos/TabletPos";
 
+// الكتابة بالأرقام العربية (٠-٩) أو الفارسية (۰-۹) في أي حقل رقمي تتحول تلقائيًا لأرقام إنجليزية.
+// المتصفح بيرفض الأرقام العربية في حقول الأرقام ويسيب الحقل فاضي من غير ما حد يفهم ليه.
+const ARABIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/;
+const toEnglishDigits = (value: string) =>
+  value
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+
+const numericField = (el: HTMLInputElement) =>
+  el.dataset.num === "num" || el.type === "tel" || el.inputMode === "decimal" || el.inputMode === "numeric";
+
+document.addEventListener(
+  "input",
+  (event) => {
+    const el = event.target as HTMLInputElement | null;
+    if (!el || el.tagName !== "INPUT" || !numericField(el)) return;
+    const raw = el.value;
+    let next = ARABIC_DIGITS.test(raw) ? toEnglishDigits(raw) : raw;
+    if (el.dataset.num === "num") {
+      next = next.replace(/[^0-9.]/g, "");
+      const firstDot = next.indexOf(".");
+      if (firstDot !== -1) next = next.slice(0, firstDot + 1) + next.slice(firstDot + 1).replace(/\./g, "");
+    } else if (el.type === "tel") {
+      const plus = next.trim().startsWith("+");
+      next = next.replace(/[^0-9]/g, "");
+      if (plus) next = "+" + next;
+    }
+    if (next === raw) return;
+    const caret = el.selectionStart ?? next.length;
+    el.value = next;
+    try {
+      el.setSelectionRange(Math.min(caret, next.length), Math.min(caret, next.length));
+    } catch {
+      /* بعض الحقول مش بتدعم تحديد النص */
+    }
+  },
+  true
+);
+
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; errorMessage: string }> {
   state = { hasError: false, errorMessage: "" };
 
