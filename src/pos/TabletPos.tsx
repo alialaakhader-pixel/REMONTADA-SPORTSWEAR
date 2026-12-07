@@ -1489,7 +1489,7 @@ function App() {
           {(cartDiscount>0||cartItemDisc>0)&&<div className="total-sub"><span>قبل الخصم: {money(cartTotal)}{cartItemDisc>0?' — خصم أصناف: -'+money(cartItemDisc):''}{cartDiscount>0?' — خصم الفاتورة: -'+money(cartDiscount):''}</span></div>}
           <button className="primary wide" disabled={!cart.length||busy} onClick={completeSale}>{busy?'جارٍ الحفظ...':'تأكيد البيع وحفظ الفاتورة'}</button>
           {lastReceipt&&<button className="ghost wide" onClick={()=>printReceiptFlow(lastReceipt)}><Printer size={16}/> طباعة آخر فاتورة ({lastReceipt.receiptNumber})</button>}
-          {lastReceipt&&<div className="inv-actions"><button className="ghost" onClick={()=>saveReceiptPdf(lastReceipt)}>PDF</button><button className="ghost" onClick={()=>whatsappReceipt(lastReceipt)}>واتساب</button></div>}
+          {lastReceipt&&<div className="inv-actions"><button className="ghost" onClick={()=>saveReceiptPdf(lastReceipt)}>PDF</button></div>}
         </div>
       </aside>
     </div>:tab==='stock'?<section className="stock-page"><div className="section-head"><div><h2>إدارة المنتجات والجرد</h2><p>إضافة وتعديل المنتجات والأسعار والجرد محليًا</p></div><button className="primary" onClick={()=>openProductEditor()}><Plus size={16}/> إضافة منتج</button></div>
@@ -1528,7 +1528,7 @@ function App() {
         </>:null}
       </form>
       <div className="stock-table"><div className="table-row table-head"><span>المرتجع</span><span>الفاتورة</span><span>الاسترداد</span><span>السبب</span></div>
-        {returns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}</b><span>{r.variant_label} × {r.quantity}</span><strong>{money(r.refund_amount)}</strong><span>{r.reason||'بدون سبب'} <button type="button" className="ghost" onClick={()=>whatsappReturn(r)}>واتساب</button></span></div>)}
+        {returns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}</b><span>{r.variant_label} × {r.quantity}</span><strong>{money(r.refund_amount)}</strong><span>{r.reason||'بدون سبب'}</span></div>)}
         {!returns.length&&<div className="empty compact">لا توجد مرتجعات محفوظة.</div>}
       </div>
     </section>:tab==='reports'?<section className="stock-page"><div className="section-head"><div><h2>المصروفات اليومية</h2><p>سجل مصروفات المحل اليومية محليًا وتزامنها مع التقارير المركزية</p></div></div>
@@ -1729,7 +1729,7 @@ function App() {
       </div>
       {(invFrom||invTo)?<p className="inv-summary">{invFrom&&invTo?(invFrom===invTo?'فواتير يوم '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}):'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})+' إلى '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})):invFrom?'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'}):'فواتير لحد '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})} — {invRows.length} فاتورة — إجمالي {money(invRows.reduce((n,x)=>n+Number(x.total||0),0))}</p>:null}
       {invRows.map(x=><div className="inv-card" key={x.sale_id}><div className="inv-head"><b>{x.receipt_number}</b><span>{new Date(x.created_at).toLocaleString('ar-EG')}</span><span>{x.customer_name||'—'}{x.customer_phone?' · '+x.customer_phone:''}</span><span>{PAYMENT_LABELS[x.payment_method]||x.payment_method}</span><strong>{money(x.total)}</strong></div>
-        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
+        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
         {openInv===x.sale_id&&<div className="inv-items">
           <div className="inv-table">
             <div className="inv-table-head"><span>#</span><span>الصنف</span><span>الكمية</span><span>السعر</span><span>خصم الصنف</span><span>الإجمالي</span><span>تحكم</span></div>
