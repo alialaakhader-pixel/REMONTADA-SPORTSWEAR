@@ -214,12 +214,8 @@ function updBoot(){
       }
       updSet(s);
     });
-    setTimeout(()=>updCheck(false),6000);
   }else if(isNative()){
     updStore.ver=document.querySelector('meta[name="app-version"]')?.getAttribute('content')||'';
-    setTimeout(()=>updCheck(false),4000);
-    window.addEventListener('online',()=>updCheck(false));
-    setInterval(()=>updCheck(false),6*3600*1000);
   }
 }
 function useUpd(){const [,f]=React.useState(0);React.useEffect(()=>{updBoot();const fn=()=>f(n=>n+1);updStore.subs.add(fn);return()=>{updStore.subs.delete(fn);};},[]);return updStore;}

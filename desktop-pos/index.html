@@ -11,9 +11,9 @@
     <script type="module" src="/src/main.jsx"></script>
     <style>
     #update-panel{position:fixed;right:18px;bottom:18px;z-index:999999;max-width:min(420px,calc(100vw - 36px));display:none;background:#101827;color:#fff;border:1px solid #31506b;border-radius:14px;padding:14px 16px;box-shadow:0 16px 48px #0008;font:14px system-ui,sans-serif;direction:rtl}
-    #update-panel p{margin:6px 0 10px;color:#cbd5e1;line-height:1.6}#update-panel button{border:0;border-radius:9px;padding:9px 13px;margin-left:6px;cursor:pointer;font-weight:700}#update-install{background:#0d9488;color:#fff}#update-check{background:#26364a;color:#fff}
+    #update-panel p{margin:6px 0 10px;color:#cbd5e1;line-height:1.6}#update-panel button{border:0;border-radius:9px;padding:9px 13px;margin-left:6px;cursor:pointer;font-weight:700}#update-install{background:#0d9488;color:#fff}#update-check{background:#26364a;color:#fff}#update-close{background:#1f2b3c;color:#e2e8f0;position:absolute;top:6px;left:8px;padding:4px 9px;font-size:16px;line-height:1}#update-panel{pointer-events:auto}
   </style>
-  <aside id="update-panel" aria-live="polite"><b id="update-title">تحديث REMONTADA POS</b><p id="update-message"></p><button id="update-install" hidden>إعادة التشغيل وتثبيت التحديث</button><button id="update-check">فحص التحديثات</button><button id="net-check">فحص الشبكة</button></aside>
+  <aside id="update-panel" aria-live="polite"><button id="update-close" title="إغلاق" aria-label="إغلاق">×</button><b id="update-title">تحديث REMONTADA POS</b><p id="update-message"></p><button id="update-install" hidden>إعادة التشغيل وتثبيت التحديث</button><button id="update-check">فحص التحديثات</button><button id="net-check">فحص الشبكة</button></aside>
   <aside id="net-panel" style="position:fixed;right:18px;bottom:18px;z-index:999999;max-width:min(460px,calc(100vw - 36px));display:none;background:#0b1320;color:#fff;border:1px solid #31506b;border-radius:14px;padding:14px 16px;box-shadow:0 16px 48px #0008;font:14px system-ui,sans-serif;direction:rtl"><b>فحص الشبكة</b><p id="net-result" style="margin:8px 0 10px;color:#cbd5e1;line-height:1.7">جارٍ الفحص...</p><button id="net-close" style="border:0;border-radius:9px;padding:9px 13px;background:#26364a;color:#fff;cursor:pointer;font-weight:700">إغلاق</button></aside>
   <script>
     (() => {
@@ -24,16 +24,43 @@
       const message = document.getElementById('update-message');
       const install = document.getElementById('update-install');
       const check = document.getElementById('update-check');
-      const show = (s) => {
-        if (!s) return;
+      let hideTimer = null;
+      const hide = () => { panel.style.display = 'none'; if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; } };
+      const open = (s, autoHideMs) => {
         panel.style.display = 'block';
         title.textContent = s.state === 'downloaded' ? 'التحديث جاهز' : 'تحديث REMONTADA POS';
         message.textContent = s.message || '';
         if (s.state === 'downloading' && Number.isFinite(s.percent)) message.textContent += ' ' + s.percent + '%';
         install.hidden = s.state !== 'downloaded';
+        if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+        // النتيجة العادية (مفيش تحديث / خطأ) بتختفي لوحدها — البانل مش بيقعد على الشاشة
+        if (autoHideMs) hideTimer = setTimeout(hide, autoHideMs);
       };
-      api.onUpdateStatus(show);
-      check.addEventListener('click', async () => { show({state:'checking',message:'جارٍ فحص التحديثات...'}); show(await api.checkForUpdates()); });
+      document.getElementById('update-close').addEventListener('click', hide);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+      // مفيش أي فتح تلقائي: البانل بيفتح بس لما هو يدوس «فحص التحديثات»
+      api.onUpdateStatus((s) => {
+        if (!s || s.state === 'checking' || panel.style.display !== 'block') return;
+        open(s, s.state === 'available' || s.state === 'downloaded' || s.state === 'downloading' ? 0 : 8000);
+      });
+      let busy = false;
+      check.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        const label = check.textContent;
+        check.disabled = true; check.textContent = 'جارٍ الفحص...';
+        open({ state: 'checking', message: 'جارٍ فحص التحديثات...' }, 0);
+        const guard = setTimeout(() => open({ state: 'error', message: 'الفحص واخد وقت طويل — الجهاز مش قادر يوصل بموقع التحديثات. اقفل الرسالة وجرّب تاني بعد شوية.' }, 10000), 25000);
+        try {
+          const res = await api.checkForUpdates();
+          if (res && res.state && res.state !== 'checking') open(res, 8000);
+        } catch (err) {
+          open({ state: 'error', message: 'تعذر الفحص: ' + String((err && err.message) || err) }, 10000);
+        } finally {
+          clearTimeout(guard);
+          busy = false; check.disabled = false; check.textContent = label;
+        }
+      });
       install.addEventListener('click', () => api.installUpdate());
       const netPanel = document.getElementById('net-panel');
       const netResult = document.getElementById('net-result');

@@ -1,10 +1,19 @@
 const { app, ipcMain, BrowserWindow } = require('electron');
 const { autoUpdater } = require('electron-updater');
 
+let lastStatus = { state: 'idle', message: '' };
 function publish(status) {
+  lastStatus = status || lastStatus;
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send('app:update-status', status);
   }
+}
+const CHECK_TIMEOUT_MS = 20000;
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('انتهت مهلة فحص التحديثات (20 ثانية) — الجهاز مش قادر يوصل بموقع التحديثات')), ms))
+  ]);
 }
 
 autoUpdater.autoDownload = false;
@@ -32,9 +41,18 @@ autoUpdater.on('error', err => {
 });
 
 ipcMain.handle('app:check-for-updates', async () => {
-  if (!app.isPackaged || process.platform !== 'win32') return { state: 'unsupported', message: 'التحديث التلقائي متاح لنسخة Windows المثبتة.' };
-  try { await autoUpdater.checkForUpdates(); return { state: 'checking', message: 'جارٍ فحص التحديثات...' }; }
-  catch (err) { return { state: 'error', message: String(err?.message || err) }; }
+  if (!app.isPackaged || process.platform !== 'win32') return { state: 'unsupported', message: 'فحص التحديث متاح في نسخة Windows المثبتة.' };
+  lastStatus = { state: 'checking', message: 'جارٍ فحص التحديثات...' };
+  try {
+    await withTimeout(autoUpdater.checkForUpdates(), CHECK_TIMEOUT_MS);
+    return lastStatus;
+  } catch (err) {
+    const message = /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION|ERR_TIMED_OUT|ENOTFOUND|EAI_AGAIN|مهلة/i.test(String(err?.message || err))
+      ? 'تعذر فحص التحديثات: الجهاز مش قادر يوصل بموقع التحديثات. جرّب «فحص الشبكة» أو استنى لما النت يرجع.'
+      : 'تعذر فحص التحديثات: ' + String(err?.message || err).slice(0, 180);
+    publish({ state: 'error', message });
+    return { state: 'error', message };
+  }
 });
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:download-update', async () => { await autoUpdater.downloadUpdate(); return true; });
@@ -43,9 +61,5 @@ ipcMain.handle('app:install-update', () => {
   return true;
 });
 
-app.whenReady().then(() => {
-  if (app.isPackaged && process.platform === 'win32') {
-    setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 5000);
-    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
-  }
-});
+// مفيش فحص تلقائي للتحديث عند التشغيل — الفحص بيبدأ بس لما صاحب المحل يدوس «فحص التحديثات»
+
