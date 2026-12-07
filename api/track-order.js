@@ -2,8 +2,14 @@ import { neon } from '@neondatabase/serverless';
 
 // تتبع الطلب للعميل: يحتاج رقم الطلب + الموبايل معًا، ويعيد بيانات محدودة (بدون عنوان تفصيلي أو موقع).
 // لا تغييرات على الجداول من داخل المسار — الـ schema بيتظبط من supabase/migrations.
+// الأرقام العربية/الفارسية بتتحول لأرقام إنجليزية قبل أي مقارنة (العميل بيكتب من كيبورد عربي).
+const toEnDigits = (v) =>
+  String(v ?? '')
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+
 const phoneKey = (v) => {
-  let d = String(v || '').replace(/\D/g, '');
+  let d = toEnDigits(v).replace(/\D/g, '');
   if (d.startsWith('20') && d.length > 10) d = d.slice(2);
   return d.slice(-9);
 };
@@ -28,7 +34,7 @@ const rateLimited = (key, max) => {
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
   res.setHeader('cache-control', 'no-store');
-  const number = String(req.query.number || '').trim().toUpperCase();
+  const number = toEnDigits(req.query.number || '').trim().toUpperCase();
   const phone = phoneKey(req.query.phone);
   if (!number || number.length > 30 || phone.length < 8) {
     return res.status(400).json({ error: 'invalid query' });
