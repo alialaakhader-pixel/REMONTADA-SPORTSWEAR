@@ -256,6 +256,7 @@ function App() {
   const [session,setSession]=useState(null), [authorized,setAuthorized]=useState(false), [offlineMode,setOfflineMode]=useState(false);
   const [email,setEmail]=useState(''), [password,setPassword]=useState('');
   const catalogHashRef=React.useRef('');
+  const refreshingRef=React.useRef<any>(null);
   const [busy,setBusy]=useState(false), [message,setMessage]=useState(''), [products,setProducts]=useState([]), [stock,setStock]=useState({});
   const [cart,setCart]=useState([]), [query,setQuery]=useState(''), [payment,setPayment]=useState('cash'), [tab,setTab]=useState('sale');
   const [lastReceipt,setLastReceipt]=useState(null), [restock,setRestock]=useState({productId:'',variantId:'',qty:'1'}), [pending,setPending]=useState(0);
@@ -549,6 +550,14 @@ function App() {
 
   async function refreshData(activeSession=session, opts:any={}) {
     const silent=opts?.silent===true;
+    // لو فيه تحديث شغّال بالفعل، بنستنى نفس التحديث بدل ما نفتح واحد تاني
+    if(refreshingRef.current) return await refreshingRef.current;
+    const job=refreshDataInner(activeSession,silent);
+    refreshingRef.current=job;
+    try{ return await job; }
+    finally{ if(refreshingRef.current===job) refreshingRef.current=null; }
+  }
+  async function refreshDataInner(activeSession:any,silent:boolean) {
     if(!activeSession && navigator.onLine) {
       const local=await desktop?.init(); applySnapshot(local);
       setMessage('لإرسال المبيعات والتوريدات للموقع، اضغط تسجيل الدخول للمزامنة وأدخل حساب الإدارة.');
