@@ -288,6 +288,7 @@ function App() {
       const raw=String(lab?.textContent||'').replace(/\s+/g,' ').trim();
       const name=raw.split(/[:：]/)[0].slice(0,45);
       setMessage(name?('كمّل «'+name+'» الأول.'):'كمّل الحقول المطلوبة الأول.');
+      setTimeout(()=>{const bar=document.querySelector('.notice-bar') as any;if(bar&&bar.scrollIntoView)bar.scrollIntoView({block:'center'});},40);
       try{el?.focus();}catch{}
     };
     document.addEventListener('invalid',onInvalid,true);
