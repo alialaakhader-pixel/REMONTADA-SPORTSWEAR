@@ -1103,7 +1103,7 @@ export default function App() {
 
       {/* زر تواصل واتساب ثابت - يظهر فقط بعد أن يضيف صاحب المتجر رقمه من لوحة الإدارة */}
       {waDigits && (
-        <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" aria-label="تواصل مع المتجر واتساب"
+        <a href={`https://wa.me/${waDigits}?text=${encodeURIComponent('أهلاً، عايز أسأل عن منتج من المتجر')}`} target="_blank" rel="noreferrer" aria-label="تواصل مع المتجر واتساب"
           className="fixed bottom-5 right-5 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(37,211,102,0.45)] transition hover:scale-105">
           <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.6-6.1c-.3-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.3-.6.8-.8 1-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.5-1 .1-.2 0-.4 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.9 2.9 4.6 4 .6.3 1.1.4 1.5.6.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.2-.3-.2-.7-.4Z"/></svg>
         </a>
@@ -1541,6 +1541,7 @@ export default function App() {
             setSelectedProductModal(null);
             setIsCartOpen(true);
           }}
+          waDigits={waDigits}
         />
       )}
 
@@ -2567,7 +2568,7 @@ function SizeFinderModal({ onClose, notify }) {
 // 9. نافذة تفاصيل المنتج (معرض صور + تكبير + اختيار المقاس واللون + التقييمات الحقيقية)
 // ============================================================================
 
-function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNamePrint, onBuyNow, onOpenProduct }) {
+function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNamePrint, onBuyNow, onOpenProduct, waDigits = '' }) {
   const [activeImg, setActiveImg] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id || '');
@@ -2577,6 +2578,14 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
   const maxStock = Number(selectedVariant?.stockQty || 0);
   const pricing = getEffectivePrice(product.basePrice, product.id, product.sportId, store.promotions);
   const ratingStats = getProductRatingStats(product.id, store.reviews);
+
+  // رسالة واتساب جاهزة للسؤال عن المنتج ده تحديدًا (المقاس واللون والسعر)
+  const waAskText = encodeURIComponent(
+    `أهلاً، عايز أسأل عن المنتج: ${product.title}` +
+    (selectedVariant?.size ? ` — المقاس ${selectedVariant.size}` : '') +
+    (selectedVariant?.colorName ? ` — ${selectedVariant.colorName}` : '') +
+    `\nالسعر: ${formatEGP(pricing.finalPrice)}`
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1930]/35 p-2 backdrop-blur-[2px] sm:p-4">
@@ -2790,6 +2799,18 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                 اشترِ الآن
               </button>
             </div>
+
+            {waDigits && (
+              <a
+                href={`https://wa.me/${waDigits}?text=${waAskText}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-[#25D366] bg-[#25D366]/10 px-4 py-3 text-xs font-black text-[#128C4A]"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z" /></svg>
+                اسأل عن المنتج على واتساب
+              </a>
+            )}
 
             {/* التقييمات الحقيقية للمنتج */}
             <div className="space-y-2 border-t border-slate-200 pt-4">
