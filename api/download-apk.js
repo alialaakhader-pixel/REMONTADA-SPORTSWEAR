@@ -2,7 +2,7 @@
 // بعض المتصفحات (خصوصًا متصفح واتساب) ترفض روابط GitHub وتقول "Unsupported file type"،
 // فنرسل الملف من نطاق المتجر نفسه بنوع الملف الصحيح وباسم ينتهي بـ .apk.
 const APK_URL =
-  'https://github.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/releases/download/pos-android-v1.0.89/REMONTADA-POS-Android.apk';
+  'https://github.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/releases/download/pos-android-v1.0.90/REMONTADA-POS-Android.apk';
 
 export default async function handler(req, res) {
   try {
