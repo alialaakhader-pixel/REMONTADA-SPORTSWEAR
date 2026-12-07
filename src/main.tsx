@@ -13,7 +13,7 @@ const toEnglishDigits = (value: string) =>
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
 
 const numericField = (el: HTMLInputElement) =>
-  el.dataset.num === "num" || el.type === "tel" || el.inputMode === "decimal" || el.inputMode === "numeric";
+  el.dataset.num === "num" || el.type === "tel" || el.inputMode === "tel" || el.inputMode === "decimal" || el.inputMode === "numeric";
 
 document.addEventListener(
   "input",
