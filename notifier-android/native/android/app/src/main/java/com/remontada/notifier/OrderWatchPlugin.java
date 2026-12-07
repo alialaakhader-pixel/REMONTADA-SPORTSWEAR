@@ -12,11 +12,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import org.json.JSONObject;
 
 // واجهة بين شاشة البرنامج والخدمة اللي بتشتغل في الخلفية
 @CapacitorPlugin(name = "OrderWatch", permissions = {
@@ -40,12 +36,10 @@ public class OrderWatchPlugin extends Plugin {
 
     private void startService(PluginCall call) {
         String feedUrl = call.getString("feedUrl", "");
-        String token = call.getString("token", "");
         String lastSeen = call.getString("lastSeen", "");
-        if (feedUrl.isEmpty() || token.isEmpty()) { call.reject("missing feedUrl or token"); return; }
+        if (feedUrl.isEmpty()) { call.reject("missing feedUrl"); return; }
         Intent i = new Intent(getContext(), OrderWatchService.class);
         i.putExtra("feedUrl", feedUrl);
-        i.putExtra("token", token);
         i.putExtra("lastSeen", lastSeen);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(i);
         else getContext().startService(i);
@@ -69,42 +63,98 @@ public class OrderWatchPlugin extends Plugin {
         call.resolve(r);
     }
 
-    // قراءة الأوردرات من جوه التطبيق نفسه (من غير متصفح) عشان مفيش قيود CORS على أصل مختلف
+    // ---- جلسة الأدمن: الدخول مرة واحدة، والتوكن في خزنة الجهاز المشفّرة ----
+
     @PluginMethod
-    public void fetchFeed(PluginCall call) {
-        final String url = call.getString("url", "");
-        final String token = call.getString("token", "");
-        if (url.isEmpty() || token.isEmpty()) { call.reject("missing url or token"); return; }
+    public void adminLogin(final PluginCall call) {
+        final String email = call.getString("email", "");
+        final String password = call.getString("password", "");
+        if (email.isEmpty() || password.isEmpty()) { call.reject("missing email or password"); return; }
         new Thread(new Runnable() {
             @Override public void run() {
-                HttpURLConnection c = null;
-                try {
-                    c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setRequestMethod("GET");
-                    c.setConnectTimeout(15000);
-                    c.setReadTimeout(20000);
-                    c.setRequestProperty("authorization", "Bearer " + token);
-                    c.setRequestProperty("accept", "application/json");
-                    int code = c.getResponseCode();
-                    InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
-                    StringBuilder sb = new StringBuilder();
-                    if (is != null) {
-                        BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-                        String line;
-                        while ((line = br.readLine()) != null) sb.append(line);
-                        br.close();
-                    }
-                    JSObject r = new JSObject();
-                    r.put("status", code);
-                    r.put("body", sb.toString());
-                    call.resolve(r);
-                } catch (Exception e) {
-                    call.reject("network: " + e.getMessage());
-                } finally {
-                    if (c != null) c.disconnect();
-                }
+                JSONObject out = AdminSession.login(getContext(), email, password);
+                JSObject r = new JSObject();
+                r.put("ok", out.optBoolean("ok", false));
+                r.put("email", out.optString("email", ""));
+                r.put("error", out.optString("error", ""));
+                call.resolve(r);
             }
         }).start();
+    }
+
+    @PluginMethod
+    public void adminState(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("signedIn", AdminSession.signedIn(getContext()));
+        r.put("email", AdminSession.email(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void adminLogout(PluginCall call) {
+        AdminSession.clear(getContext());
+        JSObject r = new JSObject();
+        r.put("signedIn", false);
+        call.resolve(r);
+    }
+
+    // قراءة الأوردرات بجلسة الأدمن (من جوه التطبيق، من غير متصفح ولا مفتاح مشترك)
+    @PluginMethod
+    public void fetchFeed(final PluginCall call) {
+        final String url = call.getString("url", "");
+        if (url.isEmpty()) { call.reject("missing url"); return; }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String tok = AdminSession.token(getContext());
+                if (tok.isEmpty()) { resolve(call, 401, "", true); return; }
+                AdminSession.Res r = AdminSession.http("GET", url, tok, null, null);
+                if (r.status == 401 || r.status == 403) {
+                    if (AdminSession.refresh(getContext())) {
+                        tok = AdminSession.token(getContext());
+                        if (!tok.isEmpty()) r = AdminSession.http("GET", url, tok, null, null);
+                    }
+                }
+                resolve(call, r.status, r.body, r.status == 401 || r.status == 403);
+            }
+        }).start();
+    }
+
+    // تغيير حالة أوردر — بيتحقق منها على السيرفر، والتطبيق مش بيحدد الصلاحية
+    @PluginMethod
+    public void setStatus(final PluginCall call) {
+        final String url = call.getString("url", "");
+        final String orderNumber = call.getString("orderNumber", "");
+        final String status = call.getString("status", "");
+        if (url.isEmpty() || orderNumber.isEmpty() || status.isEmpty()) { call.reject("missing args"); return; }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String tok = AdminSession.token(getContext());
+                if (tok.isEmpty()) { resolve(call, 401, "", true); return; }
+                String body;
+                try {
+                    JSONObject b = new JSONObject();
+                    b.put("orderNumber", orderNumber);
+                    b.put("status", status);
+                    body = b.toString();
+                } catch (Exception e) { call.reject("bad body"); return; }
+                AdminSession.Res r = AdminSession.http("POST", url, tok, body, null);
+                if (r.status == 401 || r.status == 403) {
+                    if (AdminSession.refresh(getContext())) {
+                        tok = AdminSession.token(getContext());
+                        if (!tok.isEmpty()) r = AdminSession.http("POST", url, tok, body, null);
+                    }
+                }
+                resolve(call, r.status, r.body, r.status == 401 || r.status == 403);
+            }
+        }).start();
+    }
+
+    private void resolve(PluginCall call, int status, String body, boolean needsLogin) {
+        JSObject r = new JSObject();
+        r.put("status", status);
+        r.put("body", body == null ? "" : body);
+        r.put("needsLogin", needsLogin);
+        call.resolve(r);
     }
 
     // فتح شاشة الاتصال بالرقم
@@ -142,46 +192,5 @@ public class OrderWatchPlugin extends Plugin {
     public void clearAlerts(PluginCall call) {
         OrderWatchService.clearAlertsStatic();
         call.resolve();
-    }
-
-    // إرسال JSON للموقع من جوه التطبيق (تغيير حالة أوردر)
-    @PluginMethod
-    public void postJson(PluginCall call) {
-        final String url = call.getString("url", "");
-        final String token = call.getString("token", "");
-        final String body = call.getString("body", "");
-        if (url.isEmpty() || token.isEmpty()) { call.reject("missing url or token"); return; }
-        new Thread(new Runnable() {
-            @Override public void run() {
-                HttpURLConnection c = null;
-                try {
-                    c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setRequestMethod("POST");
-                    c.setDoOutput(true);
-                    c.setConnectTimeout(15000);
-                    c.setReadTimeout(20000);
-                    c.setRequestProperty("authorization", "Bearer " + token);
-                    c.setRequestProperty("content-type", "application/json");
-                    c.setRequestProperty("accept", "application/json");
-                    java.io.OutputStream os = c.getOutputStream();
-                    os.write(body.getBytes("UTF-8"));
-                    os.flush(); os.close();
-                    int code = c.getResponseCode();
-                    InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
-                    StringBuilder sb = new StringBuilder();
-                    if (is != null) {
-                        BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-                        String line; while ((line = br.readLine()) != null) sb.append(line);
-                        br.close();
-                    }
-                    JSObject r = new JSObject();
-                    r.put("status", code);
-                    r.put("body", sb.toString());
-                    call.resolve(r);
-                } catch (Exception e) {
-                    call.reject("post: " + e.getMessage());
-                } finally { if (c != null) c.disconnect(); }
-            }
-        }).start();
     }
 }

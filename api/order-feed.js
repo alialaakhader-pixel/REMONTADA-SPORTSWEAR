@@ -3,28 +3,23 @@ import { neon } from '@neondatabase/serverless';
 const SB_URL = process.env.SUPABASE_URL || 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
 const SB_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
 
-// مفاتيح قراءة للتطبيقات (أندرويد/ويندوز) — بنخزن الهاش بس، المفتاح نفسه مش في الريبو.
-// عشان تغيّر المفتاح: ولّد مفتاح جديد، حط الهاش بتاعه هنا، وابني نسخة جديدة من البرنامج.
-import { keyOk, cors } from './_keys.js';
+import { legacyReadOk, cors } from './_keys.js';
 
-// قراءة أوردرات الموقع لبرنامج الإشعارات — مسار محمي بمفتاح، للقراءة فقط.
-// المفتاح في متغير بيئة على الموقع (POS_FEED_KEY) ومش موجود في الريبو.
+// قراءة أوردرات الموقع لبرنامج الإشعارات — للقراءة فقط.
+// يقبل مفتاح القراءة (قراءة بس) أو جلسة أدمن حقيقية. الكتابة مش هنا.
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
   cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
 
-  const expected = process.env.POS_FEED_KEY || '';
   const auth = String(req.headers.authorization || '');
   const given = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!given) return res.status(401).json({ error: 'unauthorized' });
 
-  // مفتاح البرنامج، أو جلسة أدمن حقيقية على Supabase (بدون أي مفتاح مشترك)
-  let ok = false;
-  if (expected && given.length === expected.length && given === expected) ok = true;
-  else if (keyOk(given)) ok = true;
-  else {
+  // جلسة أدمن حقيقية على Supabase، أو مفتاح القراءة القديم (مؤقت، قراءة بس)
+  let ok = legacyReadOk(given);
+  if (!ok) {
     try {
       const u = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + given } });
       const user = u.ok ? await u.json().catch(() => null) : null;

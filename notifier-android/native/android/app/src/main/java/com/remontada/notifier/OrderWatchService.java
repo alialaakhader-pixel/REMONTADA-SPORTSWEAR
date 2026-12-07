@@ -34,7 +34,6 @@ public class OrderWatchService extends Service {
     private Handler handler;
     private Runnable loop;
     private String feedUrl = "";
-    private String token = "";
     private boolean authFailedNotified = false;
     private static OrderWatchService INSTANCE = null;
     private JSONObject pendingOrder = null;
@@ -85,7 +84,6 @@ public class OrderWatchService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null) {
             if (intent.getStringExtra("feedUrl") != null) feedUrl = intent.getStringExtra("feedUrl");
-            if (intent.getStringExtra("token") != null) token = intent.getStringExtra("token");
             String ls = intent.getStringExtra("lastSeen");
             if (ls != null && !ls.isEmpty()) writeLastSeen(this, ls);
         }
@@ -131,7 +129,12 @@ public class OrderWatchService extends Service {
     }
 
     private void pollOnce() {
-        if (feedUrl.isEmpty() || token.isEmpty()) return;
+        if (feedUrl.isEmpty()) return;
+        String token = AdminSession.token(this);
+        if (token.isEmpty()) {
+            if (!authFailedNotified) { notifyText("محتاج تدخل مرة واحدة", "افتح البرنامج وسجّل دخول الأدمن، وبعد كده هيفضل شغال لوحده."); authFailedNotified = true; }
+            return;
+        }
         HttpURLConnection c = null;
         try {
             String lastSeen = readLastSeen(this);
@@ -143,7 +146,23 @@ public class OrderWatchService extends Service {
             c.setReadTimeout(15000);
             int code = c.getResponseCode();
             if (code == 401 || code == 403) {
-                if (!authFailedNotified) { notifyText("المفتاح مش مقبول", "مفتاح القراءة اتغير على الموقع — لازم نسخة جديدة من البرنامج."); authFailedNotified = true; }
+                // التوكن انتهى: بنجدد مرة ونحاول تاني
+                if (AdminSession.refresh(this)) {
+                    c.disconnect();
+                    c = null;
+                    String t2 = AdminSession.token(this);
+                    if (!t2.isEmpty()) {
+                        c = (HttpURLConnection) new URL(u).openConnection();
+                        c.setRequestProperty("Authorization", "Bearer " + t2);
+                        c.setRequestProperty("Accept", "application/json");
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(15000);
+                        code = c.getResponseCode();
+                    }
+                }
+            }
+            if (code == 401 || code == 403) {
+                if (!authFailedNotified) { notifyText("محتاج تدخل مرة واحدة", "الجلسة انتهت — افتح البرنامج وسجّل دخول الأدمن."); authFailedNotified = true; }
                 return;
             }
             if (code != 200) return;

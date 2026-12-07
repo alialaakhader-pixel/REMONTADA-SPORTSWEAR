@@ -51,12 +51,24 @@
   .statuses{display:flex;gap:7px;margin-top:9px}
   .statuses button{flex:1;padding:11px 4px;border:1px solid var(--line);border-radius:11px;background:#fbfbf8;color:var(--muted);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer}
   .statuses button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .whoRow{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--muted)}
+  .whoRow b{font-weight:700;color:var(--text)}
+  .lo{margin-inline-start:auto;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:9px;padding:5px 11px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  .gate{position:fixed;inset:0;background:rgba(30,36,24,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:18px}
+  .gate.on{display:flex}
+  .gatebox{background:#fff;border-radius:18px;padding:20px 18px;max-width:430px;width:100%;box-shadow:0 14px 44px rgba(0,0,0,.2)}
+  .gatebox b{font-size:20px}
+  .gatebox p{font-size:14px;color:var(--muted);margin:6px 0 4px;line-height:1.5}
+  .gatebox input{width:100%;margin-top:10px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:#fbfbf8;color:var(--text);font-family:inherit;font-size:16px;direction:ltr;text-align:left;outline:none}
+  .gatebox input:focus{border-color:var(--accent)}
+  .aerr{color:#a4462b;font-size:14px;min-height:20px;margin-top:8px}
 </style>
 </head>
 <body>
 <header>
   <div class="row1"><b>أوردرات الموقع</b><span id="status">جارٍ التحميل…</span></div>
   <div id="summary">—</div>
+  <div class="whoRow"><span id="who">—</span><button class="lo" id="lo" style="display:none">خروج</button></div>
   <div class="filters">
     <button class="chip on" data-f="all">الكل</button>
     <button class="chip" data-f="today">النهاردة</button>
@@ -66,6 +78,16 @@
 </header>
 <main><div id="pull">اسحب لتحديث القائمة</div><section id="list"></section></main>
 <div class="toast" id="toast"></div>
+<div class="gate" id="gate">
+  <div class="gatebox">
+    <b>دخول الأدمن</b>
+    <p>دخول مرة واحدة بس. البرنامج بيحفظ جلسة مشفّرة على الجهاز (مفتاح الويندوز) ومش هيسألك تاني. الباسورد نفسه مش بيتحفظ.</p>
+    <input id="ae" type="email" placeholder="إيميل الأدمن" autocomplete="username">
+    <input id="ap" type="password" placeholder="الباسورد" autocomplete="current-password">
+    <div class="aerr" id="aerr"></div>
+    <button class="call" id="abtn">دخول</button>
+  </div>
+</div>
 <script>
   const ADMIN='https://remontada-admin.vercel.app/#/admin';
 
@@ -133,22 +155,58 @@
     document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>setFilter(c.getAttribute('data-f')));
   });
 
+  let SESSION={signedIn:false,email:''};
+  function paintWho(){
+    const w=$('who'),lo=$('lo');
+    if(!w)return;
+    w.innerHTML=SESSION.signedIn?('الأدمن: <b>'+esc(SESSION.email||'')+'</b>'):'مش داخل — محتاج تدخل مرة واحدة';
+    if(lo)lo.style.display=SESSION.signedIn?'':'none';
+  }
+  let afterLogin=null;
+  function showGate(msg,then){afterLogin=then||null;$('aerr').textContent=msg||'';$('gate').classList.add('on');setTimeout(()=>{try{$('ae').focus();}catch(e){}},120);}
+  function hideGate(){$('gate').classList.remove('on');$('aerr').textContent='';$('ap').value='';}
+  async function doLogin(){
+    const email=$('ae').value.trim(), pass=$('ap').value;
+    if(!email||!pass){$('aerr').textContent='اكتب الإيميل والباسورد';return;}
+    const btn=$('abtn'); btn.disabled=true; btn.textContent='بيدخل…'; $('aerr').textContent='';
+    try{
+      const r=await window.notifier.adminLogin(email,pass);
+      if(!r||!r.ok){$('aerr').textContent=(r&&r.error)||'تعذر تسجيل الدخول';btn.disabled=false;btn.textContent='دخول';return;}
+      SESSION={signedIn:true,email:r.email||email}; paintWho(); hideGate();
+      btn.disabled=false; btn.textContent='دخول';
+      const cb=afterLogin; afterLogin=null;
+      await load();
+      if(cb)cb();
+    }catch(e){$('aerr').textContent='تعذر تسجيل الدخول';btn.disabled=false;btn.textContent='دخول';}
+  }
   function callCustomer(tel){if(!tel)return;navigator.clipboard.writeText(tel).then(()=>toast('الرقم اتنسخ: '+tel)).catch(()=>toast(tel));}
   function openAdmin(){if(window.notifier&&window.notifier.openExternal)window.notifier.openExternal(ADMIN);}
   async function setOrderStatus(num,st){
     const r=await window.notifier.setStatus(String(num),st);
+    if(r&&r.needsLogin){
+      SESSION={signedIn:false,email:''};paintWho();
+      showGate('الجلسة انتهت — سجّل الدخول تاني',()=>{setOrderStatus(num,st).then(()=>{const o=ALL.find(x=>String(x.order_number)===String(num));if(o)o.status=st;toast(num+' → '+st);render();}).catch(()=>{});});
+      throw new Error('سجّل الدخول');
+    }
     if(!r||!r.ok)throw new Error((r&&r.error)||'فشل');
     return true;
   }
   async function load(){ if(window.notifier&&window.notifier.checkNow) await window.notifier.checkNow(); }
   async function boot(){
     if(!window.notifier){setStatus('البرنامج مش شغال صح',true);return;}
+    $('abtn').onclick=doLogin;
+    $('ap').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
+    $('ae').addEventListener('keydown',e=>{if(e.key==='Enter')$('ap').focus();});
+    $('lo').onclick=async()=>{try{await window.notifier.adminLogout();}catch(e){}SESSION={signedIn:false,email:''};paintWho();ALL=[];render();showGate('اتعمل خروج. سجّل الدخول تاني عشان تشوف الأوردرات.');};
     window.notifier.onState(s=>{
+      if(s.cfg){SESSION={signedIn:!!s.cfg.signedIn,email:s.cfg.who||''};paintWho();}
       setOrders(s.orders||[]);
       if(s.lastError)setStatus(s.lastError,true);
       else setStatus('شغال — آخر تحديث '+new Intl.DateTimeFormat('ar-EG',{hour:'2-digit',minute:'2-digit'}).format(new Date(s.lastCheck||Date.now())));
     });
     const s=await window.notifier.getState();
+    if(s.cfg){SESSION={signedIn:!!s.cfg.signedIn,email:s.cfg.who||''};paintWho();}
+    if(!SESSION.signedIn)showGate('سجّل دخول الأدمن عشان تشوف أوردرات الموقع');
     setOrders(s.orders||[]);
     if(s.lastError)setStatus(s.lastError,true);
     else setStatus('شغال — آخر تحديث '+new Intl.DateTimeFormat('ar-EG',{hour:'2-digit',minute:'2-digit'}).format(new Date(s.lastCheck||Date.now())));

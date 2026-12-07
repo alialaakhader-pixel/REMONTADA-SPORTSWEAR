@@ -7,5 +7,7 @@ contextBridge.exposeInMainWorld('notifier', {
   openExternal: (url) => ipcRenderer.invoke('notifier:open-external', url),
   clearAlerts: () => ipcRenderer.invoke('notifier:clear-alerts'),
   setStatus: (num, st) => ipcRenderer.invoke('notifier:set-status', num, st),
+  adminLogin: (email, password) => ipcRenderer.invoke('notifier:admin-login', email, password),
+  adminLogout: () => ipcRenderer.invoke('notifier:admin-logout'),
   onState: (cb) => ipcRenderer.on('notifier:state', (_e, s) => cb(s)),
 });

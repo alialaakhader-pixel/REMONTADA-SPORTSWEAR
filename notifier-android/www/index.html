@@ -51,12 +51,24 @@
   .statuses{display:flex;gap:7px;margin-top:9px}
   .statuses button{flex:1;padding:11px 4px;border:1px solid var(--line);border-radius:11px;background:#fbfbf8;color:var(--muted);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer}
   .statuses button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .whoRow{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--muted)}
+  .whoRow b{font-weight:700;color:var(--text)}
+  .lo{margin-inline-start:auto;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:9px;padding:5px 11px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  .gate{position:fixed;inset:0;background:rgba(30,36,24,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:18px}
+  .gate.on{display:flex}
+  .gatebox{background:#fff;border-radius:18px;padding:20px 18px;max-width:430px;width:100%;box-shadow:0 14px 44px rgba(0,0,0,.2)}
+  .gatebox b{font-size:20px}
+  .gatebox p{font-size:14px;color:var(--muted);margin:6px 0 4px;line-height:1.5}
+  .gatebox input{width:100%;margin-top:10px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:#fbfbf8;color:var(--text);font-family:inherit;font-size:16px;direction:ltr;text-align:left;outline:none}
+  .gatebox input:focus{border-color:var(--accent)}
+  .aerr{color:#a4462b;font-size:14px;min-height:20px;margin-top:8px}
 </style>
 </head>
 <body>
 <header>
   <div class="row1"><b>أوردرات الموقع</b><span id="status">جارٍ التحميل…</span></div>
   <div id="summary">—</div>
+  <div class="whoRow"><span id="who">—</span><button class="lo" id="lo" style="display:none">خروج</button></div>
   <div class="filters">
     <button class="chip on" data-f="all">الكل</button>
     <button class="chip" data-f="today">النهاردة</button>
@@ -66,10 +78,20 @@
 </header>
 <main><div id="pull">اسحب لتحديث القائمة</div><section id="list"></section></main>
 <div class="toast" id="toast"></div>
+<div class="gate" id="gate">
+  <div class="gatebox">
+    <b>دخول الأدمن</b>
+    <p>دخول مرة واحدة بس. البرنامج بيحفظ جلسة مشفّرة على الجهاز ومش هيسألك تاني. الباسورد نفسه مش بيتحفظ.</p>
+    <input id="ae" type="email" placeholder="إيميل الأدمن" autocomplete="username" inputmode="email">
+    <input id="ap" type="password" placeholder="الباسورد" autocomplete="current-password">
+    <div class="aerr" id="aerr"></div>
+    <button class="call" id="abtn">دخول</button>
+    <button class="open" id="acancel" style="display:none">إلغاء</button>
+  </div>
+</div>
 <script>
   const FEED='https://remontada-sportswear.vercel.app/api/order-feed';
   const STATUS_URL='https://remontada-sportswear.vercel.app/api/notifier-status';
-  const KEY='__READ_KEY__';
   const ADMIN='https://remontada-admin.vercel.app/#/admin';
   const LS='rmn-last';
   const get=()=>localStorage.getItem(LS)||'';
@@ -142,21 +164,58 @@
   function nativePlugin(){return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.OrderWatch)||null;}
   function callCustomer(tel){const P=nativePlugin();if(P&&P.openDialer&&tel){P.openDialer({phone:tel}).catch(()=>{location.href='tel:'+tel;});return;}location.href='tel:'+tel;}
   function openAdmin(){const P=nativePlugin();if(P&&P.openUrl){P.openUrl({url:ADMIN}).catch(()=>{});return;}try{window.open(ADMIN,'_blank');}catch(e){}}
-  async function feedGet(u,t){
+  let SESSION={signedIn:false,email:''};
+  function paintWho(){
+    const w=$('who'),lo=$('lo');
+    if(!w)return;
+    w.innerHTML=SESSION.signedIn?('الأدمن: <b>'+esc(SESSION.email||'')+'</b>'):'مش داخل — محتاج تدخل مرة واحدة';
+    if(lo)lo.style.display=SESSION.signedIn?'':'none';
+  }
+  async function refreshAdminState(){
     const P=nativePlugin();
-    if(P&&P.fetchFeed){const r=await P.fetchFeed({url:u,token:t});return {status:r.status,ok:r.status>=200&&r.status<300,json:async()=>JSON.parse(r.body||'{}')};}
-    return fetch(u,{headers:{authorization:'Bearer '+t,accept:'application/json'}});
+    if(P&&P.adminState){try{SESSION=await P.adminState();}catch(e){SESSION={signedIn:false,email:''};}}
+    paintWho();
+    return SESSION;
+  }
+  let afterLogin=null;
+  function showGate(msg,then){
+    afterLogin=then||null;
+    $('aerr').textContent=msg||'';
+    $('gate').classList.add('on');
+    setTimeout(()=>{try{$('ae').focus();}catch(e){}},120);
+  }
+  function hideGate(){$('gate').classList.remove('on');$('aerr').textContent='';$('ap').value='';}
+  async function doLogin(){
+    const P=nativePlugin();
+    if(!P||!P.adminLogin){$('aerr').textContent='البرنامج مش شغال صح';return;}
+    const email=$('ae').value.trim(), pass=$('ap').value;
+    if(!email||!pass){$('aerr').textContent='اكتب الإيميل والباسورد';return;}
+    const btn=$('abtn'); btn.disabled=true; btn.textContent='بيدخل…'; $('aerr').textContent='';
+    try{
+      const r=await P.adminLogin({email,password:pass});
+      if(!r||!r.ok){$('aerr').textContent=(r&&r.error)||'تعذر تسجيل الدخول';btn.disabled=false;btn.textContent='دخول';return;}
+      SESSION={signedIn:true,email:r.email||email}; paintWho();
+      hideGate(); btn.disabled=false; btn.textContent='دخول';
+      const cb=afterLogin; afterLogin=null;
+      startWatch();
+      await load(true);
+      if(cb)cb();
+    }catch(e){$('aerr').textContent='تعذر تسجيل الدخول';btn.disabled=false;btn.textContent='دخول';}
+  }
+  async function feedGet(u){
+    const P=nativePlugin();
+    if(P&&P.fetchFeed){
+      const r=await P.fetchFeed({url:u});
+      return {status:r.status,needsLogin:!!r.needsLogin,ok:r.status>=200&&r.status<300,json:async()=>JSON.parse(r.body||'{}')};
+    }
+    return fetch(u,{headers:{accept:'application/json'}});
   }
   async function setOrderStatus(num,st){
     const P=nativePlugin();
-    const payload=JSON.stringify({orderNumber:String(num),status:st});
-    if(P&&P.postJson){
-      const r=await P.postJson({url:STATUS_URL,token:KEY,body:payload});
-      if(r.status<200||r.status>=300){let m='';try{m=JSON.parse(r.body||'{}').error||'';}catch(e){}throw new Error(m||('رد '+r.status));}
-      return true;
-    }
-    const r=await fetch(STATUS_URL,{method:'POST',headers:{authorization:'Bearer '+KEY,'content-type':'application/json'},body:payload});
-    if(!r.ok)throw new Error('رد '+r.status);
+    if(!P||!P.setStatus)throw new Error('البرنامج مش شغال صح');
+    const r=await P.setStatus({url:STATUS_URL,orderNumber:String(num),status:st});
+    if(r&&r.needsLogin){SESSION={signedIn:false,email:''};paintWho();showGate('الجلسة انتهت — سجّل الدخول تاني',()=>{setOrderStatus(num,st).then(()=>{const o=ALL.find(x=>String(x.order_number)===String(num));if(o)o.status=st;render();toast(num+' → '+st);}).catch(()=>{});});throw new Error('سجّل الدخول');}
+    if(!r||r.status<200||r.status>=300){let m='';try{m=JSON.parse((r&&r.body)||'{}').error||'';}catch(e){}throw new Error(m||('رد '+((r&&r.status)||'?')));}
     return true;
   }
   let loading=false;
@@ -165,8 +224,13 @@
     try{
       const since=full?'':get();
       const u=FEED+(since?'?since='+encodeURIComponent(since):'?limit=60');
-      const r=await feedGet(u,KEY);
-      if(r.status===401||r.status===403){setStatus('المفتاح مش مقبول — كلّم المسؤول عن الموقع',true);loading=false;return;}
+      const r=await feedGet(u);
+      if(r.needsLogin||r.status===401||r.status===403){
+        SESSION={signedIn:false,email:''};paintWho();
+        setStatus('محتاج دخول الأدمن',true);
+        if(!$('gate').classList.contains('on'))showGate('سجّل دخول الأدمن عشان تشوف الأوردرات');
+        loading=false;return;
+      }
       if(!r.ok){setStatus('الموقع رد بـ '+r.status,true);loading=false;return;}
       const d=await r.json();
       let list=Array.isArray(d.orders)?d.orders:[];
@@ -178,13 +242,23 @@
     }catch(e){setStatus('مش قادر أوصل للسيرفر — اتأكد من الإنترنت',true);}
     loading=false;
   }
-  async function startWatch(){const P=nativePlugin();if(!P||!P.start)return;try{await P.start({feedUrl:FEED,token:KEY,lastSeen:get()||''});}catch(e){}}
+  async function startWatch(){const P=nativePlugin();if(!P||!P.start)return;try{await P.start({feedUrl:FEED,lastSeen:get()||''});}catch(e){}}
   document.addEventListener('visibilitychange',()=>{const P=nativePlugin();if(P&&P.clearAlerts)P.clearAlerts().catch(()=>{});if(!document.hidden)load(false);});
   let sy=0,pulling=false;
   document.addEventListener('touchstart',e=>{sy=e.touches[0].clientY;pulling=window.scrollY<=0;},{passive:true});
   document.addEventListener('touchmove',e=>{if(!pulling)return;if(e.touches[0].clientY-sy>60)$('pull').classList.add('on');},{passive:true});
   document.addEventListener('touchend',async e=>{if(!pulling)return;if(e.changedTouches[0].clientY-sy>60){$('pull').classList.remove('on');await load(true);}pulling=false;},{passive:true});
-  document.addEventListener('DOMContentLoaded',()=>{startWatch();load(true);setInterval(()=>load(false),30000);});
+  document.addEventListener('DOMContentLoaded',async()=>{
+    $('abtn').onclick=doLogin;
+    $('ap').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
+    $('ae').addEventListener('keydown',e=>{if(e.key==='Enter')$('ap').focus();});
+    $('lo').onclick=async()=>{const P=nativePlugin();if(P&&P.adminLogout){try{await P.adminLogout();}catch(e){}}SESSION={signedIn:false,email:''};paintWho();ALL=[];render();showGate('اتعمل خروج. سجّل الدخول تاني عشان تشوف الأوردرات.');};
+    await refreshAdminState();
+    if(!SESSION.signedIn)showGate('سجّل دخول الأدمن عشان تشوف أوردرات الموقع');
+    else startWatch();
+    load(true);
+    setInterval(()=>load(false),30000);
+  });
 </script>
 </body>
 </html>

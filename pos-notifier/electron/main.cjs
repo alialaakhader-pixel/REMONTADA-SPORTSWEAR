@@ -1,5 +1,5 @@
 // REMONTADA — برنامج إشعارات أوردرات الموقع (برنامج صغير لوحده، بيقعد في التراي)
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -7,7 +7,30 @@ const ICON = nativeImage.createFromBuffer(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAA
 const cfgFile = () => path.join(app.getPath('userData'), 'notifier.json');
 const SB_URL = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
 const SB_ANON = 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
-let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', sbUrl: SB_URL, key: '__READ_KEY__', lastSeen: '', pollSeconds: 30, openAtLogin: true, accessToken: '', refreshToken: '', tokenExp: 0, who: '' };
+let cfg = { feedUrl: 'https://remontada-sportswear.vercel.app/api/order-feed', sbUrl: SB_URL, lastSeen: '', pollSeconds: 30, openAtLogin: true };
+
+// جلسة الأدمن: توكن التجديد بيتخزن مشفّر بمفتاح الويندوز (DPAPI)، والباسورد مش بيتحفظ خالص.
+const sessFile = () => path.join(app.getPath('userData'), 'admin-session.bin');
+let sess = { refresh: '', email: '' };
+let access = '', accessExp = 0;
+
+function loadSession() {
+  try {
+    const buf = fs.readFileSync(sessFile());
+    if (!buf || !buf.length) return;
+    const raw = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8');
+    const d = JSON.parse(raw);
+    sess = { refresh: String(d.refresh || ''), email: String(d.email || '') };
+  } catch { sess = { refresh: '', email: '' }; }
+}
+function saveSession() {
+  try {
+    const raw = JSON.stringify({ refresh: sess.refresh, email: sess.email });
+    const buf = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(raw) : Buffer.from(raw, 'utf8');
+    fs.writeFileSync(sessFile(), buf);
+  } catch { }
+}
+function clearSession() { sess = { refresh: '', email: '' }; access = ''; accessExp = 0; try { fs.unlinkSync(sessFile()); } catch { } }
 let win = null, tray = null, timer = null, busy = false, lastError = '', lastCheck = '', orders = [];
 let pendingAlert = null, alertTimer = null;
 const ordersFile = () => path.join(app.getPath('userData'), 'orders.json');
@@ -34,7 +57,7 @@ function bodyText(o) {
 }
 
 function state() {
-  return { cfg: { feedUrl: cfg.feedUrl, hasKey: !!cfg.key, pollSeconds: cfg.pollSeconds, openAtLogin: !!cfg.openAtLogin, signedIn: !!(cfg.accessToken || cfg.refreshToken), who: cfg.who || '' }, lastError, lastCheck, orders: orders.slice(0, 100) };
+  return { cfg: { feedUrl: cfg.feedUrl, pollSeconds: cfg.pollSeconds, openAtLogin: !!cfg.openAtLogin, signedIn: !!sess.refresh, who: sess.email || '' }, lastError, lastCheck, orders: orders.slice(0, 100) };
 }
 function push() { if (win && !win.isDestroyed()) win.webContents.send('notifier:state', state()); }
 
@@ -70,6 +93,15 @@ function notify(o) {
 }
 
 
+function loginError(d, status) {
+  const raw = String((d && (d.error_description || d.msg || d.error)) || '');
+  if (/invalid login|invalid_grant|credentials/i.test(raw)) return 'الإيميل أو الباسورد غلط';
+  if (/email not confirmed/i.test(raw)) return 'الإيميل مش متأكد على الموقع';
+  if (/rate limit|too many/i.test(raw)) return 'محاولات كتير — استنى شوية وجرب تاني';
+  if (!raw) return 'تعذر تسجيل الدخول' + (status ? ' (' + status + ')' : '');
+  return raw;
+}
+
 async function sbLogin(email, password) {
   const r = await fetch((cfg.sbUrl || SB_URL) + '/auth/v1/token?grant_type=password', {
     method: 'POST',
@@ -77,43 +109,42 @@ async function sbLogin(email, password) {
     body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') }),
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const raw = String(d.error_description || d.msg || d.error || '');
-    const ar = /invalid login|invalid_grant|credentials/i.test(raw) ? 'الإيميل أو الباسورد غلط'
-      : /email not confirmed/i.test(raw) ? 'الإيميل مش متأكد على الموقع'
-      : /rate limit|too many/i.test(raw) ? 'محاولات كتير — استنى شوية وجرب تاني'
-      : (raw || 'تعذر تسجيل الدخول');
-    throw new Error(ar);
-  }
-  cfg.accessToken = d.access_token || '';
-  cfg.refreshToken = d.refresh_token || '';
-  cfg.tokenExp = Date.now() + (Number(d.expires_in || 3600) - 60) * 1000;
-  cfg.who = (d.user && d.user.email) || String(email || '').trim();
-  save();
-  return cfg.who;
+  if (!r.ok) throw new Error(loginError(d, r.status));
+  const role = d.user && d.user.app_metadata && d.user.app_metadata.role;
+  if (role !== 'admin') throw new Error('الحساب ده مش حساب إدارة');
+  access = d.access_token || '';
+  accessExp = Date.now() + Math.max(60, Number(d.expires_in || 3600) - 60) * 1000;
+  sess = { refresh: d.refresh_token || '', email: (d.user && d.user.email) || String(email || '').trim() };
+  saveSession();
+  return sess.email;
 }
 
 async function sbRefresh() {
-  if (!cfg.refreshToken) throw new Error('سجّل الدخول الأول');
-  const r = await fetch((cfg.sbUrl || SB_URL) + '/auth/v1/token?grant_type=refresh_token', {
-    method: 'POST',
-    headers: { apikey: SB_ANON, 'content-type': 'application/json' },
-    body: JSON.stringify({ refresh_token: cfg.refreshToken }),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { cfg.accessToken = ''; cfg.refreshToken = ''; cfg.tokenExp = 0; save(); throw new Error('الجلسة انتهت — سجّل الدخول تاني'); }
-  cfg.accessToken = d.access_token || '';
-  cfg.refreshToken = d.refresh_token || cfg.refreshToken;
-  cfg.tokenExp = Date.now() + (Number(d.expires_in || 3600) - 60) * 1000;
-  save();
+  if (!sess.refresh) return false;
+  try {
+    const r = await fetch((cfg.sbUrl || SB_URL) + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      headers: { apikey: SB_ANON, 'content-type': 'application/json' },
+      body: JSON.stringify({ refresh_token: sess.refresh }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      // 400/401 معناها الجلسة اتلغت فعلًا. مشكلة نت منمسحش حاجة.
+      if (r.status === 400 || r.status === 401 || r.status === 403) clearSession();
+      return false;
+    }
+    access = d.access_token || '';
+    accessExp = Date.now() + Math.max(60, Number(d.expires_in || 3600) - 60) * 1000;
+    sess.refresh = d.refresh_token || sess.refresh;
+    saveSession();
+    return !!access;
+  } catch { return false; }
 }
 
-async function authHeader() {
-  if (cfg.key) return 'Bearer ' + cfg.key;
-  if (!cfg.accessToken && cfg.refreshToken) await sbRefresh();
-  if (!cfg.accessToken) throw new Error('المفتاح مش متظبط');
-  if (Date.now() >= cfg.tokenExp) await sbRefresh();
-  return 'Bearer ' + cfg.accessToken;
+async function ensureToken() {
+  if (access && Date.now() < accessExp) return access;
+  if (await sbRefresh()) return access;
+  return '';
 }
 
 async function poll(manual) {
@@ -125,11 +156,14 @@ async function poll(manual) {
     if (cfg.lastSeen) u.searchParams.set('since', cfg.lastSeen);
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 15000);
-    let auth = await authHeader();
-    let r = await fetch(u, { headers: { authorization: auth, accept: 'application/json' }, signal: ctl.signal });
-    if (r.status === 401 && cfg.refreshToken) { await sbRefresh(); auth = 'Bearer ' + cfg.accessToken; r = await fetch(u, { headers: { authorization: auth, accept: 'application/json' }, signal: ctl.signal }); }
+    let tok = await ensureToken();
+    if (!tok) throw new Error('محتاج دخول الأدمن — سجّل الدخول من الشاشة');
+    let r = await fetch(u, { headers: { authorization: 'Bearer ' + tok, accept: 'application/json' }, signal: ctl.signal });
+    if (r.status === 401 || r.status === 403) {
+      if (await sbRefresh()) r = await fetch(u, { headers: { authorization: 'Bearer ' + access, accept: 'application/json' }, signal: ctl.signal });
+    }
     clearTimeout(t);
-    if (r.status === 401 || r.status === 403) throw new Error('المفتاح مش مقبول — كلّم المسؤول عن الموقع');
+    if (r.status === 401 || r.status === 403) throw new Error('الجلسة انتهت — سجّل الدخول من الشاشة');
     if (!r.ok) throw new Error('الموقع رد بـ ' + r.status);
     const data = await r.json();
     const list = Array.isArray(data.orders) ? data.orders : [];
@@ -188,6 +222,14 @@ function createTray() {
 
 app.whenReady().then(() => {
   load();
+  // نسخة قديمة كانت بتحفظ التوكنات في ملف عادي — بننقلها للخزنة المشفّرة ونمسحها
+  if (cfg.refreshToken) {
+    sess = { refresh: String(cfg.refreshToken), email: String(cfg.who || '') };
+    saveSession();
+    delete cfg.refreshToken; delete cfg.accessToken; delete cfg.tokenExp; delete cfg.who; delete cfg.key;
+    save();
+  }
+  loadSession();
   loadOrders();
   try { app.setLoginItemSettings({ openAtLogin: !!cfg.openAtLogin }); } catch {}
   createWindow();
@@ -204,27 +246,43 @@ ipcMain.handle('notifier:state', () => state());
 ipcMain.handle('notifier:save', async (_e, next) => {
   if (next && typeof next === 'object') {
     if (typeof next.feedUrl === 'string') cfg.feedUrl = next.feedUrl.trim();
-    if (typeof next.key === 'string' && next.key.trim()) cfg.key = next.key.trim();
     if (next.pollSeconds) cfg.pollSeconds = Math.max(10, Math.min(300, Number(next.pollSeconds) || 30));
     if (typeof next.openAtLogin === 'boolean') { cfg.openAtLogin = next.openAtLogin; try { app.setLoginItemSettings({ openAtLogin: cfg.openAtLogin }); } catch {} }
     if (next.resetSeen) cfg.lastSeen = '';
-    if (next.signOut) { cfg.accessToken = ''; cfg.refreshToken = ''; cfg.tokenExp = 0; cfg.who = ''; }
+    if (next.signOut) clearSession();
     save(); schedule();
-    if (next.email && next.password) { try { await sbLogin(next.email, next.password); lastError = ''; } catch (e) { lastError = e.message || 'تعذر تسجيل الدخول'; } }
   }
   poll(true);
   return state();
 });
 ipcMain.handle('notifier:check', () => poll(true));
 ipcMain.handle('notifier:clear-alerts', () => { clearAlerts(); return true; });
+ipcMain.handle('notifier:admin-login', async (_e, email, password) => {
+  try {
+    const who = await sbLogin(email, password);
+    lastError = '';
+    push();
+    poll(true);
+    return { ok: true, email: who };
+  } catch (e) { return { ok: false, error: e.message || 'تعذر تسجيل الدخول' }; }
+});
+ipcMain.handle('notifier:admin-logout', () => { clearSession(); push(); return { ok: true }; });
 ipcMain.handle('notifier:set-status', async (_e, orderNumber, status) => {
   try {
-    const r = await fetch(String(cfg.feedUrl || '').replace(/\/order-feed.*$/, '/notifier-status'), {
+    const url = String(cfg.feedUrl || '').replace(/\/order-feed.*$/, '/notifier-status');
+    const send = (t) => fetch(url, {
       method: 'POST',
-      headers: { authorization: 'Bearer ' + cfg.key, 'content-type': 'application/json', accept: 'application/json' },
+      headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ orderNumber: String(orderNumber), status: String(status) }),
     });
+    let tok = await ensureToken();
+    if (!tok) return { ok: false, needsLogin: true, error: 'محتاج دخول الأدمن' };
+    let r = await send(tok);
+    if (r.status === 401 || r.status === 403) {
+      if (await sbRefresh()) r = await send(access);
+    }
     const d = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403) return { ok: false, needsLogin: true, error: 'الجلسة انتهت — سجّل الدخول تاني' };
     if (!r.ok) return { ok: false, error: d.error || ('رد ' + r.status) };
     const o = orders.find((x) => String(x.order_number) === String(orderNumber));
     if (o) { o.status = String(status); saveOrders(); }

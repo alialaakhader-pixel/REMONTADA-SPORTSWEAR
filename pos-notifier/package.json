@@ -1,6 +1,6 @@
 {
   "name": "remontada-notifier",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
   "description": "REMONTADA order notifier - tray app that alerts on new website orders",
   "main": "electron/main.cjs",
