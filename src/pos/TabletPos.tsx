@@ -49,6 +49,7 @@ const categoryName=cid=>TAXO.cats.find((c:any)=>c.id===cid)?.name||'أخرى';
 const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',other:'أخرى'};
 const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',expense_edit:'تعديل مصروف',product_upsert:'حفظ منتج',customer_payment:'دفعة عميل',closing:'تقفيلة',purchase:'فاتورة شراء',invoice_edit:'تعديل فاتورة'};
 const LS={modelCodes:'remontada-pos-model-codes',coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
+const LS_OFFLINE_NOTICE='remontada.pos.offlinenotice.off';
 const lsGet=(k,f)=>{try{const v=localStorage.getItem(k);return v==null?f:JSON.parse(v);}catch{return f;}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const isNative=()=>typeof window!=='undefined'&&!!window.Capacitor?.isNativePlatform?.();
@@ -219,32 +220,49 @@ function updBoot(){
   }
 }
 function useUpd(){const [,f]=React.useState(0);React.useEffect(()=>{updBoot();const fn=()=>f(n=>n+1);updStore.subs.add(fn);return()=>{updStore.subs.delete(fn);};},[]);return updStore;}
-function UpdateBanner(){
-  const u=useUpd();const st=u.st;
-  const show=!u.dismissed&&(st.state==='available'||st.state==='downloading'||st.state==='downloaded');
-  if(!show)return null;
-  const startWin=async()=>{try{updSet({state:'downloading',percent:0});await (window as any).remontadaDesktop.downloadUpdate();}catch(e:any){updSet({state:'error',message:String(e?.message||e)});}};
-  const startAndroid=async()=>{const url=st.url;try{const B=(window as any).Capacitor?.Plugins?.Browser;if(B?.open)await B.open({url});else window.open(url,'_blank','noopener');}catch{window.open(url,'_blank','noopener');}};
-  return <div className="upd-banner" dir="rtl" role="status">
-    <div className="upd-text"><b>فيه تحديث جديد — النسخة {st.version}</b>
-      {st.state==='downloading'?<div className="upd-bar"><i style={{width:Math.max(4,Number(st.percent||0))+'%'}}/><small>جارٍ التنزيل... {Number(st.percent||0)}%</small></div>
-      :st.state==='downloaded'?<small>التحديث نزل وجاهز. اضغط «أعد التشغيل» وهيتثبت.</small>
-      :<small>{updWin()?'اضغط «تحديث» وهينزل ويتثبت. شغلك مش هيتأثر لحد ما تقرر.':'اضغط «تحديث» وهيفتح التنزيل. بعدها افتح ملف الـ APK ووافق على التثبيت (النسخة الحالية متتمسحش).'}</small>}
-    </div>
-    <div className="upd-btns">
-      {st.state==='available'?<button className="primary" onClick={updWin()?startWin:startAndroid}>تحديث</button>:null}
-      {st.state==='downloaded'?<button className="primary" onClick={()=>(window as any).remontadaDesktop.installUpdate()}>أعد التشغيل وثبّت</button>:null}
-      {st.state!=='downloading'?<button className="ghost" onClick={()=>{updStore.dismissed=true;updSet({});}}>بعدين</button>:null}
-    </div>
-  </div>;
-}
+const UPD_LOG='remontada-pos-upd-log';
 function UpdateSettings(){
   const u=useUpd();const st=u.st;
-  const msg=st.state==='checking'?'بنشوف لو فيه تحديث...':(st.state==='current'||st.state==='error')&&u.manual?st.message:'';
-  return <div className="z-panel"><h3>تحديث البرنامج</h3>
+  const [net,setNet]=React.useState<any>({state:'idle',lines:[] as string[]});
+  const [log,setLog]=React.useState<string[]>(()=>{try{const v=JSON.parse(localStorage.getItem(UPD_LOG)||'[]');return Array.isArray(v)?v:[];}catch{return [];}});
+  const pushLog=(t:string)=>{setLog(prev=>{const d=new Date();const ts=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');const next=[ts+' — '+t,...prev].slice(0,20);try{localStorage.setItem(UPD_LOG,JSON.stringify(next));}catch{}return next;});};
+  const lastState=React.useRef('');
+  React.useEffect(()=>{
+    const s=String(st.state||'');
+    if(s===lastState.current)return;lastState.current=s;
+    if(s==='current')pushLog('فحص التحديثات: '+(st.message||'إنت على آخر نسخة'));
+    else if(s==='available')pushLog('فيه نسخة أحدث: '+st.version);
+    else if(s==='error')pushLog('فحص التحديثات فشل: '+(st.message||''));
+    else if(s==='downloaded')pushLog('التحديث نزل وجاهز للتثبيت: '+(st.version||''));
+  },[st.state,st.message,st.version]);
+  async function netCheck(){
+    setNet({state:'checking',lines:[]});
+    const lines:string[]=[];
+    lines.push('الجهاز: '+(navigator.onLine?'متصل بالإنترنت':'غير متصل'));
+    let t=Date.now();
+    try{const r=await fetch('https://fkywyxiazbcbzqhlaqfm.supabase.co/auth/v1/health',{cache:'no-store'});lines.push('سيرفر البيانات: متصل (رد '+r.status+') في '+(Date.now()-t)+' مللي');}
+    catch(e:any){lines.push('سيرفر البيانات: فشل — '+String(e?.message||'مفيش اتصال')+' (شبكة أو DNS)');}
+    t=Date.now();
+    try{const r=await fetch('https://remontada-sportswear.vercel.app/api/order-feed',{cache:'no-store'});lines.push('الموقع: متصل (رد '+r.status+') في '+(Date.now()-t)+' مللي');}
+    catch(e:any){lines.push('الموقع: فشل — '+String(e?.message||'مفيش اتصال'));}
+    pushLog('فحص الشبكة: '+lines[lines.length-1]);
+    setNet({state:'done',lines});
+  }
+  const busy=st.state==='checking'||st.state==='downloading';
+  return <div className="z-panel"><h3>التحديثات</h3>
     <p className="muted">النسخة الحالية: <b>{u.ver||'—'}</b>{st.state==='available'?' · فيه نسخة أحدث: '+st.version:''}</p>
-    <button className="ghost" onClick={()=>updCheck(true)} disabled={st.state==='checking'||st.state==='downloading'}><RefreshCw size={15}/> تحقق من التحديث</button>
-    {msg?<p className="muted">{msg}</p>:null}
+    <div className="upd-row">
+      <button className="ghost" onClick={()=>updCheck(true)} disabled={busy}><RefreshCw size={15}/> فحص التحديثات</button>
+      <button className="ghost" onClick={netCheck} disabled={net.state==='checking'}><Wifi size={15}/> فحص الشبكة</button>
+    </div>
+    {st.state==='checking'?<p className="muted">بنشوف لو فيه تحديث…</p>:null}
+    {st.state==='available'?<div className="upd-note"><b>فيه نسخة أحدث: {st.version}</b><button className="primary" onClick={async()=>{if(updWin()){updSet({state:'downloading',percent:0});try{await (window as any).remontadaDesktop.downloadUpdate();}catch(e:any){updSet({state:'error',message:String(e?.message||e)});}}else{const url=st.url;try{const B=(window as any).Capacitor?.Plugins?.Browser;if(B?.open)await B.open({url});else window.open(url,'_blank','noopener');}catch{window.open(url,'_blank','noopener');}}}}>تحديث الآن</button></div>:null}
+    {st.state==='downloading'?<div className="upd-bar"><i style={{width:Math.max(4,Number(st.percent||0))+'%'}}/><small>جارٍ التنزيل… {Number(st.percent||0)}%</small></div>:null}
+    {st.state==='downloaded'?<div className="upd-note"><b>التحديث نزل وجاهز</b><button className="primary" onClick={()=>(window as any).remontadaDesktop.installUpdate()}>أعد التشغيل وثبّت</button></div>:null}
+    {st.state==='current'&&u.manual?<p className="muted">{st.message}</p>:null}
+    {st.state==='error'?<p className="low">{st.message}</p>:null}
+    {net.state==='done'?<div className="upd-net">{net.lines.map((l:string,i:number)=><div key={i}>{l}</div>)}</div>:null}
+    <div className="upd-log"><b>سجل آخر تحديث</b>{log.length?log.slice(0,6).map((l:string,i:number)=><div key={i} className="muted">{l}</div>):<div className="muted">مفيش سجل لسه.</div>}</div>
   </div>;
 }
 
@@ -486,7 +504,7 @@ function App() {
         const valid=await desktop?.verifyOfflinePassword(password);
         if(!valid) throw new Error('كلمة المرور غير صحيحة أو لم يتم تفعيل الدخول دون إنترنت من قبل.');
         setAuthorized(true); setOfflineMode(true); setPassword('');
-        setMessage('تم فتح الكاشير دون إنترنت. ستتم المزامنة عند عودة الاتصال.');
+        if(!lsGet(LS_OFFLINE_NOTICE,false)) setMessage('تم فتح الكاشير دون إنترنت. ستتم المزامنة عند عودة الاتصال.');
         return;
       }
       try {
@@ -513,7 +531,7 @@ function App() {
     } catch(err) {
       const raw=String(err?.message||'');
       if(/Failed to fetch|NetworkError|Load failed|ERR_NAME|ERR_INTERNET|ERR_CONNECTION|ERR_TIMED_OUT/i.test(raw))
-        setMessage('الجهاز مش قادر يوصل بالسيرفر — مشكلة شبكة أو DNS على الكمبيوتر. على نسخة الكمبيوتر اضغط «فحص الشبكة» أسفل الشاشة لمعرفة السبب بالضبط.');
+        setMessage('الجهاز مش قادر يوصل بالسيرفر — مشكلة شبكة أو DNS على الكمبيوتر. على نسخة الكمبيوتر افتح تبويب «التحديثات» واضغط «فحص الشبكة» لمعرفة السبب بالضبط.');
       else setMessage(raw||'تعذر تسجيل الدخول.');
     }
     finally { setBusy(false); }
@@ -1439,7 +1457,6 @@ function App() {
   </form></main>;
 
   return <div className="app-shell">
-    <UpdateBanner/>
     <header className="topbar"><div className="brand"><div className="brand-mark small">R</div><div><b>REMONTADA <span>POS</span></b><small>نظام البيع والمخزون المحلي والمركزي</small></div></div>
       <div className="top-actions"><span className={online?'online':'offline'}>{online?<Wifi size={15}/>:<WifiOff size={15}/>} {online?'متصل بالإنترنت':'وضع عدم الاتصال'}</span>
       <span className="queue-count"><CloudUpload size={15}/> حركات معلقة: {pending}</span>
@@ -1462,8 +1479,9 @@ function App() {
       <button className={tab==='sync'?'active':''} onClick={()=>setTab('sync')}><CloudUpload size={17}/> المزامنة{pending>0?' ('+pending+')':''}</button>
       <button className={tab==='export'?'active':''} onClick={()=>setTab('export')}><Download size={17}/> تصدير</button>
       <button className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={17}/> الإعدادات</button>
+      <button className={tab==='updates'?'active':''} onClick={()=>setTab('updates')}><RefreshCw size={17}/> التحديثات</button>
     </div>
-    {message&&<div className="notice-bar"><AlertCircle size={17}/>{message}<button onClick={()=>setMessage('')}>×</button></div>}
+    {message&&<div className="notice-bar"><AlertCircle size={17}/>{message}<button onClick={()=>{if(message.indexOf('تم فتح الكاشير دون إنترنت')===0)lsSet(LS_OFFLINE_NOTICE,true);setMessage('');}}>×</button></div>}
     {tab==='sale'?<div className="workspace">
       <section className="catalog"><div className="section-head"><div><h2>المنتجات</h2><p>ابحث باسم القطعة أو رقم الموديل أو كود المقاس</p></div><span className="count">{visibleProducts.length} منتج</span></div>
         <div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){const q=query.trim().toLowerCase();const hits=products.flatMap(p=>(p.variants||[]).map(v=>({p,v})).filter(({p,v})=>[variantCode(p,v),p.modelCode,v.sku].some(x=>String(x||'').toLowerCase()===q)));if(hits.length===1){addToCart(hits[0].p,hits[0].v);setQuery('');}else if(hits.length>1)setMessage('الكود يطابق أكثر من اختيار، استخدم كود المقاس الكامل.');else if(q)setMessage('لم يتم العثور على كود مطابق.');}}} placeholder="اسم القطعة أو الكود مثل 102-L"/></div>
@@ -1613,9 +1631,10 @@ function App() {
         {pendingEvents.map(ev=><div className="table-row" key={ev.event_id}><b>{EVENT_LABELS[ev.event_type]||ev.event_type}</b><span>{ev.created_at?new Date(ev.created_at).toLocaleString('ar-EG'):'—'}</span><span className={ev.last_error?'low':''}>{ev.last_error||'بانتظار الرفع'}</span></div>)}
         {!pendingEvents.length&&<div className="empty compact">كل الحركات متزامنة.</div>}
       </div>
+    </section>:tab==='updates'?<section className="stock-page"><div className="section-head"><div><h2>التحديثات</h2><p>النسخة الحالية وفحص التحديثات وحالة الشبكة وسجل آخر تحديث — القسم ده مش بيفتح لوحده، إنت اللي تفتحه</p></div></div>
+      <div className="upd-wrap"><UpdateSettings/></div>
     </section>:tab==='settings'?<section className="stock-page"><div className="section-head"><div><h2>الإعدادات</h2><p>الطابعة الحرارية وتنبيهات المخزون والنسخ الاحتياطي</p></div></div>
       <div className="z-split">
-        <UpdateSettings/>
         <div className="z-panel"><h3>الطابعة الحرارية</h3>
           {hasDesktopPrint()?<>
             <label>الطابعة<div className="coupon-row"><select value={printerName} onChange={e=>{setPrinterName(e.target.value);lsSet(LS_PRINTER,e.target.value);}}><option value="">الطابعة الافتراضية للنظام</option>{printers.map(p=><option key={p.name} value={p.name}>{p.displayName||p.name}</option>)}</select><button type="button" className="ghost" onClick={loadPrinters}><RefreshCw size={14}/> تحديث القائمة</button></div></label>

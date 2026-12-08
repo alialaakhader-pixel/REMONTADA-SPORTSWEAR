@@ -297,3 +297,10 @@ html.light .palette{background:#f4f8fc;border-color:#d5e0ec}html.light .swatch{b
 .img-add{position:relative;display:block;color:#c5d5e8;font-size:13px;font-weight:700}
 .img-add-btn{display:inline-block;padding:12px 16px;border:1px dashed #2c4a6b;border-radius:12px;background:#081321;color:#dbe8f7;font-weight:800;cursor:pointer}
 .img-add input[type=file]{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;overflow:hidden}
+
+.upd-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.upd-note{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#eef1e6;border:1px solid #dde3cf;border-radius:12px;padding:10px 12px;margin:8px 0}
+.upd-net{background:#fbfbf8;border:1px solid #e2e5d8;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:13.5px;line-height:1.8}
+.upd-log{margin-top:12px;border-top:1px solid #eef0e7;padding-top:10px;font-size:13px}
+.upd-log b{display:block;margin-bottom:4px}
+.upd-wrap{max-width:760px;margin:0 auto}
