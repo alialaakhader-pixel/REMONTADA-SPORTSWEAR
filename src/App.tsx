@@ -2135,13 +2135,27 @@ function AdminBannersManager({ store, setStore, isLight, notify }) {
             ))}
           </select>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <input type="file" accept="image/*" onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            try { setDraft((d) => ({ ...d, image: '' })); const url = await compressImageFile(f, 1400, 0.82); setDraft((d) => ({ ...d, image: url })); notify(t("تم رفع صورة البانر")); } catch { notify(t("تعذر قراءة الصورة")); }
-          }} className="text-[11px]" />
-          {draft.image && <img src={draft.image} alt="" className="h-14 w-24 rounded-lg object-cover" />}
+        <div className={`mt-3 rounded-2xl border p-3 ${isLight ? 'border-slate-200 bg-[#F3F8FF]' : 'border-white/10 bg-[#0A192F]/60'}`}>
+          <div className="text-[11px] font-black text-[#0066FF]">{t("صورة البانر — دي اللي بتظهر في الواجهة الرئيسية للموقع (أول حاجة الزائر بيشوفها)")}</div>
+          <div className="mt-2 flex flex-wrap items-end gap-3">
+            <div className="flex flex-col items-center gap-1">
+              {draft.image
+                ? <img src={draft.image} alt="" className="h-16 w-28 rounded-lg border border-[#0066FF]/30 object-cover" />
+                : <span className={`flex h-16 w-28 items-center justify-center rounded-lg border border-dashed border-[#0066FF]/40 text-[10px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{t("مفيش صورة")}</span>}
+              <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{draft.image ? t("الصورة الحالية") : t("لسه مفيش صورة")}</span>
+            </div>
+            <label className="cursor-pointer rounded-xl bg-[#0066FF] px-4 py-2 text-[11px] font-black text-[#0A192F] shadow-[0_0_16px_rgba(0,212,255,0.35)]">
+              {t("اختر صورة من الجهاز")}
+              <input type="file" accept="image/*" onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try { setDraft((d) => ({ ...d, image: '' })); const url = await compressImageFile(f, 1400, 0.82); setDraft((d) => ({ ...d, image: url })); notify(t("تم رفع صورة البانر")); } catch { notify(t("تعذر قراءة الصورة")); }
+              }} className="hidden" />
+            </label>
+            {draft.image && (
+              <button type="button" onClick={() => setDraft((d) => ({ ...d, image: '' }))} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#A0AEC0]">{t("حذف الصورة")}</button>
+            )}
+          </div>
         </div>
         <div className="mt-3 flex gap-2">
           <button type="button" onClick={save} className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-white">{draft.id ? t("حفظ التعديل") : t("إضافة البانر")}</button>
@@ -2157,7 +2171,10 @@ function AdminBannersManager({ store, setStore, isLight, notify }) {
           <div className="mt-3 space-y-2">
             {banners.map((b, i) => (
               <div key={b.id} className={`flex items-center gap-3 rounded-xl border p-2 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
-                <img src={b.image} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" />
+                <div className="flex shrink-0 flex-col items-center gap-0.5">
+                  <img src={b.image} alt="" className="h-12 w-20 rounded-lg object-cover" />
+                  <span className="text-[9px] text-[#A0AEC0]">{t("الصورة الحالية")}</span>
+                </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-extrabold">{b.title || t("(بدون عنوان)")}</div>
                   <div className={`truncate text-[11px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{b.subtitle || '—'}</div>
@@ -4576,6 +4593,8 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   const [editImage, setEditImage] = useState('');
   const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditNameEn(cat.nameEn || ''); setEditDesc(cat.description || ''); setEditIcon(cat.icon || ''); setEditImage(cat.image || DEFAULT_CATEGORY_IMAGES[cat.id] || ''); };
   const pickImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setEditImage(await compressImageFile(f, 700, 0.72)); } catch { notify(t("تعذر قراءة الصورة")); } };
+  const [addImage, setAddImage] = useState('');
+  const pickAddImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setAddImage(await compressImageFile(f, 700, 0.72)); } catch { notify(t("تعذر قراءة الصورة")); } };
   const saveEdit = () => {
     const clean = editName.trim();
     if (!clean) { notify(t("اسم القسم مطلوب")); return; }
@@ -4595,11 +4614,12 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
     const clean = name.trim();
     if (!clean) { notify(t("اكتب اسم القسم الأول")); return; }
     if (categories.some((c) => c.name.trim() === clean)) { notify(t("القسم موجود بالفعل")); return; }
-    const created = { id: `cat-${Date.now()}`, name: clean, nameEn: nameEn.trim(), description: description.trim() };
+    const created = { id: `cat-${Date.now()}`, name: clean, nameEn: nameEn.trim(), description: description.trim(), image: addImage };
     setStore((prev) => ({ ...prev, categories: [...(prev.categories || DEFAULT_CATEGORIES), created] }));
     setName('');
     setNameEn('');
     setDescription('');
+    setAddImage('');
     notify(t('تمت إضافة القسم "{0}"', clean));
   };
 
@@ -4622,6 +4642,18 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
           <input type="text" placeholder={t("وصف مختصر (اختياري)")} value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} />
           <button type="submit" className="rounded-xl bg-[#0066FF] px-5 py-2.5 text-xs font-black text-[#0A192F]">{t("+ إضافة القسم")}</button>
         </div>
+        <div className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3 ${isLight ? 'border-slate-200 bg-[#F3F8FF]' : 'border-white/10 bg-[#0A192F]/60'}`}>
+          <div className="flex flex-col items-center gap-1">
+            {addImage
+              ? <img src={addImage} alt="" className="h-14 w-24 rounded-lg border border-[#0066FF]/30 object-cover" />
+              : <span className={`flex h-14 w-24 items-center justify-center rounded-lg border border-dashed border-[#0066FF]/40 text-[10px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{t("مفيش صورة")}</span>}
+            <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{t("الصورة الحالية")}</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-black text-[#0066FF]">{t("صورة القسم — بتظهر في قسم الأقسام في الصفحة الرئيسية")}</span>
+            <label className="cursor-pointer rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">{t("تغيير صورة القسم")}<input type="file" accept="image/*" onChange={pickAddImage} className="hidden" /></label>
+          </div>
+        </div>
       </form>
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
         <h3 className="text-sm font-black">{t("أقسام المتجر (")}{categories.length})</h3>
@@ -4633,8 +4665,11 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
                 <input type="text" dir="ltr" placeholder={t("بالإنجليزي")} value={editNameEn} onChange={(e) => setEditNameEn(e.target.value)} className={`${inputCls} w-32`} />
                 <input type="text" value={editIcon} onChange={(e) => setEditIcon(e.target.value)} placeholder={t("أيقونة")} maxLength={4} className={`${inputCls} w-16`} />
                 <div className="flex items-center gap-2">
-                  {editImage ? <img src={editImage} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="flex h-10 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#0A2A5E] to-[#061026] text-[10px] text-white/70">{t("بدون")}</span>}
-                  <label className="cursor-pointer rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">{t("صورة الخلفية")}<input type="file" accept="image/*" onChange={pickImage} className="hidden" /></label>
+                  <div className="flex flex-col items-center gap-0.5">
+                    {editImage ? <img src={editImage} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="flex h-10 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#0A2A5E] to-[#061026] text-[10px] text-white/70">{t("مفيش صورة")}</span>}
+                    <span className="text-[9px] text-[#A0AEC0]">{t("الصورة الحالية")}</span>
+                  </div>
+                  <label className="cursor-pointer rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">{t("تغيير صورة القسم")}<input type="file" accept="image/*" onChange={pickImage} className="hidden" /></label>
                   {editImage && <button type="button" onClick={() => setEditImage('')} className="rounded-lg border border-[#0066FF]/40 px-2 py-2 text-[11px] font-black text-[#A0AEC0]">{t("حذف الصورة")}</button>}
                 </div>
                 <div className="flex gap-2">
@@ -4973,7 +5008,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-black text-[#0066FF]">{t("صور المنتج — اختر أكتر من صورة مرة واحدة (الأولى هي الصورة الرئيسية، وتُضغط تلقائياً)")}</span>
+            <span className="text-xs font-black text-[#0066FF]">{t("صور المنتج — دي اللي بتظهر في كارت المنتج وصفحة المنتج (الأولى هي الصورة الرئيسية، وتُضغط تلقائياً)")}</span>
             <input
               ref={fileInputRef}
               type="file"
@@ -5967,6 +6002,8 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             <Upload className="h-4 w-4" />
             <span>{t("رفع صورة لوجو / غلاف مخصصة")}</span>
           </button>
+          {store.settings.customHeroImage && <img src={store.settings.customHeroImage} alt="" className="h-12 w-20 rounded-lg border border-[#0066FF]/30 object-cover" />}
+          <span className="text-[10px] text-[#A0AEC0]">{store.settings.customHeroImage ? t("صورة اللوجو / الغلاف الحالية") : t("مفيش صورة")}</span>
           {store.settings.customHeroImage && (
             <button
               type="button"
