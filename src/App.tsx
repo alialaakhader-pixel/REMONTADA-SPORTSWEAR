@@ -12,6 +12,7 @@ import {
   RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu
 } from 'lucide-react';
 import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
+import { t, pick, getLang, dirAttr, useLang } from './lib/i18n';
 import { IMG } from './lib/img';
 import TodayMatches from './TodayMatches';
 import LeagueTable from './LeagueTable';
@@ -47,8 +48,8 @@ const PRODUCT_CATEGORIES = DEFAULT_CATEGORIES;
 // صور أقسام جاهزة (مرفوعة من صاحب المتجر) — تُستخدم لو مفيش صورة مخصصة من لوحة الأدمن
 const DEFAULT_HERO_BANNERS = [
   { id: 'banner-default-1', title: '', subtitle: '', image: 'https://raw.githubusercontent.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/main/456515738_1795534317548662.jpg', cta: 'SHOP NOW', category: 'all' },
-  { id: 'banner-default-2', title: 'REMONTADA STORE', subtitle: 'تيشيرتات أندية ومنتخبات — اختار تيشيرتك', image: '/hero/banner-shirts.jpg', imageMobile: '/hero/banner-shirts-m.jpg', cta: 'اكتشف التيشيرتات', category: 'football-kits' },
-  { id: 'banner-default-3', title: 'كل الأحذية في مكان واحد', subtitle: 'أحذية رياضية لكل ملعب ولكل يوم', image: '/hero/banner-shoes.jpg', imageMobile: '/hero/banner-shoes-m.jpg', cta: 'اكتشف الأحذية', category: 'shoes' },
+  { id: 'banner-default-2', title: 'REMONTADA STORE', subtitle: 'تيشيرتات أندية ومنتخبات — اختار تيشيرتك', subtitleEn: 'Club and national team shirts — pick yours', image: '/hero/banner-shirts.jpg', imageMobile: '/hero/banner-shirts-m.jpg', cta: 'اكتشف التيشيرتات', ctaEn: 'Shop t-shirts', category: 'football-kits' },
+  { id: 'banner-default-3', title: 'كل الأحذية في مكان واحد', titleEn: 'Every shoe in one place', subtitle: 'أحذية رياضية لكل ملعب ولكل يوم', subtitleEn: 'Sports shoes for every pitch and every day', image: '/hero/banner-shoes.jpg', imageMobile: '/hero/banner-shoes-m.jpg', cta: 'اكتشف الأحذية', ctaEn: 'Shop shoes', category: 'shoes' },
 ];
 
 const DEFAULT_CATEGORY_IMAGES = {
@@ -134,6 +135,10 @@ function normalizeStoreState(candidate, includePrivate = false) {
     title: typeof product.title === 'string' ? product.title : '',
     brand: typeof product.brand === 'string' ? product.brand : '',
     basePrice: Number.isFinite(Number(product.basePrice)) ? Number(product.basePrice) : 0,
+    // السعر قبل الخصم (اختياري) — بيظهر مشطوب جنب السعر الحالي في صفحة المنتج
+    oldPrice: Number.isFinite(Number(product.oldPrice)) && Number(product.oldPrice) > 0 ? Number(product.oldPrice) : 0,
+    titleEn: typeof product.titleEn === 'string' ? product.titleEn : '',
+    descriptionEn: typeof product.descriptionEn === 'string' ? product.descriptionEn : '',
     variants: objectArray(product.variants).map((variant, variantIndex) => ({
       ...variant,
       id: String(variant.id ?? `${product.id ?? index}-variant-${variantIndex}`),
@@ -159,7 +164,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
     categories: objectArray(source.categories).length
-      ? objectArray(source.categories).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? ''), description: String(item.description ?? ''), icon: String(item.icon ?? ''), image: String(item.image ?? '') })).filter((item) => item.id && item.name)
+      ? objectArray(source.categories).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? ''), nameEn: String(item.nameEn ?? ''), description: String(item.description ?? ''), icon: String(item.icon ?? ''), image: String(item.image ?? '') })).filter((item) => item.id && item.name)
       : DEFAULT_CATEGORIES,
     governorates: objectArray(source.governorates).length
       ? objectArray(source.governorates).map((item) => ({
@@ -173,7 +178,10 @@ function normalizeStoreState(candidate, includePrivate = false) {
       title: String(b.title ?? ''),
       subtitle: String(b.subtitle ?? ''),
       image: String(b.image || ''),
-      cta: String(b.cta || 'تسوق الآن'),
+      cta: String(b.cta || t("تسوق الآن")),
+      titleEn: String(b.titleEn ?? ''),
+      subtitleEn: String(b.subtitleEn ?? ''),
+      ctaEn: String(b.ctaEn ?? ''),
       category: String(b.category || 'all'),
     })),
     promotions: objectArray(source.promotions),
@@ -191,17 +199,28 @@ function normalizeStoreState(candidate, includePrivate = false) {
 
 function formatEGP(amount) {
   const num = Number(amount || 0);
+  if (getLang() === 'en') {
+    return `${num.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} EGP`;
+  }
   return `${num.toLocaleString('ar-EG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ج.م`;
+}
+
+// اسم المحافظة + المدينة بلغة الموقع (الفاصلة العربية في العربي، وفاصلة عادية في الإنجليزي)
+function placeLabel(governorate, city) {
+  const gov = t(governorate || '');
+  const town = String(city || '').trim();
+  if (!town) return gov;
+  return `${gov}${getLang() === 'en' ? ', ' : '، '}${town}`;
 }
 
 // ضغط وتصغير الصور تلقائياً عبر Canvas قبل الحفظ لتسريع المتجر وتقليل المساحة
 function compressImageFile(file, maxDimension = 960, quality = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة'));
+    reader.onerror = () => reject(new Error(t("تعذر قراءة ملف الصورة")));
     reader.onload = () => {
       const img = new window.Image();
-      img.onerror = () => reject(new Error('صيغة الصورة غير مدعومة'));
+      img.onerror = () => reject(new Error(t("صيغة الصورة غير مدعومة")));
       img.onload = () => {
         let { width, height } = img;
         if (width > maxDimension || height > maxDimension) {
@@ -281,33 +300,33 @@ function recommendApparelSize(heightCm, weightKg, fitType = 'regular') {
   if (fitType === 'oversized') score += 6;
 
   let size = 'M';
-  let chestRange = '96 - 101 سم';
-  let waistRange = '81 - 86 سم';
+  let chestRange = t("96 - 101 سم");
+  let waistRange = t("81 - 86 سم");
 
   if (score < 46) {
     size = 'XS';
-    chestRange = '84 - 89 سم';
-    waistRange = '69 - 74 سم';
+    chestRange = t("84 - 89 سم");
+    waistRange = t("69 - 74 سم");
   } else if (score < 54) {
     size = 'S';
-    chestRange = '90 - 95 سم';
-    waistRange = '75 - 80 سم';
+    chestRange = t("90 - 95 سم");
+    waistRange = t("75 - 80 سم");
   } else if (score < 64) {
     size = 'M';
-    chestRange = '96 - 101 سم';
-    waistRange = '81 - 86 سم';
+    chestRange = t("96 - 101 سم");
+    waistRange = t("81 - 86 سم");
   } else if (score < 75) {
     size = 'L';
-    chestRange = '102 - 108 سم';
-    waistRange = '87 - 93 سم';
+    chestRange = t("102 - 108 سم");
+    waistRange = t("87 - 93 سم");
   } else if (score < 88) {
     size = 'XL';
-    chestRange = '109 - 116 سم';
-    waistRange = '94 - 101 سم';
+    chestRange = t("109 - 116 سم");
+    waistRange = t("94 - 101 سم");
   } else {
     size = 'XXL';
-    chestRange = '117 - 125 سم';
-    waistRange = '102 - 110 سم';
+    chestRange = t("117 - 125 سم");
+    waistRange = t("102 - 110 سم");
   }
 
   return {
@@ -316,10 +335,10 @@ function recommendApparelSize(heightCm, weightKg, fitType = 'regular') {
     waistRange,
     note:
       fitType === 'slim'
-        ? 'قصة رياضية ضيقة تمنح ثباتاً عالياً أثناء الجري والتدريب'
+        ? t("قصة رياضية ضيقة تمنح ثباتاً عالياً أثناء الجري والتدريب")
         : fitType === 'oversized'
-        ? 'قصة واسعة عصرية مريحة للحركة والاستشفاء'
-        : 'قصة قياسية متوازنة لجميع التمارين اليومية',
+        ? t("قصة واسعة عصرية مريحة للحركة والاستشفاء")
+        : t("قصة قياسية متوازنة لجميع التمارين اليومية"),
   };
 }
 
@@ -328,16 +347,16 @@ function recommendFootwearSize(footLengthCm) {
   if (!cm || cm < 18 || cm > 33) return null;
 
   const table = [
-    { maxCm: 22.5, eu: '36', advice: 'مناسب للأقدام الصغيرة بمساحة أمامية مريحة' },
-    { maxCm: 23.5, eu: '37.5', advice: 'توازن مثالي للثبات الجانبي في الملاعب' },
-    { maxCm: 24.2, eu: '38.5', advice: 'يوفر 0.5 سم مساحة تمدد أثناء الجري' },
-    { maxCm: 25.0, eu: '40', advice: 'مقاس قياسي مريح لجوارب التدريب السميكة' },
-    { maxCm: 25.8, eu: '41', advice: 'مثالي للانطلاق السريع وتغيير الاتجاه' },
-    { maxCm: 26.5, eu: '42', advice: 'الأكثر ملاءمة مع مساحة كافية لأصابع القدم' },
-    { maxCm: 27.3, eu: '43', advice: 'يوفر تهوية وراحة مستمرة في الجري الطويل' },
-    { maxCm: 28.0, eu: '44', advice: 'دعم كامل للكعب ومشط القدم' },
-    { maxCm: 28.8, eu: '45', advice: 'مقاس واسع مريح للتمارين عالية الكثافة' },
-    { maxCm: 33.0, eu: '46', advice: 'أقصى ثبات وراحة للمقاسات الكبيرة' },
+    { maxCm: 22.5, eu: '36', advice: t("مناسب للأقدام الصغيرة بمساحة أمامية مريحة") },
+    { maxCm: 23.5, eu: '37.5', advice: t("توازن مثالي للثبات الجانبي في الملاعب") },
+    { maxCm: 24.2, eu: '38.5', advice: t("يوفر 0.5 سم مساحة تمدد أثناء الجري") },
+    { maxCm: 25.0, eu: '40', advice: t("مقاس قياسي مريح لجوارب التدريب السميكة") },
+    { maxCm: 25.8, eu: '41', advice: t("مثالي للانطلاق السريع وتغيير الاتجاه") },
+    { maxCm: 26.5, eu: '42', advice: t("الأكثر ملاءمة مع مساحة كافية لأصابع القدم") },
+    { maxCm: 27.3, eu: '43', advice: t("يوفر تهوية وراحة مستمرة في الجري الطويل") },
+    { maxCm: 28.0, eu: '44', advice: t("دعم كامل للكعب ومشط القدم") },
+    { maxCm: 28.8, eu: '45', advice: t("مقاس واسع مريح للتمارين عالية الكثافة") },
+    { maxCm: 33.0, eu: '46', advice: t("أقصى ثبات وراحة للمقاسات الكبيرة") },
   ];
 
   const found = table.find((row) => cm <= row.maxCm) || table[table.length - 1];
@@ -361,12 +380,12 @@ function getProductRatingStats(productId, reviews) {
 function getRemainingTimeLabel(endsAt) {
   if (!endsAt) return null;
   const diff = new Date(endsAt).getTime() - Date.now();
-  if (diff <= 0) return 'انتهى العرض';
+  if (diff <= 0) return t("انتهى العرض");
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
   const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-  if (days > 0) return `متبقي ${days} يوم و ${hours} ساعة`;
+  if (days > 0) return t('متبقي {0} يوم و {1} ساعة', days, hours);
   const mins = Math.floor((diff / (1000 * 60)) % 60);
-  return `متبقي ${hours} ساعة و ${mins} دقيقة`;
+  return t('متبقي {0} ساعة و {1} دقيقة', hours, mins);
 }
 
 // ============================================================================
@@ -417,6 +436,8 @@ export default function App() {
   const [adminUser, setAdminUser] = useState(null);
   const [dbReady, setDbReady] = useState(false);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
+  // لغة الموقع: عربي (افتراضي) أو إنجليزي — الاختيار محفوظ على جهاز الزائر
+  const [lang, applyLang] = useLang();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -500,7 +521,7 @@ export default function App() {
           setCustomerUser(result.user);
         }
       } catch (error) {
-        console.error('تعذر استعادة جلسة العميل:', error);
+        console.error(t("تعذر استعادة جلسة العميل:"), error);
         // Keep the saved session through temporary network/server failures.
         // Clear it only when Supabase explicitly rejects the stored credentials.
         const invalidSession = [400, 401, 403].includes(error?.status);
@@ -524,7 +545,7 @@ export default function App() {
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(safeStore));
     } catch (e) {
-      console.error('تعذر الحفظ المحلي:', e);
+      console.error(t("تعذر الحفظ المحلي:"), e);
     }
   }, [store]);
 
@@ -537,7 +558,7 @@ export default function App() {
           setStore((prev) => normalizeStoreState({ ...prev, ...row.public_state }));
         }
       } catch (e) {
-        console.error('تعذر تحميل بيانات المتجر من Supabase:', e);
+        console.error(t("تعذر تحميل بيانات المتجر من Supabase:"), e);
       } finally {
         if (active) setDbReady(true);
       }
@@ -573,7 +594,7 @@ export default function App() {
           setAdminUnlocked(true);
         }
       } catch (e) {
-        console.error('تعذر استعادة جلسة الإدارة:', e);
+        console.error(t("تعذر استعادة جلسة الإدارة:"), e);
         if (active) {
           setAdminSession(null);
           setAdminUser(null);
@@ -589,7 +610,7 @@ export default function App() {
   useEffect(() => {
     if (!dbReady || !adminSession?.access_token || !adminUnlocked) return;
     saveStoreState(store, adminSession).catch((e) => {
-      console.error('تعذر حفظ التغييرات في Supabase:', e);
+      console.error(t("تعذر حفظ التغييرات في Supabase:"), e);
     });
   }, [store, adminSession, adminUnlocked, dbReady]);
 
@@ -664,7 +685,7 @@ export default function App() {
       await signInCustomerWithGoogle();
     } catch (error) {
       setCustomerAuthLoading(false);
-      notify(error?.message || 'تعذر بدء تسجيل الدخول بحساب Google');
+      notify(error?.message || t("تعذر بدء تسجيل الدخول بحساب Google"));
     }
   };
 
@@ -673,15 +694,15 @@ export default function App() {
       const created = await signUpCustomerWithPassword(email, password);
       if (created?.access_token) {
         setCustomerSession(readCustomerSession());
-        notify('تم إنشاء الحساب وتسجيل الدخول');
+        notify(t("تم إنشاء الحساب وتسجيل الدخول"));
       } else {
-        notify('تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول');
+        notify(t("تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول"));
       }
       return;
     }
     await signInCustomerWithPassword(email, password);
     setCustomerSession(readCustomerSession());
-    notify('تم تسجيل الدخول');
+    notify(t("تم تسجيل الدخول"));
   };
 
   const handleCustomerLogout = async () => {
@@ -690,7 +711,7 @@ export default function App() {
     } finally {
       setCustomerSession(null);
       setCustomerUser(null);
-      notify('تم تسجيل الخروج من حساب العميل');
+      notify(t("تم تسجيل الخروج من حساب العميل"));
     }
   };
 
@@ -733,7 +754,7 @@ export default function App() {
     try {
       localStorage.setItem('remontada_cart_v1', JSON.stringify(cart));
     } catch (error) {
-      console.warn('تعذر حفظ سلة التسوق محلياً:', error);
+      console.warn(t("تعذر حفظ سلة التسوق محلياً:"), error);
     }
   }, [cart]);
 
@@ -741,7 +762,7 @@ export default function App() {
     try {
       localStorage.setItem('remontada_wishlist_v1', JSON.stringify(wishlist));
     } catch (error) {
-      console.warn('تعذر حفظ المفضلة محلياً:', error);
+      console.warn(t("تعذر حفظ المفضلة محلياً:"), error);
     }
   }, [wishlist]);
 
@@ -750,7 +771,7 @@ export default function App() {
       if (activePage === 'account') sessionStorage.setItem('remontada_auth_return_page', 'account');
       else sessionStorage.removeItem('remontada_auth_return_page');
     } catch (error) {
-      console.warn('تعذر حفظ صفحة الرجوع:', error);
+      console.warn(t("تعذر حفظ صفحة الرجوع:"), error);
     }
   }, [activePage]);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -770,7 +791,7 @@ export default function App() {
   }, []);
   // SEO: عنوان الصفحة وبيانات منتج منظمة (JSON-LD) عند فتح منتج
   useEffect(() => {
-    const base = 'REMONTADA SPORTSWEAR — عش الشغف';
+    const base = t("REMONTADA SPORTSWEAR — عش الشغف");
     let el = document.getElementById('product-jsonld');
     if (!selectedProductModal) { document.title = base; if (el) el.remove(); return; }
     const p = selectedProductModal;
@@ -797,7 +818,7 @@ export default function App() {
   useEffect(() => {
     if (ADMIN_MODE) {
       document.body.classList.add('admin-mode');
-      document.title = 'لوحة إدارة ريمونتادا';
+      document.title = t("لوحة إدارة ريمونتادا");
     }
   }, []);
   useEffect(() => {
@@ -1003,7 +1024,7 @@ export default function App() {
       : product.variants.find((v) => Number(v.stockQty) > 0) || product.variants[0];
 
     if (!chosenVariant || Number(chosenVariant.stockQty) <= 0) {
-      notify('هذا المقاس غير متوفر حالياً بالمخزون');
+      notify(t("هذا المقاس غير متوفر حالياً بالمخزون"));
       return;
     }
 
@@ -1023,7 +1044,7 @@ export default function App() {
       ];
     });
 
-    notify(`تمت إضافة "${product.title}" إلى السلة`);
+    notify(t('تمت إضافة "{0}" إلى السلة', product.title));
   };
 
   // إعادة طلب منتجات طلب سابق: يطابق بالمعرف ثم بالاسم، ويتخطى غير المتوفر
@@ -1052,11 +1073,11 @@ export default function App() {
       added.push(product.title);
     }
     if (added.length > 0) {
-      notify(`رجّعنا ${added.length} منتج للسلة — راجع السلة وأكمل طلبك`);
+      notify(t('رجّعنا {0} منتج للسلة — راجع السلة وأكمل طلبك', added.length));
       setIsCartOpen(true);
     }
-    if (skipped.length > 0) notify(`غير متوفر حالياً: ${skipped.join('، ')}`);
-    if (added.length === 0 && skipped.length === 0) notify('لا توجد منتجات في هذا الطلب');
+    if (skipped.length > 0) notify(t('غير متوفر حالياً: {0}', skipped.join(getLang() === 'en' ? ', ' : '، ')));
+    if (added.length === 0 && skipped.length === 0) notify(t("لا توجد منتجات في هذا الطلب"));
   };
 
   const toggleWishlist = (productId) => {
@@ -1106,7 +1127,7 @@ export default function App() {
 
   return (
     <div
-      dir="rtl"
+      dir={dirAttr()}
       style={{ fontFamily: "'Cairo', sans-serif" }}
       className={`min-h-screen transition-colors duration-300 selection:bg-[#0066FF] selection:text-[#0A192F] ${
         isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
@@ -1125,14 +1146,12 @@ export default function App() {
           onClick={() => window.location.reload()}
           className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full border border-[#0066FF]/40 bg-[#0A192F] px-4 py-2.5 text-[11px] font-black text-white shadow-2xl"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
-          فيه نسخة أحدث من المتجر — اضغط للتحديث
-        </button>
+          <RotateCcw className="h-3.5 w-3.5" />{t("فيه نسخة أحدث من المتجر — اضغط للتحديث")}</button>
       )}
 
       {/* زر تواصل واتساب ثابت - يظهر فقط بعد أن يضيف صاحب المتجر رقمه من لوحة الإدارة */}
       {waDigits && (
-        <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" aria-label="تواصل مع المتجر واتساب"
+        <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" aria-label={t("تواصل مع المتجر واتساب")}
           className="fixed bottom-5 right-5 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(37,211,102,0.45)] transition hover:scale-105">
           <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.6-6.1c-.3-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1-.2.3-.6.8-.8 1-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.5-1 .1-.2 0-.4 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.9 2.9 4.6 4 .6.3 1.1.4 1.5.6.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.2-.3-.2-.7-.4Z"/></svg>
         </a>
@@ -1148,7 +1167,7 @@ export default function App() {
                 {[0, 1].map((k) => (
                   <span key={k} className="flex items-center gap-3 whitespace-nowrap px-14">
                     <Sparkles className="h-4 w-4 shrink-0" />
-                    <span>{store.settings.announcementText}</span>
+                    <span>{t(store.settings.announcementText)}</span>
                     <span className="px-2 text-white/55">•</span>
                   </span>
                 ))}
@@ -1164,8 +1183,7 @@ export default function App() {
               <Sparkles className="h-3.5 w-3.5" />
               {activePromotions.map((pr, idx) => (
                 <span key={pr.id}>
-                  {pr.title} — خصم{' '}
-                  {pr.discountType === 'percentage' ? `${pr.discountValue}%` : formatEGP(pr.discountValue)}
+                  {pr.title} — {t("خصم {0}", pr.discountType === 'percentage' ? `${pr.discountValue}%` : formatEGP(pr.discountValue))}
                   {idx < activePromotions.length - 1 ? '  |  ' : ''}
                 </span>
               ))}
@@ -1178,19 +1196,19 @@ export default function App() {
       <header
         className={`sticky top-0 z-40 border-b border-white/10 backdrop-blur-xl ${isLight ? 'bg-[#F3F8FF]/95' : 'bg-[#0A192F]/95'}`}
       >
-        <div dir="rtl" className="mx-auto flex h-16 w-full items-center gap-1 px-2 sm:gap-2 sm:px-3" style={{ maxWidth: '80rem' }}>
-          <button onClick={() => setMenuOpen(true)} aria-label="القائمة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0066FF] lg:hidden">
+        <div dir={dirAttr()} className="mx-auto flex h-16 w-full items-center gap-1 px-2 sm:gap-2 sm:px-3" style={{ maxWidth: '80rem' }}>
+          <button onClick={() => setMenuOpen(true)} aria-label={t("القائمة")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0066FF] lg:hidden">
             <Menu className="h-6 w-6" />
           </button>
-          <button onClick={() => setActivePage('home')} aria-label="الرئيسية" className="flex shrink-0 items-center focus:outline-none">
+          <button onClick={() => setActivePage('home')} aria-label={t("الرئيسية")} className="flex shrink-0 items-center focus:outline-none">
             <RemontadaOfficialLogo variant="header" customImage={store.settings.customHeroImage} isLight={isLight} />
           </button>
-          <nav aria-label="منيو سريع" className="hidden items-center gap-0.5 text-[13px] font-extrabold lg:flex">
-            {menuOn('home') && <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>الرئيسية</button>}
-            {menuOn('categories') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('categories-strip')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الفئات</button>}
-            {menuOn('matches') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">المباريات</button>}
-            {menuOn('discounts') && <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الخصومات</button>}
-            {menuOn('stats') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('league-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">الإحصائيات</button>}
+          <nav aria-label={t("منيو سريع")} className="hidden items-center gap-0.5 text-[13px] font-extrabold lg:flex">
+            {menuOn('home') && <button onClick={() => setActivePage('home')} className={`whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10 ${activePage === 'home' ? 'bg-[#0066FF] text-white' : ''}`}>{t("الرئيسية")}</button>}
+            {menuOn('categories') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('categories-strip')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">{t("الفئات")}</button>}
+            {menuOn('matches') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('today-matches')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">{t("المباريات")}</button>}
+            {menuOn('discounts') && <button onClick={() => { setFilterDiscountOnly(true); setActivePage('shop'); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">{t("الخصومات")}</button>}
+            {menuOn('stats') && <button onClick={() => { setActivePage('home'); window.setTimeout(() => document.getElementById('league-table')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }} className="whitespace-nowrap rounded-lg px-2.5 py-2 transition hover:bg-white/10">{t("الإحصائيات")}</button>}
           </nav>
           <div className="relative mx-2 hidden w-40 min-w-0 md:block lg:w-52">
             <div className={`flex h-11 items-center gap-2 rounded-full border px-4 ${isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0A192F]/70'}`}>
@@ -1201,14 +1219,14 @@ export default function App() {
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث عن منتج..."
+                placeholder={t("ابحث عن منتج...")}
                 className="h-10 w-full bg-transparent text-xs font-bold outline-none placeholder:text-[#7c8db5]"
               />
             </div>
             {searchFocused && searchQuery.trim() && (
               <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-[#0066FF]/30 bg-[#0A192F] text-white shadow-2xl">
                 {searchSuggestions.length === 0 ? (
-                  <div className="px-4 py-3 text-xs font-bold text-[#A0AEC0]">مفيش نتائج مطابقة</div>
+                  <div className="px-4 py-3 text-xs font-bold text-[#A0AEC0]">{t("مفيش نتائج مطابقة")}</div>
                 ) : searchSuggestions.map((p) => (
                   <button
                     key={p.id}
@@ -1220,7 +1238,7 @@ export default function App() {
                       ? <img src={p.images[0]} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
                       : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/5"><ImageIcon className="h-4 w-4 text-[#0066FF]/50" /></span>}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-extrabold">{p.title}</span>
+                      <span className="block truncate text-xs font-extrabold">{pick(p.title, p.titleEn)}</span>
                       <span className="block text-[10px] font-bold text-[#A0AEC0]">{formatEGP(p.basePrice)}</span>
                     </span>
                   </button>
@@ -1229,21 +1247,27 @@ export default function App() {
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => { setSearchFocused(false); setActivePage('shop'); }}
                   className="block w-full px-3 py-2.5 text-center text-[11px] font-black text-[#0066FF]"
-                >
-                  شوف كل النتائج ←
-                </button>
+                >{t("شوف كل النتائج ←")}</button>
               </div>
             )}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-0.5">
-            <button onClick={() => setSearchOpen((v) => !v)} aria-label="بحث" className="flex h-11 w-11 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
+            <button
+              onClick={() => applyLang(lang === 'ar' ? 'en' : 'ar')}
+              aria-label={lang === 'ar' ? 'Switch the store to English' : t("تحويل المتجر للعربية")}
+              title={lang === 'ar' ? 'English' : t("العربية")}
+              className="flex h-9 shrink-0 items-center justify-center rounded-xl border border-[#0066FF]/45 px-2.5 text-[11px] font-black text-[#0066FF] transition hover:bg-[#0066FF]/10"
+            >
+              {lang === 'ar' ? 'EN' : t("عربي")}
+            </button>
+            <button onClick={() => setSearchOpen((v) => !v)} aria-label={t("بحث")} className="flex h-11 w-11 items-center justify-center rounded-xl text-[#0066FF] md:hidden">
               <Search className="h-5 w-5" />
             </button>
-            <button onClick={() => setActivePage('account')} aria-label="تسجيل الدخول" className={`flex h-11 w-11 items-center justify-center gap-1.5 rounded-xl text-[#0066FF] transition hover:bg-[#0066FF]/10 sm:w-auto sm:justify-start sm:px-2 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
+            <button onClick={() => setActivePage('account')} aria-label={t("تسجيل الدخول")} className={`flex h-11 w-11 items-center justify-center gap-1.5 rounded-xl text-[#0066FF] transition hover:bg-[#0066FF]/10 sm:w-auto sm:justify-start sm:px-2 ${activePage === 'account' ? 'bg-[#0066FF]/10' : ''}`}>
               <User className="h-5 w-5" />
-              <span className="hidden text-[11px] font-black sm:inline">{customerUser ? 'حسابي' : 'تسجيل الدخول'}</span>
+              <span className="hidden text-[11px] font-black sm:inline">{customerUser ? t("حسابي") : t("تسجيل الدخول")}</span>
             </button>
-            <button onClick={() => setIsCartOpen(true)} aria-label="سلة المشتريات" className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[#0066FF]">
+            <button onClick={() => setIsCartOpen(true)} aria-label={t("سلة المشتريات")} className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[#0066FF]">
               <ShoppingBag className="h-5 w-5" />
               {totalCartCount > 0 && (
                 <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0066FF] px-1 text-[10px] font-black text-white">{totalCartCount}</span>
@@ -1261,16 +1285,16 @@ export default function App() {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث عن منتج..."
+                placeholder={t("ابحث عن منتج...")}
                 className={`h-9 w-full rounded-xl border border-[#0066FF]/35 pr-9 pl-9 text-xs outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F] placeholder-[#5A7194]' : 'bg-[#0A192F]/70 text-white placeholder-[#A0AEC0]'}`}
               />
-              <button onClick={() => { setSearchQuery(''); setSearchOpen(false); }} aria-label="إغلاق البحث" className="absolute top-1/2 left-2 -translate-y-1/2 p-1 text-[#A0AEC0]">
+              <button onClick={() => { setSearchQuery(''); setSearchOpen(false); }} aria-label={t("إغلاق البحث")} className="absolute top-1/2 left-2 -translate-y-1/2 p-1 text-[#A0AEC0]">
                 <X className="h-4 w-4" />
               </button>
               {searchQuery.trim() && (
                 <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-2xl border border-[#0066FF]/30 bg-[#0A192F] text-white shadow-2xl">
                   {searchSuggestions.length === 0 ? (
-                    <div className="px-4 py-3 text-xs font-bold text-[#A0AEC0]">مفيش نتائج مطابقة</div>
+                    <div className="px-4 py-3 text-xs font-bold text-[#A0AEC0]">{t("مفيش نتائج مطابقة")}</div>
                   ) : searchSuggestions.map((p) => (
                     <button
                       key={p.id}
@@ -1281,12 +1305,12 @@ export default function App() {
                         ? <img src={p.images[0]} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
                         : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-white/5"><ImageIcon className="h-4 w-4 text-[#0066FF]/50" /></span>}
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-extrabold">{p.title}</span>
+                        <span className="block truncate text-xs font-extrabold">{pick(p.title, p.titleEn)}</span>
                         <span className="block text-[10px] font-bold text-[#A0AEC0]">{formatEGP(p.basePrice)}</span>
                       </span>
                     </button>
                   ))}
-                  <button onClick={() => { setSearchOpen(false); setActivePage('shop'); }} className="block w-full px-3 py-2.5 text-center text-[11px] font-black text-[#0066FF]">شوف كل النتائج ←</button>
+                  <button onClick={() => { setSearchOpen(false); setActivePage('shop'); }} className="block w-full px-3 py-2.5 text-center text-[11px] font-black text-[#0066FF]">{t("شوف كل النتائج ←")}</button>
                 </div>
               )}
             </div>
@@ -1296,7 +1320,7 @@ export default function App() {
 
       {/* شريط الأقسام الأفقي على الموبايل - تحت الهيدر مباشرة */}
       {activePage === 'home' && (store.categories || PRODUCT_CATEGORIES).length > 0 && (
-        <div dir="rtl" className="md:hidden">
+        <div dir={dirAttr()} className="md:hidden">
           <div className="rm-row flex snap-x snap-mandatory items-start gap-2.5 overflow-x-auto px-3 pb-2 pt-2.5 [scroll-padding-inline:12px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {(store.categories || PRODUCT_CATEGORIES).map((category) => {
               const catImage = category.image || DEFAULT_CATEGORY_IMAGES[category.id] || '';
@@ -1308,10 +1332,10 @@ export default function App() {
                 >
                   <span className="relative block h-[62px] w-[84px] overflow-hidden rounded-2xl border border-white/10 bg-[#0A192F]">
                     {catImage
-                      ? <img src={catImage} alt={category.name} decoding="async" className="h-full w-full object-cover object-center" />
+                      ? <img src={catImage} alt={t(category.name)} decoding="async" className="h-full w-full object-cover object-center" />
                       : <span className="grid h-full w-full place-items-center text-lg">{category.icon || '🏷️'}</span>}
                   </span>
-                  <span className="line-clamp-2 min-h-[26px] w-full text-center text-[10px] font-black leading-[13px]">{category.name}</span>
+                  <span className="line-clamp-2 min-h-[26px] w-full text-center text-[10px] font-black leading-[13px]">{pick(t(category.name), category.nameEn)}</span>
                 </button>
               );
             })}
@@ -1321,29 +1345,39 @@ export default function App() {
 
 
       {menuOpen && (
-        <div className="fixed inset-0 z-[180]" dir="rtl">
+        <div className="fixed inset-0 z-[180]" dir={dirAttr()}>
           <div className="absolute inset-0 bg-black/60" onClick={() => setMenuOpen(false)} />
           <nav className={`absolute right-0 top-0 flex h-full w-72 max-w-[85vw] flex-col gap-1 overflow-y-auto border-l border-[#0066FF]/30 p-4 ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}>
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-black text-[#0066FF]">القائمة</span>
-              <button onClick={() => setMenuOpen(false)} aria-label="إغلاق" className="rounded-lg p-2 text-[#0066FF]"><X className="h-5 w-5" /></button>
+              <span className="text-sm font-black text-[#0066FF]">{t("القائمة")}</span>
+              <button onClick={() => setMenuOpen(false)} aria-label={t("إغلاق")} className="rounded-lg p-2 text-[#0066FF]"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl border border-[#0066FF]/30 p-1">
+              <button
+                onClick={() => applyLang('ar')}
+                className={`rounded-lg py-2 text-xs font-black transition ${lang === 'ar' ? 'bg-[#0066FF] text-white' : 'text-[#0066FF]'}`}
+              >{t("العربية")}</button>
+              <button
+                onClick={() => applyLang('en')}
+                className={`rounded-lg py-2 text-xs font-black transition ${lang === 'en' ? 'bg-[#0066FF] text-white' : 'text-[#0066FF]'}`}
+              >English</button>
             </div>
             {[
-              { label: 'الرئيسية', go: () => setActivePage('home') },
-              { label: 'المتجر', go: () => { setFilterCategory('all'); setFilterDiscountOnly(false); setActivePage('shop'); } },
-              { label: 'طلباتي وتقييمي', go: () => setActivePage('account') },
+              { label: t("الرئيسية"), go: () => setActivePage('home') },
+              { label: t("المتجر"), go: () => { setFilterCategory('all'); setFilterDiscountOnly(false); setActivePage('shop'); } },
+              { label: t("طلباتي وتقييمي"), go: () => setActivePage('account') },
             ].map((it) => (
               <button key={it.label} onClick={() => { it.go(); setMenuOpen(false); }} className="rounded-xl px-3 py-3 text-right text-sm font-extrabold hover:bg-[#0066FF]/15">{it.label}</button>
             ))}
-            <div className="mt-2 px-3 text-[11px] font-black text-[#A0AEC0]">الأقسام</div>
+            <div className="mt-2 px-3 text-[11px] font-black text-[#A0AEC0]">{t("الأقسام")}</div>
             {(store.categories || []).map((c) => (
-              <button key={c.id} onClick={() => { setFilterSport('all'); setSearchQuery(''); setFilterCategory(c.id); setFilterDiscountOnly(false); setActivePage('category-' + c.id); setMenuOpen(false); }} className="rounded-xl px-3 py-2.5 text-right text-sm font-bold hover:bg-[#0066FF]/15">{c.name}</button>
+              <button key={c.id} onClick={() => { setFilterSport('all'); setSearchQuery(''); setFilterCategory(c.id); setFilterDiscountOnly(false); setActivePage('category-' + c.id); setMenuOpen(false); }} className="rounded-xl px-3 py-2.5 text-right text-sm font-bold hover:bg-[#0066FF]/15">{pick(t(c.name), c.nameEn)}</button>
             ))}
             <div className="mt-2 border-t border-[#0066FF]/20 pt-2" />
             
             {!HIDE_PUBLIC_ADMIN && (adminSession?.access_token || activePage === 'admin') && (
               <button onClick={() => { setActivePage('admin'); setMenuOpen(false); }} className="mt-1 flex items-center gap-2 rounded-xl bg-[#0066FF] px-3 py-3 text-right text-sm font-black text-white">
-                <Shield className="h-4 w-4" /> الإدارة{lowStockAlerts.length > 0 ? ` (${lowStockAlerts.length})` : ''}
+                <Shield className="h-4 w-4" />  {t("الإدارة")}{lowStockAlerts.length > 0 ? ` (${lowStockAlerts.length})` : ''}
               </button>
             )}
           </nav>
@@ -1354,9 +1388,9 @@ export default function App() {
           محتوى الصفحات
       ==================================================================== */}
       {ADMIN_MODE && (
-        <div dir="rtl" className="sticky top-0 z-40 flex items-center justify-between border-b border-white/10 bg-[#0A192F] px-4 py-3 text-white">
-          <span className="text-sm font-black text-[#0066FF]">لوحة إدارة ريمونتادا</span>
-          <a href="https://remontada-sportswear.vercel.app" className="text-xs font-bold text-[#A0AEC0]">فتح المتجر ←</a>
+        <div dir={dirAttr()} className="sticky top-0 z-40 flex items-center justify-between border-b border-white/10 bg-[#0A192F] px-4 py-3 text-white">
+          <span className="text-sm font-black text-[#0066FF]">{t("لوحة إدارة ريمونتادا")}</span>
+          <a href="https://remontada-sportswear.vercel.app" className="text-xs font-bold text-[#A0AEC0]">{t("فتح المتجر ←")}</a>
         </div>
       )}
       <main>
@@ -1491,10 +1525,10 @@ export default function App() {
         <section className={`mt-10 w-full border-t ${isLight ? 'border-slate-200 bg-white text-[#101a2c]' : 'border-white/10 bg-[#0B1930] text-white'}`}>
           <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-slate-300/70 px-3 py-5 sm:grid-cols-4">
             {[
-              { icon: <Shield className="h-7 w-7" />, title: 'منتجات أصلية', detail: 'اختيارات بجودة مميزة' },
-              { icon: <CheckCircle2 className="h-7 w-7" />, title: 'استبدال سهل', detail: 'خدمة ما بعد البيع' },
-              { icon: <CreditCard className="h-7 w-7" />, title: 'طرق دفع متعددة', detail: 'اختيارات دفع مرنة' },
-              { icon: <Truck className="h-7 w-7" />, title: 'شحن لكل مصر', detail: 'توصيل للمحافظات' },
+              { icon: <Shield className="h-7 w-7" />, title: t("منتجات أصلية"), detail: t("اختيارات بجودة مميزة") },
+              { icon: <CheckCircle2 className="h-7 w-7" />, title: t("استبدال سهل"), detail: t("خدمة ما بعد البيع") },
+              { icon: <CreditCard className="h-7 w-7" />, title: t("طرق دفع متعددة"), detail: t("اختيارات دفع مرنة") },
+              { icon: <Truck className="h-7 w-7" />, title: t("شحن لكل مصر"), detail: t("توصيل للمحافظات") },
             ].map((item) => (
               <div key={item.title} className="flex items-center justify-center gap-3 px-2 py-2 sm:py-3">
                 <span className="text-[#087cf0]">{item.icon}</span>
@@ -1522,21 +1556,21 @@ export default function App() {
           <div className="text-center">
             {waDigits ? (
               <>
-                <small className={`block text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>اطلب أو اسأل على واتساب</small>
+                <small className={`block text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>{t("اطلب أو اسأل على واتساب")}</small>
                 <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" dir="ltr" className="mt-1 block text-2xl font-black text-[#0066FF]">{waDigits}</a>
               </>
             ) : (
-              <small className={`block text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>خدمة العملاء على واتساب قريبًا</small>
+              <small className={`block text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>{t("خدمة العملاء على واتساب قريبًا")}</small>
             )}
           </div>
           <div className="flex flex-col items-center gap-2.5 text-xs font-bold md:items-end">
-            <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">تتبع طلبك</button>
-            <button onClick={() => setActivePage('support')} className="text-[#0066FF] hover:underline">الأسئلة الشائعة والسياسات</button>
+            <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">{t("تتبع طلبك")}</button>
+            <button onClick={() => setActivePage('support')} className="text-[#0066FF] hover:underline">{t("الأسئلة الشائعة والسياسات")}</button>
             <div className="mt-1 flex items-center gap-2">
             {[
-              { key: 'facebookUrl', label: 'فيسبوك', icon: <path d="M14 9h3V6h-3c-2.2 0-4 1.8-4 4v2H8v3h2v6h3v-6h2.6l.4-3H13v-2c0-.6.4-1 1-1Z" /> },
-              { key: 'instagramUrl', label: 'إنستجرام', icon: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="12" cy="12" r="3.9" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="17" cy="7" r="1.1" /></> },
-              { key: 'tiktokUrl', label: 'تيك توك', icon: <path d="M16.7 3h-2.6v11.6a2.5 2.5 0 1 1-2.5-2.5c.2 0 .4 0 .6.1V9.4a5.3 5.3 0 1 0 4.5 5.2V8.5a5.2 5.2 0 0 0 3 1V6.8a2.9 2.9 0 0 1-3-2.9V3Z" /> },
+              { key: 'facebookUrl', label: t("فيسبوك"), icon: <path d="M14 9h3V6h-3c-2.2 0-4 1.8-4 4v2H8v3h2v6h3v-6h2.6l.4-3H13v-2c0-.6.4-1 1-1Z" /> },
+              { key: 'instagramUrl', label: t("إنستجرام"), icon: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="12" cy="12" r="3.9" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="17" cy="7" r="1.1" /></> },
+              { key: 'tiktokUrl', label: t("تيك توك"), icon: <path d="M16.7 3h-2.6v11.6a2.5 2.5 0 1 1-2.5-2.5c.2 0 .4 0 .6.1V9.4a5.3 5.3 0 1 0 4.5 5.2V8.5a5.2 5.2 0 0 0 3 1V6.8a2.9 2.9 0 0 1-3-2.9V3Z" /> },
             ].map((social) => (store.settings[social.key] ? (
               <a key={social.key} href={store.settings[social.key]} target="_blank" rel="noreferrer" aria-label={social.label}
                 className="rm-tap flex h-9 w-9 items-center justify-center rounded-full border border-[#0066FF]/40 bg-[#0066FF]/10 text-[#0066FF] transition hover:-translate-y-0.5 hover:bg-[#0066FF] hover:text-white">
@@ -1547,8 +1581,7 @@ export default function App() {
           </div>
         </div>
         <div className={`border-t py-4 text-center text-[11px] ${isLight ? 'border-slate-200 text-slate-500' : 'border-white/10 text-[#8da2d1]'}`}>
-          © {new Date().getFullYear()} REMONTADA SPORTSWEAR — كل الحقوق محفوظة
-        </div>
+          © {new Date().getFullYear()}  {t("REMONTADA SPORTSWEAR — كل الحقوق محفوظة")} </div>
       </footer>
 
       {/* نافذة تفاصيل المنتج */}
@@ -1585,7 +1618,7 @@ export default function App() {
           onOrderCreated={(newOrd) => {
             setIsCartOpen(false);
             setReceiptOrder(newOrd);
-            notify(`تم تأكيد الطلب بنجاح — رقم الطلب ${newOrd.orderNumber}`);
+            notify(t("تم تأكيد الطلب بنجاح — رقم الطلب {0}", newOrd.orderNumber));
           }}
           notify={notify}
         />
@@ -1640,7 +1673,7 @@ function HomeView({
   // كل صورة هنا مرتبطة مباشرة بالقسم الذي تصفه، دون صور جيم أو جري عشوائية.
   const categoryTiles = (store.categories || []).map((c) => ({
     id: c.id,
-    title: c.name,
+    title: pick(t(c.name), c.nameEn),
     image: c.image || DEFAULT_CATEGORY_IMAGES[c.id] || '',
     icon: c.icon || '🏷️',
   }));
@@ -1658,9 +1691,9 @@ function HomeView({
   const goCategory = (id) => onSelectCategory(id);
 
   return (
-    <div dir="rtl" className={`flex min-h-screen flex-col overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
+    <div dir={dirAttr()} className={`flex min-h-screen flex-col overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
       {sectionOn('categories') && (
-      <section id="categories-strip" aria-label="الأقسام" style={sectionOrder('categories')} className={`rm-reveal hidden ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-3 pb-3 md:block`}>
+      <section id="categories-strip" aria-label={t("الأقسام")} style={sectionOrder('categories')} className={`rm-reveal hidden ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-3 pb-3 md:block`}>
         <div className={`mx-auto grid max-w-7xl grid-cols-2 gap-2 sm:grid-cols-3 ${categoryTiles.length >= 6 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
           {categoryTiles.map((tile, i) => (
             <button
@@ -1688,7 +1721,7 @@ function HomeView({
       <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className="relative isolate overflow-hidden md:min-h-[470px] lg:min-h-[520px]">
         <picture key={activeSlide.image}>
           {activeSlide.imageMobile && <source media="(max-width: 767px)" srcSet={activeSlide.imageMobile} />}
-          <img src={activeSlide.image} alt={`واجهة ريمونتادا الرياضية - ${activeSlide.title}`} className="block h-auto w-full object-contain brightness-110 saturate-110 contrast-110 transition-opacity duration-700 md:absolute md:inset-0 md:-z-20 md:h-full md:w-full md:object-cover" />
+          <img src={activeSlide.image} alt={t("واجهة ريمونتادا الرياضية - {0}", activeSlide.title)} className="block h-auto w-full object-contain brightness-110 saturate-110 contrast-110 transition-opacity duration-700 md:absolute md:inset-0 md:-z-20 md:h-full md:w-full md:object-cover" />
         </picture>
         <div className="absolute inset-0 -z-10 hidden bg-gradient-to-l from-[#061026]/80 via-[#061026]/40 to-transparent md:block" />
         <div className="mx-auto flex max-w-7xl items-center px-5 py-7 md:absolute md:inset-0 md:min-h-[470px] md:py-14 lg:min-h-[520px]">
@@ -1698,24 +1731,24 @@ function HomeView({
             </div>
             {activeSlide.title && (
               <h1 className="break-words text-[26px] font-black leading-snug text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-5xl md:text-6xl lg:text-7xl" style={{fontFamily:"'Chakra Petch','Cairo',sans-serif"}}>
-                {activeSlide.title}
+                {pick(activeSlide.title, activeSlide.titleEn)}
               </h1>
             )}
-            {activeSlide.subtitle && <p className="mt-4 max-w-xl text-base font-bold leading-8 text-white/90 sm:text-xl">{activeSlide.subtitle}</p>}
+            {activeSlide.subtitle && <p className="mt-4 max-w-xl text-base font-bold leading-8 text-white/90 sm:text-xl">{pick(activeSlide.subtitle, activeSlide.subtitleEn)}</p>}
             <button onClick={() => goCategory(activeSlide.category)} className={`${activeSlide.title ? '' : 'md:hidden '}${activeSlide.cta === 'SHOP NOW' ? 'mt-4 inline-flex items-center gap-2 rounded-lg border border-white/70 bg-[#061026]/65 px-4 py-2 text-xs font-extrabold tracking-wider text-white shadow-md backdrop-blur-sm transition hover:bg-[#087cf0]/90 md:absolute md:bottom-16 md:left-1/2 md:z-10 md:-translate-x-1/2 md:whitespace-nowrap md:hover:scale-105' : 'mt-8 inline-flex items-center gap-3 rounded-xl bg-[#087cf0] px-7 py-4 text-sm font-black text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-1 hover:bg-[#1592ff]'}}`}>
-              <ShoppingBag className={activeSlide.cta === 'SHOP NOW' ? 'h-3.5 w-3.5' : 'h-5 w-5'} /> {activeSlide.cta === 'SHOP NOW' ? 'تسوّق الآن' : activeSlide.cta} <span aria-hidden="true">←</span>
+              <ShoppingBag className={activeSlide.cta === 'SHOP NOW' ? 'h-3.5 w-3.5' : 'h-5 w-5'} /> {activeSlide.cta === 'SHOP NOW' ? t("تسوّق الآن") : pick(activeSlide.cta, activeSlide.ctaEn)} <span aria-hidden="true">←</span>
             </button>
           </div>
         </div>
         <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-[#061026]/55 px-1.5 backdrop-blur-sm sm:bottom-4">
           {heroSlides.map((slide, index) => (
-            <button key={slide.title} aria-label={`الشريحة ${index + 1}`} onClick={() => setHeroIndex(index)} className="flex h-11 items-center px-1.5 md:h-9">
+            <button key={slide.title} aria-label={t("الشريحة {0}", index + 1)} onClick={() => setHeroIndex(index)} className="flex h-11 items-center px-1.5 md:h-9">
               <span className={`block h-3 rounded-full transition-all md:h-2.5 ${heroIndex === index ? 'w-10 bg-sky-400 md:w-9' : 'w-3 bg-white/60 md:w-2.5'}`} />
             </button>
           ))}
         </div>
-        <button aria-label="الشريحة السابقة" onClick={() => setHeroIndex((heroIndex + heroSlides.length - 1) % heroSlides.length)} className="absolute left-3 top-1/2 flex items-center gap-2 rounded-full border border-white/25 bg-[#061026]/75 px-3 py-2.5 text-xs font-black text-white shadow-xl backdrop-blur-md transition hover:-translate-x-1 hover:border-sky-300 hover:bg-blue-700 sm:left-6 sm:px-4"><span className="text-xl leading-none">‹</span><span className="hidden sm:inline">السابق</span></button>
-        <button aria-label="الشريحة التالية" onClick={() => setHeroIndex((heroIndex + 1) % heroSlides.length)} className="absolute right-3 top-1/2 flex items-center gap-2 rounded-full border border-white/25 bg-[#061026]/75 px-3 py-2.5 text-xs font-black text-white shadow-xl backdrop-blur-md transition hover:translate-x-1 hover:border-sky-300 hover:bg-blue-700 sm:right-6 sm:px-4"><span className="hidden sm:inline">التالي</span><span className="text-xl leading-none">›</span></button>
+        <button aria-label={t("الشريحة السابقة")} onClick={() => setHeroIndex((heroIndex + heroSlides.length - 1) % heroSlides.length)} className="absolute left-3 top-1/2 flex items-center gap-2 rounded-full border border-white/25 bg-[#061026]/75 px-3 py-2.5 text-xs font-black text-white shadow-xl backdrop-blur-md transition hover:-translate-x-1 hover:border-sky-300 hover:bg-blue-700 sm:left-6 sm:px-4"><span className="text-xl leading-none">‹</span><span className="hidden sm:inline">{t("السابق")}</span></button>
+        <button aria-label={t("الشريحة التالية")} onClick={() => setHeroIndex((heroIndex + 1) % heroSlides.length)} className="absolute right-3 top-1/2 flex items-center gap-2 rounded-full border border-white/25 bg-[#061026]/75 px-3 py-2.5 text-xs font-black text-white shadow-xl backdrop-blur-md transition hover:translate-x-1 hover:border-sky-300 hover:bg-blue-700 sm:right-6 sm:px-4"><span className="hidden sm:inline">{t("التالي")}</span><span className="text-xl leading-none">›</span></button>
       </section>
 
 
@@ -1755,9 +1788,9 @@ function HomeView({
       {sectionOn('promotions') && activePromotions.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-10">
           <div className="rounded-3xl border border-sky-500/30 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
-            <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-black tracking-widest text-sky-300">LIMITED OFFERS</p><h2 className="mt-1 text-xl font-black text-white sm:text-2xl">العروض الحالية</h2></div><button onClick={() => goCategory('offers')} className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-black text-white">كل العروض</button></div>
+            <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-black tracking-widest text-sky-300">LIMITED OFFERS</p><h2 className="mt-1 text-xl font-black text-white sm:text-2xl">{t("العروض الحالية")}</h2></div><button onClick={() => goCategory('offers')} className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-black text-white">{t("كل العروض")}</button></div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {activePromotions.slice(0,3).map((promo) => <button key={promo.id} onClick={() => goCategory('offers')} className="rounded-xl border border-white/15 bg-white/5 p-4 text-right transition hover:bg-white/10"><strong className="block text-sm text-white">{promo.title}</strong><span className="mt-2 block text-xs text-sky-200">خصم {promo.discountType === 'percentage' ? `${promo.discountValue}%` : formatEGP(promo.discountValue)}</span></button>)}
+              {activePromotions.slice(0,3).map((promo) => <button key={promo.id} onClick={() => goCategory('offers')} className="rounded-xl border border-white/15 bg-white/5 p-4 text-right transition hover:bg-white/10"><strong className="block text-sm text-white">{promo.title}</strong><span className="mt-2 block text-xs text-sky-200">{t("خصم {0}", promo.discountType === 'percentage' ? `${promo.discountValue}%` : formatEGP(promo.discountValue))}</span></button>)}
             </div>
           </div>
         </section>
@@ -1770,12 +1803,12 @@ function HomeView({
         if (recentProducts.length === 0) return null;
         return (
           <section style={sectionOrder('recent')} className="mx-auto max-w-7xl px-4 pb-10">
-            <div className="mb-4"><p className="text-xs font-black text-sky-500">من آخر زيارة</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.recent || 'شفتها مؤخرًا'}</h2></div>
+            <div className="mb-4"><p className="text-xs font-black text-sky-500">{t("من آخر زيارة")}</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.recent || t("شفتها مؤخرًا")}</h2></div>
             <div className="flex gap-3 overflow-x-auto pb-2">
               {recentProducts.map((p) => (
                 <button key={p.id} onClick={() => onOpenProduct(p)} className={`w-36 shrink-0 overflow-hidden rounded-2xl border border-[#0066FF]/30 text-right transition hover:border-[#0066FF] ${isLight ? 'bg-white' : 'bg-[#0A192F]/85'}`}>
-                  {p.images?.[0] ? <img loading="lazy" decoding="async" src={p.images[0]} alt={p.title} className="h-28 w-full object-cover" /> : <div className="flex h-28 w-full items-center justify-center text-[#0066FF]/40"><ImageIcon className="h-6 w-6" /></div>}
-                  <div className="p-2.5"><div className="truncate text-[11px] font-extrabold">{p.title}</div><div className="mt-0.5 text-[11px] font-black text-[#0066FF]">{formatEGP(p.basePrice)}</div></div>
+                  {p.images?.[0] ? <img loading="lazy" decoding="async" src={p.images[0]} alt={pick(p.title, p.titleEn)} className="h-28 w-full object-cover" /> : <div className="flex h-28 w-full items-center justify-center text-[#0066FF]/40"><ImageIcon className="h-6 w-6" /></div>}
+                  <div className="p-2.5"><div className="truncate text-[11px] font-extrabold">{pick(p.title, p.titleEn)}</div><div className="mt-0.5 text-[11px] font-black text-[#0066FF]">{formatEGP(p.basePrice)}</div></div>
                 </button>
               ))}
             </div>
@@ -1790,7 +1823,7 @@ function HomeView({
         if (bestProducts.length === 0) return null;
         return (
           <section style={sectionOrder('bestsellers')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
-            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black text-sky-500">اختيار العملاء</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.bestsellers || 'الأكثر مبيعاً'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+            <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black text-sky-500">{t("اختيار العملاء")}</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.bestsellers || t("الأكثر مبيعاً")}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button></div>
             <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
               {bestProducts.map((product) => (
                 <div key={product.id} className="w-[68vw] max-w-[270px] shrink-0 snap-start sm:w-auto sm:max-w-none"><ProductCard key={product.id} product={product} promotions={store.promotions} reviews={store.reviews} isLight={isLight}
@@ -1805,9 +1838,9 @@ function HomeView({
 
       {sectionOn('latest') && (
       <section style={sectionOrder('latest')} className={`rm-reveal mx-auto max-w-7xl px-4 pb-14 `}>
-        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black text-sky-500">وصل حديثًا</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.latest || 'أحدث المنتجات'}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">تسوق الكل ←</button></div>
+        <div className="mb-6 flex items-end justify-between gap-4"><div><p className="text-xs font-black text-sky-500">{t("وصل حديثًا")}</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.latest || t("أحدث المنتجات")}</h2><div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" /></div><button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button></div>
         {visibleProducts.length === 0 ? (
-          <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">لا توجد منتجات حالياً</h3><p className={`mt-2 text-xs ${mutedClass}`}>القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.</p></div>
+          <div className={`rounded-2xl border border-dashed p-8 text-center ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}><Package className="mx-auto mb-3 h-9 w-9 text-sky-500" /><h3 className="font-black">{t("لا توجد منتجات حالياً")}</h3><p className={`mt-2 text-xs ${mutedClass}`}>{t("القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.")}</p></div>
         ) : (
           <div className="rm-row flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible lg:grid-cols-4">
             {visibleProducts.slice(0,10).map((product) => (
@@ -1824,15 +1857,15 @@ function HomeView({
       {sectionOn('howto') && (
       <section style={sectionOrder('howto')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
         <div className="mb-5">
-          <p className="text-xs font-black text-sky-500">خطوات الطلب</p>
-          <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.howto || 'اطلب في 3 خطوات'}</h2>
+          <p className="text-xs font-black text-sky-500">{t("خطوات الطلب")}</p>
+          <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.howto || t("اطلب في 3 خطوات")}</h2>
           <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           {[
-            { icon: <ShoppingBag className="h-6 w-6" />, title: 'اختار منتجك', detail: 'ضيفه للسلة واختار المقاس' },
-            { icon: <CreditCard className="h-6 w-6" />, title: 'أكد الأوردر', detail: 'اكتب اسمك وعنوانك' },
-            { icon: <Truck className="h-6 w-6" />, title: 'استلم', detail: 'الدفع عند الاستلام' },
+            { icon: <ShoppingBag className="h-6 w-6" />, title: t("اختار منتجك"), detail: t("ضيفه للسلة واختار المقاس") },
+            { icon: <CreditCard className="h-6 w-6" />, title: t("أكد الأوردر"), detail: t("اكتب اسمك وعنوانك") },
+            { icon: <Truck className="h-6 w-6" />, title: t("استلم"), detail: t("الدفع عند الاستلام") },
           ].map((step) => (
             <div key={step.title} className={`rounded-2xl border p-4 ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0A192F]/60'}`}>
               <span className="text-[#0066FF]">{step.icon}</span>
@@ -1918,6 +1951,10 @@ function ProductCard({
   const ratingStats = getProductRatingStats(product.id, reviews);
   const totalStock = product.variants.reduce((sum, v) => sum + Number(v.stockQty || 0), 0);
   const isNew = product.createdAt && (Date.now() - new Date(product.createdAt).getTime()) < 14 * 24 * 60 * 60 * 1000;
+  // السعر المشطوب: السعر قبل الخصم اللي صاحب المتجر كتبه، أو سعر المنتج الأصلي لو فيه عرض ساري
+  const compareAt = Math.max(Number(product.oldPrice) || 0, pricing.hasDiscount ? Number(product.basePrice) : 0);
+  const strikePrice = compareAt > pricing.finalPrice ? compareAt : 0;
+  const offPercent = strikePrice > 0 ? Math.round(((strikePrice - pricing.finalPrice) / strikePrice) * 100) : 0;
 
   return (
     <div
@@ -1932,7 +1969,7 @@ function ProductCard({
           {product.images?.[0] ? (
             <img
               src={product.images[0]}
-              alt={product.title}
+              alt={pick(product.title, product.titleEn)}
               loading="lazy"
               decoding="async"
               className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
@@ -1940,38 +1977,36 @@ function ProductCard({
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center text-[#0066FF]/40">
               <ImageIcon className="h-10 w-10" />
-              <span className="mt-1 text-[10px]">بدون صورة</span>
+              <span className="mt-1 text-[10px]">{t("بدون صورة")}</span>
             </div>
           )}
 
           <div className="absolute top-3 right-3 flex flex-col gap-1.5">
             {totalStock > 0 && totalStock <= 5 && (
               <span className="rounded-lg border border-amber-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-amber-300">
-                باقي {totalStock} فقط!
+                 {t("باقي {0} فقط!", totalStock)}
               </span>
             )}
             {totalStock > 5 && (
               <span className="rounded-lg border border-emerald-400/40 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-bold text-emerald-300">
-                متاح {totalStock} قطعة
+                {t("متاح {0} قطعة", totalStock)}
               </span>
             )}
             {isNew && (
               <span className="rounded-lg border border-sky-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-sky-300">
-                جديد
+                {t("جديد")}
               </span>
             )}
             {isBestseller && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-[#0A192F]">
-                <Zap className="h-3 w-3" />
-                الأكثر مبيعًا
-              </span>
+                <Zap className="h-3 w-3" />{t("الأكثر مبيعًا")}</span>
             )}
-            {pricing.hasDiscount && (
+            {strikePrice > 0 && (
               <span
                 style={{ fontFamily: "'Chakra Petch', sans-serif" }}
                 className="rounded-lg bg-[#0066FF] px-2.5 py-1 text-[11px] font-black text-[#0A192F] shadow-[0_0_16px_rgba(0,212,255,0.75)]"
               >
-                خصم {pricing.discountPercent}%
+                {t("خصم {0}%", offPercent)}
               </span>
             )}
             {ratingStats.count > 0 && (
@@ -1981,9 +2016,7 @@ function ProductCard({
               </span>
             )}
             {totalStock === 0 && (
-              <span className="rounded-lg border border-white/30 bg-[#0A192F]/90 px-2.5 py-0.5 text-[11px] md:text-[10px] font-bold text-[#A0AEC0]">
-                نفد المخزون
-              </span>
+              <span className="rounded-lg border border-white/30 bg-[#0A192F]/90 px-2.5 py-0.5 text-[11px] md:text-[10px] font-bold text-[#A0AEC0]">{t("نفد المخزون")}</span>
             )}
           </div>
 
@@ -1998,7 +2031,7 @@ function ProductCard({
                   ? 'border-[#0066FF] bg-[#0066FF] text-[#0A192F]'
                   : 'border-[#0066FF]/30 bg-[#0A192F]/75 text-white hover:border-[#0066FF]'
               }`}
-              title="المفضلة"
+              title={t("المفضلة")}
             >
               <Heart className="h-3.5 w-3.5" />
             </button>
@@ -2008,7 +2041,7 @@ function ProductCard({
         <div className="px-3 pt-3 text-center">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#0066FF]">{product.brand || 'REMONTADA'}</div>
           <h3 onClick={onOpen} className="mt-1 cursor-pointer text-[15px] font-extrabold leading-tight hover:text-[#0066FF]">
-            {product.title}
+            {pick(product.title, product.titleEn)}
           </h3>
           <div className="mt-2 flex flex-wrap justify-center gap-1">
             {product.variants.map((v) => (
@@ -2032,8 +2065,8 @@ function ProductCard({
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="whitespace-nowrap text-base font-black text-[#0066FF]">
             {formatEGP(pricing.finalPrice)}
           </div>
-          {pricing.hasDiscount && (
-            <div className="text-[11px] line-through opacity-60">{formatEGP(product.basePrice)}</div>
+          {strikePrice > 0 && (
+            <div className="text-[11px] line-through opacity-60">{formatEGP(strikePrice)}</div>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -2042,12 +2075,12 @@ function ProductCard({
             onClick={onAddToCart}
             className="h-11 flex-1 whitespace-nowrap rounded-full bg-[#0066FF] text-xs font-black text-white transition hover:bg-[#1592ff] disabled:opacity-35"
           >
-            {totalStock === 0 ? 'غير متوفر' : 'أضف للسلة'}
+            {totalStock === 0 ? t("غير متوفر") : t("أضف للسلة")}
           </button>
           <button
             type="button"
             onClick={onOpen}
-            aria-label="تفاصيل المنتج"
+            aria-label={t("تفاصيل المنتج")}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#0066FF]/40 text-[#0066FF] transition hover:bg-[#0066FF] hover:text-white"
           >
             <Eye className="h-4 w-4" />
@@ -2064,17 +2097,17 @@ function ProductCard({
 
 function AdminBannersManager({ store, setStore, isLight, notify }) {
   const banners = Array.isArray(store.banners) ? store.banners : [];
-  const emptyDraft = { id: '', title: '', subtitle: '', image: '', cta: 'تسوق الآن', category: 'all' };
+  const emptyDraft = { id: '', title: '', subtitle: '', titleEn: '', subtitleEn: '', ctaEn: '', image: '', cta: t("تسوق الآن"), category: 'all' };
   const [draft, setDraft] = useState(emptyDraft);
   const setBanners = (next) => setStore((prev) => ({ ...prev, banners: next }));
   const card = `rounded-2xl border p-4 ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0A192F]/60'}`;
   const input = `w-full rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`;
   const save = () => {
-    if (!draft.image) { notify('ارفع صورة البانر الأول'); return; }
+    if (!draft.image) { notify(t("ارفع صورة البانر الأول")); return; }
     if (draft.id) setBanners(banners.map((b) => (b.id === draft.id ? { ...draft } : b)));
     else setBanners([...banners, { ...draft, id: `banner-${Date.now()}` }]);
     setDraft(emptyDraft);
-    notify('تم حفظ البانر');
+    notify(t("تم حفظ البانر"));
   };
   const move = (index, dir) => {
     const next = [...banners];
@@ -2086,18 +2119,19 @@ function AdminBannersManager({ store, setStore, isLight, notify }) {
   return (
     <div className="space-y-4">
       <div className={card}>
-        <h3 className="text-sm font-black text-[#0066FF]">{draft.id ? 'تعديل بانر' : 'إضافة بانر جديد'}</h3>
-        <p className={`mt-1 text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>
-          لو مفيش بانرات مضافة، الموقع بيعرض البانرات الافتراضية. أول ما تضيف بانر بيحل مكانهم.
-        </p>
+        <h3 className="text-sm font-black text-[#0066FF]">{draft.id ? t("تعديل بانر") : t("إضافة بانر جديد")}</h3>
+        <p className={`mt-1 text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{t("لو مفيش بانرات مضافة، الموقع بيعرض البانرات الافتراضية. أول ما تضيف بانر بيحل مكانهم.")}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <input className={input} placeholder="العنوان الرئيسي (اختياري)" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-          <input className={input} placeholder="العنوان الفرعي (اختياري)" value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} />
-          <input className={input} placeholder="نص الزرار (مثال: تسوق الآن)" value={draft.cta} onChange={(e) => setDraft({ ...draft, cta: e.target.value })} />
+          <input className={input} placeholder={t("العنوان الرئيسي (اختياري)")} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          <input className={input} placeholder={t("العنوان الفرعي (اختياري)")} value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} />
+          <input className={input} placeholder={t("نص الزرار (مثال: تسوق الآن)")} value={draft.cta} onChange={(e) => setDraft({ ...draft, cta: e.target.value })} />
+          <input className={input} dir="ltr" placeholder={t("العنوان بالإنجليزي (اختياري)")} value={draft.titleEn || ''} onChange={(e) => setDraft({ ...draft, titleEn: e.target.value })} />
+          <input className={input} dir="ltr" placeholder={t("العنوان الفرعي بالإنجليزي (اختياري)")} value={draft.subtitleEn || ''} onChange={(e) => setDraft({ ...draft, subtitleEn: e.target.value })} />
+          <input className={input} dir="ltr" placeholder={t("نص الزرار بالإنجليزي (اختياري)")} value={draft.ctaEn || ''} onChange={(e) => setDraft({ ...draft, ctaEn: e.target.value })} />
           <select className={input} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
-            <option value="all">الزرار يودي على: كل المنتجات</option>
+            <option value="all">{t("الزرار يودي على: كل المنتجات")}</option>
             {(store.categories || PRODUCT_CATEGORIES).map((c) => (
-              <option key={c.id} value={c.id}>الزرار يودي على: {c.name}</option>
+              <option key={c.id} value={c.id}>{t("الزرار يودي على:")} {pick(t(c.name), c.nameEn)}</option>
             ))}
           </select>
         </div>
@@ -2105,34 +2139,34 @@ function AdminBannersManager({ store, setStore, isLight, notify }) {
           <input type="file" accept="image/*" onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
-            try { setDraft((d) => ({ ...d, image: '' })); const url = await compressImageFile(f, 1400, 0.82); setDraft((d) => ({ ...d, image: url })); notify('تم رفع صورة البانر'); } catch { notify('تعذر قراءة الصورة'); }
+            try { setDraft((d) => ({ ...d, image: '' })); const url = await compressImageFile(f, 1400, 0.82); setDraft((d) => ({ ...d, image: url })); notify(t("تم رفع صورة البانر")); } catch { notify(t("تعذر قراءة الصورة")); }
           }} className="text-[11px]" />
           {draft.image && <img src={draft.image} alt="" className="h-14 w-24 rounded-lg object-cover" />}
         </div>
         <div className="mt-3 flex gap-2">
-          <button type="button" onClick={save} className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-white">{draft.id ? 'حفظ التعديل' : 'إضافة البانر'}</button>
-          {draft.id && <button type="button" onClick={() => setDraft(emptyDraft)} className="rounded-xl border border-[#0066FF]/40 px-4 py-2 text-xs font-black text-[#0066FF]">إلغاء</button>}
+          <button type="button" onClick={save} className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-white">{draft.id ? t("حفظ التعديل") : t("إضافة البانر")}</button>
+          {draft.id && <button type="button" onClick={() => setDraft(emptyDraft)} className="rounded-xl border border-[#0066FF]/40 px-4 py-2 text-xs font-black text-[#0066FF]">{t("إلغاء")}</button>}
         </div>
       </div>
 
       <div className={card}>
-        <h3 className="text-sm font-black text-[#0066FF]">البانرات الحالية ({banners.length})</h3>
+        <h3 className="text-sm font-black text-[#0066FF]">{t("البانرات الحالية (")}{banners.length})</h3>
         {banners.length === 0 ? (
-          <p className={`mt-2 text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>مفيش بانرات مضافة — الموقع شغال بالبانرات الافتراضية.</p>
+          <p className={`mt-2 text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{t("مفيش بانرات مضافة — الموقع شغال بالبانرات الافتراضية.")}</p>
         ) : (
           <div className="mt-3 space-y-2">
             {banners.map((b, i) => (
               <div key={b.id} className={`flex items-center gap-3 rounded-xl border p-2 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
                 <img src={b.image} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-extrabold">{b.title || '(بدون عنوان)'}</div>
+                  <div className="truncate text-xs font-extrabold">{b.title || t("(بدون عنوان)")}</div>
                   <div className={`truncate text-[11px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{b.subtitle || '—'}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button type="button" onClick={() => move(i, -1)} className="rounded-lg border border-[#0066FF]/30 px-2 py-1 text-[11px] font-black text-[#0066FF]">▲</button>
                   <button type="button" onClick={() => move(i, 1)} className="rounded-lg border border-[#0066FF]/30 px-2 py-1 text-[11px] font-black text-[#0066FF]">▼</button>
-                  <button type="button" onClick={() => setDraft({ ...b })} className="rounded-lg bg-[#0066FF] px-2 py-1 text-[11px] font-black text-white">تعديل</button>
-                  <button type="button" onClick={() => { setBanners(banners.filter((x) => x.id !== b.id)); notify('تم حذف البانر'); }} className="rounded-lg border border-red-400/50 px-2 py-1 text-[11px] font-black text-red-400">حذف</button>
+                  <button type="button" onClick={() => setDraft({ ...b })} className="rounded-lg bg-[#0066FF] px-2 py-1 text-[11px] font-black text-white">{t("تعديل")}</button>
+                  <button type="button" onClick={() => { setBanners(banners.filter((x) => x.id !== b.id)); notify(t("تم حذف البانر")); }} className="rounded-lg border border-red-400/50 px-2 py-1 text-[11px] font-black text-red-400">{t("حذف")}</button>
                 </div>
               </div>
             ))}
@@ -2184,9 +2218,9 @@ function ShopView({
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-2xl font-black sm:text-3xl">
-            {filterDiscountOnly ? 'العروض' : (filterCategory === 'all' ? 'كل المنتجات' : ((store.categories || PRODUCT_CATEGORIES).find((c) => c.id === filterCategory)?.name || 'القسم'))}
+            {filterDiscountOnly ? t("العروض") : (filterCategory === 'all' ? t("كل المنتجات") : ((store.categories || PRODUCT_CATEGORIES).find((c) => c.id === filterCategory)?.name || t("القسم")))}
           </h1>
-          <p className={`mt-1 text-xs font-bold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{products.length} منتج</p>
+          <p className={`mt-1 text-xs font-bold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{products.length}  {t("منتج")}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -2199,7 +2233,7 @@ function ShopView({
             }`}
           >
             <SlidersHorizontal className="h-4 w-4" />
-            <span>الفلاتر</span>
+            <span>{t("الفلاتر")}</span>
           </button>
           <select
             value={sortBy}
@@ -2208,10 +2242,10 @@ function ShopView({
               isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           >
-            <option value="newest">الأحدث</option>
-            <option value="top-rated">الأعلى تقييماً</option>
-            <option value="price-asc">السعر: الأقل أولاً</option>
-            <option value="price-desc">السعر: الأعلى أولاً</option>
+            <option value="newest">{t("الأحدث")}</option>
+            <option value="top-rated">{t("الأعلى تقييماً")}</option>
+            <option value="price-asc">{t("السعر: الأقل أولاً")}</option>
+            <option value="price-desc">{t("السعر: الأعلى أولاً")}</option>
           </select>
         </div>
       </div>
@@ -2223,12 +2257,12 @@ function ShopView({
           }`}
         >
           <div className="flex items-center justify-between gap-2 text-sm font-black text-[#0066FF]">
-            <span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />الفلاتر</span>
-            <button type="button" onClick={() => setFiltersOpen(false)} className="rounded-lg border border-[#0066FF]/40 px-2 py-1 text-[11px] font-extrabold lg:hidden">إغلاق</button>
+            <span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />{t("الفلاتر")}</span>
+            <button type="button" onClick={() => setFiltersOpen(false)} className="rounded-lg border border-[#0066FF]/40 px-2 py-1 text-[11px] font-extrabold lg:hidden">{t("إغلاق")}</button>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-bold">القسم</label>
+            <label className="mb-1.5 block text-xs font-bold">{t("القسم")}</label>
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
@@ -2236,15 +2270,15 @@ function ShopView({
                 isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
               }`}
             >
-              <option value="all">كل الأقسام</option>
+              <option value="all">{t("كل الأقسام")}</option>
               {(store.categories || PRODUCT_CATEGORIES).map((category) => (
-                <option key={category.id} value={category.id}>{category.name}</option>
+                <option key={category.id} value={category.id}>{pick(t(category.name), category.nameEn)}</option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-bold">الرياضة</label>
+            <label className="mb-1.5 block text-xs font-bold">{t("الرياضة")}</label>
             <select
               value={filterSport}
               onChange={(e) => setFilterSport(e.target.value)}
@@ -2252,15 +2286,15 @@ function ShopView({
                 isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
               }`}
             >
-              <option value="all">كل الرياضات</option>
+              <option value="all">{t("كل الرياضات")}</option>
               {store.sports.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                <option key={s.id} value={s.id}>{t(s.name)}</option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-bold">الفئة</label>
+            <label className="mb-1.5 block text-xs font-bold">{t("الفئة")}</label>
             <select
               value={filterGender}
               onChange={(e) => setFilterGender(e.target.value)}
@@ -2268,27 +2302,27 @@ function ShopView({
                 isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
               }`}
             >
-              <option value="all">الكل</option>
-              <option value="men">رجالي</option>
-              <option value="women">نسائي</option>
-              <option value="unisex">للجنسين</option>
-              <option value="kids">أطفال</option>
+              <option value="all">{t("الكل")}</option>
+              <option value="men">{t("رجالي")}</option>
+              <option value="women">{t("نسائي")}</option>
+              <option value="unisex">{t("للجنسين")}</option>
+              <option value="kids">{t("أطفال")}</option>
             </select>
           </div>
 
 
           <div>
-            <label className="mb-1.5 block text-xs font-bold">المقاس</label>
+            <label className="mb-1.5 block text-xs font-bold">{t("المقاس")}</label>
             <select value={filterSize} onChange={(e) => setFilterSize(e.target.value)} className={`w-full rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`}>
-              <option value="all">كل المقاسات</option>
+              <option value="all">{t("كل المقاسات")}</option>
               {availableSizes.map((size) => <option key={size} value={size}>{size}</option>)}
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-bold">السعر</label>
+            <label className="mb-1.5 block text-xs font-bold">{t("السعر")}</label>
             <div className="grid grid-cols-2 gap-2">
-              <input type="text" inputMode="decimal" data-num="num" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="من" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
-              <input type="text" inputMode="decimal" data-num="num" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="إلى" className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              <input type="text" inputMode="decimal" data-num="num" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder={t("من")} className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              <input type="text" inputMode="decimal" data-num="num" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder={t("إلى")} className={`min-w-0 w-full rounded-xl border border-[#0066FF]/35 px-2 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
             </div>
           </div>
           <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs font-bold">
@@ -2298,7 +2332,7 @@ function ShopView({
               onChange={(e) => setFilterDiscountOnly(e.target.checked)}
               className="accent-[#0066FF]"
             />
-            <span>المخفضة فقط</span>
+            <span>{t("المخفضة فقط")}</span>
           </label>
         </aside>
 
@@ -2311,13 +2345,13 @@ function ShopView({
               }`}
             >
               <Search className="mx-auto mb-3 h-12 w-12 text-[#0066FF]" />
-              <h3 className="text-lg font-black">مفيش نتائج مطابقة</h3>
-              <p className="mt-2 text-xs opacity-70">غيّر الفلاتر وجرب تاني.</p>
+              <h3 className="text-lg font-black">{t("مفيش نتائج مطابقة")}</h3>
+              <p className="mt-2 text-xs opacity-70">{t("غيّر الفلاتر وجرب تاني.")}</p>
               <button
                 onClick={onClearFilters}
                 className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-white"
               >
-                <span>مسح الفلاتر</span>
+                <span>{t("مسح الفلاتر")}</span>
               </button>
             </div>
           ) : products.length === 0 ? (
@@ -2327,8 +2361,8 @@ function ShopView({
               }`}
             >
               <Package className="mx-auto mb-3 h-12 w-12 text-[#0066FF]" />
-              <h3 className="text-lg font-black">لا توجد منتجات حالياً</h3>
-              <p className="mt-2 text-xs font-bold text-slate-400">القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.</p>
+              <h3 className="text-lg font-black">{t("لا توجد منتجات حالياً")}</h3>
+              <p className="mt-2 text-xs font-bold text-slate-400">{t("القسم ده بيتجهز — جرّب قسم تاني أو ارجع لنا قريب.")}</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-3">
@@ -2375,14 +2409,14 @@ function SizeChartTables() {
   return (
     <div className="mt-5 space-y-5 text-xs">
       <div>
-        <h3 className="mb-2 flex items-center gap-2 font-black text-[#0066FF]"><Shirt className="h-4 w-4" /> جدول مقاسات الملابس (سم)</h3>
+        <h3 className="mb-2 flex items-center gap-2 font-black text-[#0066FF]"><Shirt className="h-4 w-4" />  {t("جدول مقاسات الملابس (سم)")}</h3>
         <div className="overflow-hidden rounded-xl border border-[#0066FF]/30">
           <table className="w-full text-center">
             <thead>
               <tr className="bg-[#0066FF]/15 font-black text-[#0066FF]">
-                <th className="px-2 py-2">المقاس</th>
-                <th className="px-2 py-2">عرض الصدر</th>
-                <th className="px-2 py-2">محيط الوسط</th>
+                <th className="px-2 py-2">{t("المقاس")}</th>
+                <th className="px-2 py-2">{t("عرض الصدر")}</th>
+                <th className="px-2 py-2">{t("محيط الوسط")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2398,13 +2432,13 @@ function SizeChartTables() {
         </div>
       </div>
       <div>
-        <h3 className="mb-2 flex items-center gap-2 font-black text-[#0066FF]"><Footprints className="h-4 w-4" /> جدول مقاسات الأحذية (EU)</h3>
+        <h3 className="mb-2 flex items-center gap-2 font-black text-[#0066FF]"><Footprints className="h-4 w-4" />  {t("جدول مقاسات الأحذية (EU)")}</h3>
         <div className="overflow-hidden rounded-xl border border-[#0066FF]/30">
           <table className="w-full text-center">
             <thead>
               <tr className="bg-[#0066FF]/15 font-black text-[#0066FF]">
-                <th className="px-2 py-2">طول القدم حتى (سم)</th>
-                <th className="px-2 py-2">المقاس الأوروبي</th>
+                <th className="px-2 py-2">{t("طول القدم حتى (سم)")}</th>
+                <th className="px-2 py-2">{t("المقاس الأوروبي")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2418,8 +2452,7 @@ function SizeChartTables() {
           </table>
         </div>
         <p className="mt-2 text-[11px] leading-6 text-[#A0AEC0]">
-          القياسات استرشادية للقصة القياسية — لو بين مقاسين اختار الأكبر للراحة في التدريب.
-        </p>
+           {t("القياسات استرشادية للقصة القياسية — لو بين مقاسين اختار الأكبر للراحة في التدريب.")} </p>
       </div>
     </div>
   );
@@ -2446,10 +2479,9 @@ function SizeFinderModal({ onClose, notify }) {
           <div className="flex items-center gap-2 text-[#0066FF]">
             <Ruler className="h-5 w-5" />
             <h2 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-lg font-black">
-              حاسبة المقاس الذكية
-            </h2>
+               {t("حاسبة المقاس الذكية")} </h2>
           </div>
-          <button onClick={onClose} aria-label="إغلاق السلة" className="rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF]">
+          <button onClick={onClose} aria-label={t("إغلاق السلة")} className="rounded-xl border border-[#0066FF]/40 p-2 text-[#0066FF]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -2464,7 +2496,7 @@ function SizeFinderModal({ onClose, notify }) {
             }`}
           >
             <Shirt className="h-4 w-4" />
-            <span>الملابس الرياضية</span>
+            <span>{t("الملابس الرياضية")}</span>
           </button>
           <button
             type="button"
@@ -2474,7 +2506,7 @@ function SizeFinderModal({ onClose, notify }) {
             }`}
           >
             <Footprints className="h-4 w-4" />
-            <span>الأحذية الرياضية</span>
+            <span>{t("الأحذية الرياضية")}</span>
           </button>
           <button
             type="button"
@@ -2484,7 +2516,7 @@ function SizeFinderModal({ onClose, notify }) {
             }`}
           >
             <Ruler className="h-4 w-4" />
-            <span>جدول المقاسات</span>
+            <span>{t("جدول المقاسات")}</span>
           </button>
         </div>
 
@@ -2494,12 +2526,12 @@ function SizeFinderModal({ onClose, notify }) {
           <div className="mt-5 space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1.5 block font-bold text-[#0066FF]">الطول (سم)</label>
+                <label className="mb-1.5 block font-bold text-[#0066FF]">{t("الطول (سم)")}</label>
                 <input
                   type="text" inputMode="decimal" data-num="num"
                   min={100}
                   max={230}
-                  placeholder="مثال: 178"
+                  placeholder={t("مثال: 178")}
                   value={height}
                   onChange={(e) => setHeight(e.target.value)}
                   className="w-full rounded-xl border border-[#0066FF]/40 bg-[#0A192F] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#0066FF]"
@@ -2507,12 +2539,12 @@ function SizeFinderModal({ onClose, notify }) {
               </div>
 
               <div>
-                <label className="mb-1.5 block font-bold text-[#0066FF]">الوزن (كجم)</label>
+                <label className="mb-1.5 block font-bold text-[#0066FF]">{t("الوزن (كجم)")}</label>
                 <input
                   type="text" inputMode="decimal" data-num="num"
                   min={25}
                   max={200}
-                  placeholder="مثال: 76"
+                  placeholder={t("مثال: 76")}
                   value={weight}
                   onChange={(e) => setWeight(e.target.value)}
                   className="w-full rounded-xl border border-[#0066FF]/40 bg-[#0A192F] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#0066FF]"
@@ -2521,12 +2553,12 @@ function SizeFinderModal({ onClose, notify }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block font-bold text-[#0066FF]">نوع القصة المفضلة</label>
+              <label className="mb-1.5 block font-bold text-[#0066FF]">{t("نوع القصة المفضلة")}</label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'slim', label: 'ضيقة (Slim)' },
-                  { id: 'regular', label: 'قياسية (Regular)' },
-                  { id: 'oversized', label: 'واسعة (Oversized)' },
+                  { id: 'slim', label: t("ضيقة (Slim)") },
+                  { id: 'regular', label: t("قياسية (Regular)") },
+                  { id: 'oversized', label: t("واسعة (Oversized)") },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -2546,7 +2578,7 @@ function SizeFinderModal({ onClose, notify }) {
 
             {apparelRec ? (
               <div className="rounded-2xl border border-[#0066FF] bg-[#0A192F]/80 p-5 text-center shadow-[0_0_25px_rgba(0,212,255,0.3)]">
-                <div className="text-xs font-bold text-[#0066FF]">المقاس الأنسب للملابس الرياضية</div>
+                <div className="text-xs font-bold text-[#0066FF]">{t("المقاس الأنسب للملابس الرياضية")}</div>
                 <div
                   style={{ fontFamily: "'Chakra Petch', sans-serif" }}
                   className="my-2 text-4xl font-black text-white drop-shadow-[0_0_16px_rgba(0,212,255,0.8)]"
@@ -2554,38 +2586,36 @@ function SizeFinderModal({ onClose, notify }) {
                   {apparelRec.size}
                 </div>
                 <div className="flex justify-center gap-4 text-[11px] font-bold text-[#0066FF]">
-                  <span>محيط الصدر: {apparelRec.chestRange}</span>
+                  <span>{t("محيط الصدر:")} {apparelRec.chestRange}</span>
                   <span>|</span>
-                  <span>محيط الخصر: {apparelRec.waistRange}</span>
+                  <span>{t("محيط الخصر:")} {apparelRec.waistRange}</span>
                 </div>
                 <div className="mt-1.5 text-xs text-[#A0AEC0]">{apparelRec.note}</div>
                 <button
                   type="button"
                   onClick={() => {
-                    notify(`تم اعتماد مقاس الملابس (${apparelRec.size})`);
+                    notify(t("تم اعتماد مقاس الملابس ({0})", apparelRec.size));
                     onClose();
                   }}
                   className="mt-4 rounded-xl bg-[#0066FF] px-5 py-2 text-xs font-black text-[#0A192F]"
                 >
-                  اعتماد المقاس {apparelRec.size}
+                   {t("اعتماد المقاس")} {apparelRec.size}
                 </button>
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-[#0066FF]/30 bg-[#0A192F]/60 p-4 text-center text-[#A0AEC0]">
-                أدخل الطول والوزن ليظهر لك المقاس المناسب ومحيط الصدر والخصر تلقائياً.
-              </div>
+              <div className="rounded-2xl border border-dashed border-[#0066FF]/30 bg-[#0A192F]/60 p-4 text-center text-[#A0AEC0]">{t("أدخل الطول والوزن ليظهر لك المقاس المناسب ومحيط الصدر والخصر تلقائياً.")}</div>
             )}
           </div>
         ) : (
           <div className="mt-5 space-y-4 text-xs">
             <div>
-              <label className="mb-1.5 block font-bold text-[#0066FF]">طول القدم (سم)</label>
+              <label className="mb-1.5 block font-bold text-[#0066FF]">{t("طول القدم (سم)")}</label>
               <input
                 type="text" inputMode="decimal" data-num="num"
                 step="0.1"
                 min={18}
                 max={33}
-                placeholder="مثال: 26.5"
+                placeholder={t("مثال: 26.5")}
                 value={footCm}
                 onChange={(e) => setFootCm(e.target.value)}
                 className="w-full rounded-xl border border-[#0066FF]/40 bg-[#0A192F] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#0066FF]"
@@ -2594,7 +2624,7 @@ function SizeFinderModal({ onClose, notify }) {
 
             {footwearRec ? (
               <div className="rounded-2xl border border-[#0066FF] bg-[#0A192F]/80 p-5 text-center shadow-[0_0_25px_rgba(0,212,255,0.3)]">
-                <div className="text-xs font-bold text-[#0066FF]">مقاس الحذاء الرياضي المقترح (EU)</div>
+                <div className="text-xs font-bold text-[#0066FF]">{t("مقاس الحذاء الرياضي المقترح (EU)")}</div>
                 <div
                   style={{ fontFamily: "'Chakra Petch', sans-serif" }}
                   className="my-2 text-4xl font-black text-white drop-shadow-[0_0_16px_rgba(0,212,255,0.8)]"
@@ -2605,18 +2635,17 @@ function SizeFinderModal({ onClose, notify }) {
                 <button
                   type="button"
                   onClick={() => {
-                    notify(`تم اعتماد مقاس الحذاء (EU ${footwearRec.euSize})`);
+                    notify(t("تم اعتماد مقاس الحذاء (EU {0})", footwearRec.euSize));
                     onClose();
                   }}
                   className="mt-4 rounded-xl bg-[#0066FF] px-5 py-2 text-xs font-black text-[#0A192F]"
                 >
-                  اعتماد مقاس EU {footwearRec.euSize}
+                   {t("اعتماد مقاس EU")} {footwearRec.euSize}
                 </button>
               </div>
             ) : (
               <div className="rounded-2xl border border-dashed border-[#0066FF]/30 bg-[#0A192F]/60 p-4 text-center text-[#A0AEC0]">
-                أدخل طول القدم بالسنتيمتر (من الكعب حتى أطول إصبع) لحساب مقاس الحذاء الرياضي بدقة.
-              </div>
+                 {t("أدخل طول القدم بالسنتيمتر (من الكعب حتى أطول إصبع) لحساب مقاس الحذاء الرياضي بدقة.")} </div>
             )}
           </div>
         )}
@@ -2639,6 +2668,9 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
   const maxStock = Number(selectedVariant?.stockQty || 0);
   const pricing = getEffectivePrice(product.basePrice, product.id, product.sportId, store.promotions);
   const ratingStats = getProductRatingStats(product.id, store.reviews);
+  const compareAt = Math.max(Number(product.oldPrice) || 0, pricing.hasDiscount ? Number(product.basePrice) : 0);
+  const strikePrice = compareAt > pricing.finalPrice ? compareAt : 0;
+  const offPercent = strikePrice > 0 ? Math.round(((strikePrice - pricing.finalPrice) / strikePrice) * 100) : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1930]/35 p-2 backdrop-blur-[2px] sm:p-4">
@@ -2648,7 +2680,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
           <div className="flex items-center gap-2">
             <button
               onClick={onClose}
-              aria-label="إغلاق"
+              aria-label={t("إغلاق")}
               className="grid h-11 w-11 place-items-center rounded-xl border border-[#0066FF]/30 bg-white text-[#0A192F] shadow-sm transition hover:bg-[#E6F0FF]"
             >
               <X className="h-6 w-6" />
@@ -2659,14 +2691,14 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                 try { navigator.clipboard.writeText(link); } catch { /* ignore */ }
                 window.open(`https://wa.me/?text=${encodeURIComponent(`${product.title} — REMONTADA SPORTSWEAR\n${link}`)}`, '_blank', 'noopener');
               }}
-              title="مشاركة المنتج"
-              aria-label="مشاركة المنتج"
+              title={t("مشاركة المنتج")}
+              aria-label={t("مشاركة المنتج")}
               className="grid h-11 w-11 place-items-center rounded-xl border border-[#25D366]/40 bg-white text-[#1DA851] shadow-sm transition hover:bg-[#E8F8EF]"
             >
               <Upload className="h-5 w-5" />
             </button>}
           </div>
-          <span className="min-w-0 flex-1 truncate text-left text-[11px] font-black text-slate-500">{product.title}</span>
+          <span className="min-w-0 flex-1 truncate text-left text-[11px] font-black text-slate-500">{pick(product.title, product.titleEn)}</span>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
@@ -2680,7 +2712,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               {product.images?.[activeImg] ? (
                 <img
                   src={product.images[activeImg]}
-                  alt={product.title}
+                  alt={pick(product.title, product.titleEn)}
                   className="h-full w-full object-contain"
                 />
               ) : (
@@ -2691,7 +2723,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               {product.images?.[activeImg] && (
                 <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-lg bg-[#0A192F]/80 px-2.5 py-1 text-[10px] font-bold text-white">
                   <Eye className="h-3 w-3" />
-                  <span>عرض الصورة كاملة</span>
+                  <span>{t("عرض الصورة كاملة")}</span>
                 </span>
               )}
             </div>
@@ -2723,34 +2755,34 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                 {ratingStats.count > 0 && (
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0066FF]">
                     <Star className="h-3.5 w-3.5 fill-[#0066FF]" />
-                    <span>{ratingStats.avg} ({ratingStats.count} تقييم)</span>
+                    <span>{ratingStats.avg} ({ratingStats.count}  {t("تقييم)")}</span>
                   </span>
                 )}
               </div>
-              <h2 className="mt-1 text-2xl font-black">{product.title}</h2>
+              <h2 className="mt-1 text-2xl font-black">{pick(product.title, product.titleEn)}</h2>
             </div>
 
             <div className="flex items-baseline gap-3">
               <span style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-3xl font-black text-[#0066FF]">
                 {formatEGP(pricing.finalPrice)}
               </span>
-              {pricing.hasDiscount && (
+              {strikePrice > 0 && (
                 <>
-                  <span className="text-sm text-[#A0AEC0] line-through">{formatEGP(product.basePrice)}</span>
+                  <span className="text-sm text-[#A0AEC0] line-through">{formatEGP(strikePrice)}</span>
                   <span className="rounded-lg bg-[#0066FF] px-2.5 py-0.5 text-xs font-black text-[#0A192F]">
-                    خصم {pricing.discountPercent}%
+                    {t("خصم {0}%", offPercent)}
                   </span>
                 </>
               )}
             </div>
 
             {product.description && (
-              <p className="text-xs leading-relaxed text-slate-600">{product.description}</p>
+              <p className="text-xs leading-relaxed text-slate-600">{pick(product.description, product.descriptionEn)}</p>
             )}
 
             <div>
               <div className="mb-2 text-xs font-bold">
-                <span>اختر المقاس واللون:</span>
+                <span>{t("اختر المقاس واللون:")}</span>
               </div>
               <div className="mb-3 space-y-1 text-xs font-bold text-slate-600">
                 {(() => {
@@ -2759,10 +2791,10 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                   return (
                     <>
                       {sizes.length > 0 && (
-                        <div><span className="text-[#0066FF]">المقاسات المتاحة: </span><span>{sizes.join(' · ')}</span></div>
+                        <div><span className="text-[#0066FF]">{t("المقاسات المتاحة:")}</span><span>{sizes.join(' · ')}</span></div>
                       )}
                       {colors.length > 0 && (
-                        <div><span className="text-[#0066FF]">الألوان المتاحة: </span><span>{colors.join(' · ')}</span></div>
+                        <div><span className="text-[#0066FF]">{t("الألوان المتاحة:")}</span><span>{colors.join(' · ')}</span></div>
                       )}
                     </>
                   );
@@ -2792,9 +2824,9 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                         <span>{v.size} - {v.colorName}</span>
                       </span>
                       {Number(v.stockQty) <= 0
-                        ? <span className="text-[10px] font-black text-red-400">نفد</span>
+                        ? <span className="text-[10px] font-black text-red-400">{t("نفد")}</span>
                         : Number(v.stockQty) <= Number(v.lowStockThreshold ?? 3)
-                          ? <span className="text-[10px] font-black text-amber-600">باقي {v.stockQty} فقط</span>
+                          ? <span className="text-[10px] font-black text-amber-600">{t("باقي {0} فقط", v.stockQty)}</span>
                           : <span className="text-[10px] text-[#0066FF]">({v.stockQty})</span>}
                     </button>
                   );
@@ -2806,18 +2838,16 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               <div className="rounded-2xl border border-[#0066FF]/30 bg-[#F3F8FF] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-black text-[#0066FF]">عايز تطبع اسمك على المنتج؟</div>
-                    <p className="mt-1 text-[11px] text-slate-600">أضف المنتج للسلة واضغط على خيار طباعة الاسم واكتب الاسم المطلوب لكل قطعة.</p>
-                    <p className="mt-1 text-[11px] font-bold text-[#0A192F]">رسوم الطباعة: {formatEGP(store.settings?.namePrintingFee || 0)} للقطعة</p>
+                    <div className="text-sm font-black text-[#0066FF]">{t("عايز تطبع اسمك على المنتج؟")}</div>
+                    <p className="mt-1 text-[11px] text-slate-600">{t("أضف المنتج للسلة واضغط على خيار طباعة الاسم واكتب الاسم المطلوب لكل قطعة.")}</p>
+                    <p className="mt-1 text-[11px] font-bold text-[#0A192F]">{t("رسوم الطباعة:")} {formatEGP(store.settings?.namePrintingFee || 0)}  {t("للقطعة")}</p>
                   </div>
                   <button
                     type="button"
                     disabled={maxStock <= 0}
                     onClick={() => onRequestNamePrint(product.id, selectedVariant?.id, qty)}
                     className="shrink-0 rounded-xl bg-[#0066FF] px-4 py-2.5 text-xs font-black text-white disabled:opacity-40"
-                  >
-                    اطلب طباعة اسمك
-                  </button>
+                  >{t("اطلب طباعة اسمك")}</button>
                 </div>
               </div>
             )}
@@ -2840,28 +2870,23 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                 disabled={maxStock <= 0}
                 onClick={() => onAddToCart(product.id, selectedVariant?.id, qty)}
                 className="flex-1 rounded-xl bg-[#0066FF] py-3 text-xs font-black text-white hover:bg-[#0052cc] disabled:opacity-35"
-              >
-                أضف للسلة
-              </button>
+              >{t("أضف للسلة")}</button>
 
               <button
                 disabled={maxStock <= 0}
                 onClick={() => onBuyNow(product.id, selectedVariant?.id, qty)}
                 className="rounded-xl border border-[#0066FF] bg-white px-4 py-3 text-xs font-black text-[#0066FF]"
-              >
-                اشترِ الآن
-              </button>
+              >{t("اشترِ الآن")}</button>
             </div>
 
             {/* التقييمات الحقيقية للمنتج */}
             <div className="space-y-2 border-t border-slate-200 pt-4">
               <div className="text-xs font-black text-[#0066FF]">
-                تقييمات العملاء ({ratingStats.count})
+                 {t("تقييمات العملاء (")}{ratingStats.count})
               </div>
               {ratingStats.items.length === 0 ? (
                 <div className="text-[11px] text-slate-600">
-                  لا توجد تقييمات بعد — يمكن للمشتري تقييم المنتج من صفحة "طلباتي وتقييمي" بعد استلام الطلب.
-                </div>
+                   {t("لا توجد تقييمات بعد — يمكن للمشتري تقييم المنتج من صفحة «طلباتي وتقييمي» بعد استلام الطلب.")} </div>
               ) : (
                 <div className="max-h-32 space-y-2 overflow-y-auto">
                   {ratingStats.items.map((rev) => (
@@ -2888,8 +2913,8 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
           return (
             <div className="mt-8 border-t border-slate-200 pt-5">
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-black text-[#0066FF]">منتجات مقترحة</h3>
-                <span className="text-[11px] font-bold text-slate-500">{sameCategory.length ? "من نفس القسم" : "من المتجر"}</span>
+                <h3 className="text-sm font-black text-[#0066FF]">{t("منتجات مقترحة")}</h3>
+                <span className="text-[11px] font-bold text-slate-500">{sameCategory.length ? t("من نفس القسم") : t("من المتجر")}</span>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {suggestions.map((p) => {
@@ -2902,7 +2927,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                           : <span className="grid h-full w-full place-items-center text-[#0066FF]/40"><ImageIcon className="h-8 w-8" /></span>}
                       </div>
                       <div className="p-2">
-                        <div className="line-clamp-2 text-[11px] font-extrabold text-[#0A192F]">{p.title}</div>
+                        <div className="line-clamp-2 text-[11px] font-extrabold text-[#0A192F]">{pick(p.title, p.titleEn)}</div>
                         <div className="mt-1 text-xs font-black text-[#0066FF]">{formatEGP(price.finalPrice)}</div>
                       </div>
                     </button>
@@ -2919,14 +2944,14 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
       {/* عرض الصورة كاملة */}
       {zoomed && product.images?.[activeImg] && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#050B18]/95 p-3" onClick={() => setZoomed(false)}>
-          <button type="button" aria-label="إغلاق" onClick={(e) => { e.stopPropagation(); setZoomed(false); }} className="absolute top-4 right-4 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur">
+          <button type="button" aria-label={t("إغلاق")} onClick={(e) => { e.stopPropagation(); setZoomed(false); }} className="absolute top-4 right-4 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur">
             <X className="h-5 w-5" />
           </button>
-          <img src={product.images[activeImg]} alt={product.title} onClick={(e) => e.stopPropagation()} className="max-h-[88vh] max-w-full object-contain" />
+          <img src={product.images[activeImg]} alt={pick(product.title, product.titleEn)} onClick={(e) => e.stopPropagation()} className="max-h-[88vh] max-w-full object-contain" />
           {(product.images?.length || 0) > 1 && (
             <>
-              <button type="button" aria-label="السابق" onClick={(e) => { e.stopPropagation(); setActiveImg((i) => (i - 1 + product.images.length) % product.images.length); }} className="absolute right-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-xl text-white backdrop-blur">‹</button>
-              <button type="button" aria-label="التالي" onClick={(e) => { e.stopPropagation(); setActiveImg((i) => (i + 1) % product.images.length); }} className="absolute left-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-xl text-white backdrop-blur">›</button>
+              <button type="button" aria-label={t("السابق")} onClick={(e) => { e.stopPropagation(); setActiveImg((i) => (i - 1 + product.images.length) % product.images.length); }} className="absolute right-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-xl text-white backdrop-blur">‹</button>
+              <button type="button" aria-label={t("التالي")} onClick={(e) => { e.stopPropagation(); setActiveImg((i) => (i + 1) % product.images.length); }} className="absolute left-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-xl text-white backdrop-blur">›</button>
             </>
           )}
         </div>
@@ -3023,11 +3048,11 @@ function CartDrawer({
       (c) => c.code === couponCode.trim().toUpperCase() && c.isActive
     );
     if (!found) {
-      notify('كود الخصم غير صالح');
+      notify(t("كود الخصم غير صالح"));
       return;
     }
     setAppliedCoupon(found);
-    notify(`تم تفعيل كود الخصم (${found.code})`);
+    notify(t("تم تفعيل كود الخصم ({0})", found.code));
   };
 
   const handleCheckoutSubmit = async (e) => {
@@ -3035,24 +3060,24 @@ function CartDrawer({
     setFormError('');
     const fail = (m) => { setFormError(m); notify(m); };
     if (!customerName.trim() || !customerPhone.trim() || !city.trim() || !address.trim()) {
-      fail('يرجى إدخال جميع بيانات التوصيل');
+      fail(t("يرجى إدخال جميع بيانات التوصيل"));
       return;
     }
     if (!/^[0-9]{10,15}$/.test(customerPhone.trim())) {
-      fail('اكتب رقم موبايل صحيح — أرقام إنجليزي فقط، من غير مسافات');
+      fail(t("اكتب رقم موبايل صحيح — أرقام إنجليزي فقط، من غير مسافات"));
       return;
     }
     if (paymentMethod === 'wallet') {
-      if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { fail('اكتب رقم الموبايل اللي حولت منه (11 رقم)'); return; }
-      if (!paymentProof) { fail('ارفع صورة (سكرين شوت) التحويل'); return; }
+      if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { fail(t("اكتب رقم الموبايل اللي حولت منه (11 رقم)")); return; }
+      if (!paymentProof) { fail(t("ارفع صورة (سكرين شوت) التحويل")); return; }
     }
-    if (printingTotal > 0 && namePrintingFee <= 0) { fail('الإدارة لم تحدد سعر طباعة الاسم بعد'); return; }
+    if (printingTotal > 0 && namePrintingFee <= 0) { fail(t("الإدارة لم تحدد سعر طباعة الاسم بعد")); return; }
     const missingPrintName = cartDetails.some((item) => {
       const option = getPrintOption(item);
       return item.product.supportsNamePrinting === true && option.enabled && Array.from({ length: item.qty }, (_, i) => String(option.names?.[i] || '').trim()).some((name) => !name);
     });
     if (missingPrintName) {
-      fail('اكتب الاسم المطلوب طباعته لكل قطعة اخترت لها الطباعة');
+      fail(t("اكتب الاسم المطلوب طباعته لكل قطعة اخترت لها الطباعة"));
       return;
     }
 
@@ -3101,7 +3126,7 @@ function CartDrawer({
         qty: d.qty,
       })), newOrder);
     } catch (error) {
-      const m = error?.message || 'تعذر تأكيد الكمية من المخزون المركزي. حاول مرة أخرى.';
+      const m = error?.message || t("تعذر تأكيد الكمية من المخزون المركزي. حاول مرة أخرى.");
       setFormError(m);
       notify(m);
       return;
@@ -3146,7 +3171,7 @@ function CartDrawer({
         <div>
           <div className="flex items-center justify-between border-b border-[#0066FF]/25 pb-4">
             <h2 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-xl font-black text-[#0066FF]">
-              {step === 'cart' ? 'سلة المشتريات' : 'إتمام الطلب والدفع'}
+              {step === 'cart' ? t("سلة المشتريات") : t("إتمام الطلب والدفع")}
             </h2>
             <button onClick={onClose} className="rounded-xl border border-[#0066FF]/35 p-2 text-[#0066FF]">
               <X className="h-4 w-4" />
@@ -3154,7 +3179,7 @@ function CartDrawer({
           </div>
 
           {cartDetails.length === 0 ? (
-            <div className="py-20 text-center text-xs text-[#A0AEC0]">سلة المشتريات فارغة حالياً.</div>
+            <div className="py-20 text-center text-xs text-[#A0AEC0]">{t("سلة المشتريات فارغة حالياً.")}</div>
           ) : step === 'cart' ? (
             <div className="mt-5 space-y-4">
               {cartDetails.map((item) => (
@@ -3175,21 +3200,21 @@ function CartDrawer({
                       </div>
                       <div className="mt-1 text-xs font-black text-[#0066FF]">{formatEGP(item.lineTotal)}</div>
                       <div className="mt-2 flex items-center gap-1.5">
-                        <button type="button" onClick={() => changeQty(item, -1)} disabled={item.qty <= 1} aria-label="تقليل الكمية" className="grid h-7 w-7 place-items-center rounded-lg border border-[#0066FF]/35 text-sm font-black text-[#0066FF] disabled:opacity-30">−</button>
+                        <button type="button" onClick={() => changeQty(item, -1)} disabled={item.qty <= 1} aria-label={t("تقليل الكمية")} className="grid h-7 w-7 place-items-center rounded-lg border border-[#0066FF]/35 text-sm font-black text-[#0066FF] disabled:opacity-30">−</button>
                         <span className="min-w-6 text-center text-xs font-black">{item.qty}</span>
-                        <button type="button" onClick={() => changeQty(item, 1)} disabled={item.qty >= Math.max(1, Number(item.variant?.stockQty) || 1)} aria-label="زيادة الكمية" className="grid h-7 w-7 place-items-center rounded-lg border border-[#0066FF]/35 text-sm font-black text-[#0066FF] disabled:opacity-30">+</button>
-                        <span className="text-[10px] font-bold text-[#7A8CA6]">الكمية</span>
+                        <button type="button" onClick={() => changeQty(item, 1)} disabled={item.qty >= Math.max(1, Number(item.variant?.stockQty) || 1)} aria-label={t("زيادة الكمية")} className="grid h-7 w-7 place-items-center rounded-lg border border-[#0066FF]/35 text-sm font-black text-[#0066FF] disabled:opacity-30">+</button>
+                        <span className="text-[10px] font-bold text-[#7A8CA6]">{t("الكمية")}</span>
                       </div>
                       {item.product.supportsNamePrinting === true && (
                         <div className="mt-2 space-y-2 rounded-xl border border-[#0066FF]/25 bg-[#0A192F]/60 p-2">
                           <label className="flex items-center gap-2 text-[11px] font-bold text-[#0066FF]">
                             <input type="checkbox" checked={Boolean(getPrintOption(item).enabled)} onChange={(e) => { setPrintOptions((prev) => { const key = `${item.productId}-${item.variantId}`; const current = prev[key] || { names: Array.from({ length: item.qty }, () => '') }; return { ...prev, [key]: { ...current, enabled: e.target.checked, names: Array.from({ length: item.qty }, (_, i) => current.names?.[i] || '') } }; }); }} className="accent-[#0066FF]" />
-                            <span>طباعة اسم ورقم (+{formatEGP(namePrintingFee)} للقطعة)</span>
+                            <span>{t("طباعة اسم ورقم (+")}{formatEGP(namePrintingFee)}  {t("للقطعة)")}</span>
                           </label>
                           {getPrintOption(item).enabled && Array.from({ length: item.qty }, (_, i) => (
                             <div key={i} className="flex items-center gap-1.5">
-                            <input type="text" maxLength={18} required value={getPrintOption(item).names?.[i] || ''} onChange={(e) => setPrintOptions((prev) => { const key = `${item.productId}-${item.variantId}`; const current = prev[key] || { enabled: true, names: Array.from({ length: item.qty }, () => '') }; const names = Array.from({ length: item.qty }, (_, index) => current.names?.[index] || ''); names[i] = e.target.value; return { ...prev, [key]: { ...current, enabled: true, names } }; })} placeholder={`اسم القطعة ${i + 1}`} className="min-w-0 flex-1 rounded-lg border border-[#0066FF]/30 bg-[#0A192F] px-2.5 py-2 text-[11px] text-white outline-none" />
-                            <input type="text" inputMode="numeric" maxLength={3} value={getPrintOption(item).numbers?.[i] || ''} onChange={(e) => { const key = `${item.productId}-${item.variantId}`; setPrintOptions((prev) => { const current = prev[key] || { enabled: true, names: Array.from({ length: item.qty }, () => ''), numbers: Array.from({ length: item.qty }, () => '') }; const numbers = Array.from({ length: item.qty }, (_, index) => current.numbers?.[index] || ''); numbers[i] = e.target.value.replace(/[^0-9]/g, ''); return { ...prev, [key]: { ...current, enabled: true, numbers } }; }); }} placeholder="رقم" className="w-16 shrink-0 rounded-lg border border-[#0066FF]/30 bg-[#0A192F] px-2 py-2 text-center text-[11px] text-white outline-none" />
+                            <input type="text" maxLength={18} required value={getPrintOption(item).names?.[i] || ''} onChange={(e) => setPrintOptions((prev) => { const key = `${item.productId}-${item.variantId}`; const current = prev[key] || { enabled: true, names: Array.from({ length: item.qty }, () => '') }; const names = Array.from({ length: item.qty }, (_, index) => current.names?.[index] || ''); names[i] = e.target.value; return { ...prev, [key]: { ...current, enabled: true, names } }; })} placeholder={t("اسم القطعة {0}", i + 1)} className="min-w-0 flex-1 rounded-lg border border-[#0066FF]/30 bg-[#0A192F] px-2.5 py-2 text-[11px] text-white outline-none" />
+                            <input type="text" inputMode="numeric" maxLength={3} value={getPrintOption(item).numbers?.[i] || ''} onChange={(e) => { const key = `${item.productId}-${item.variantId}`; setPrintOptions((prev) => { const current = prev[key] || { enabled: true, names: Array.from({ length: item.qty }, () => ''), numbers: Array.from({ length: item.qty }, () => '') }; const numbers = Array.from({ length: item.qty }, (_, index) => current.numbers?.[index] || ''); numbers[i] = e.target.value.replace(/[^0-9]/g, ''); return { ...prev, [key]: { ...current, enabled: true, numbers } }; }); }} placeholder={t("رقم")} className="w-16 shrink-0 rounded-lg border border-[#0066FF]/30 bg-[#0A192F] px-2 py-2 text-center text-[11px] text-white outline-none" />
                             </div>
                           ))}
                         </div>
@@ -3203,16 +3228,12 @@ function CartDrawer({
                       )
                     }
                     className="text-xs text-[#A0AEC0] hover:text-white"
-                  >
-                    حذف
-                  </button>
+                  >{t("حذف")}</button>
                 </div>
               ))}
 
               <div className="space-y-3 rounded-2xl border border-[#0066FF]/30 bg-[#0A192F]/70 p-4">
-                <label className="block text-xs font-bold text-[#0066FF]">
-                  اختر المحافظة لحساب التوصيل:
-                </label>
+                <label className="block text-xs font-bold text-[#0066FF]">{t("اختر المحافظة لحساب التوصيل:")}</label>
                 <select
                   value={govId}
                   onChange={(e) => setGovId(e.target.value)}
@@ -3220,7 +3241,7 @@ function CartDrawer({
                 >
                   {activeGovs.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} — الشحن: {formatEGP(g.fee)}
+                      {t(g.name)}  {t("— الشحن:")} {formatEGP(g.fee)}
                     </option>
                   ))}
                 </select>
@@ -3228,7 +3249,7 @@ function CartDrawer({
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    placeholder="كود الخصم"
+                    placeholder={t("كود الخصم")}
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value)}
                     className="flex-1 rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none"
@@ -3237,9 +3258,7 @@ function CartDrawer({
                     type="button"
                     onClick={handleApplyCoupon}
                     className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-[#0A192F]"
-                  >
-                    تطبيق
-                  </button>
+                  >{t("تطبيق")}</button>
                 </div>
               </div>
             </div>
@@ -3248,7 +3267,7 @@ function CartDrawer({
               <input
                 type="text"
                 required
-                placeholder="الاسم الكامل *"
+                placeholder={t("الاسم الكامل *")}
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
@@ -3256,7 +3275,7 @@ function CartDrawer({
               <input
                 type="tel"
                 required
-                placeholder="رقم الهاتف *"
+                placeholder={t("رقم الهاتف *")}
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
@@ -3268,13 +3287,13 @@ function CartDrawer({
                   className="rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2.5 text-xs text-white outline-none"
                 >
                   {activeGovs.map((g) => (
-                    <option key={g.id} value={g.id}>{g.name} ({formatEGP(g.fee)})</option>
+                    <option key={g.id} value={g.id}>{t(g.name)} ({formatEGP(g.fee)})</option>
                   ))}
                 </select>
                 <input
                   type="text"
                   required
-                  placeholder="المدينة / المنطقة *"
+                  placeholder={t("المدينة / المنطقة *")}
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   className="rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
@@ -3283,7 +3302,7 @@ function CartDrawer({
               <input
                 type="text"
                 required
-                placeholder="العنوان التفصيلي *"
+                placeholder={t("العنوان التفصيلي *")}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
@@ -3296,40 +3315,38 @@ function CartDrawer({
                     onClick={() => setShowMap((v) => !v)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
                   >
-                    {showMap ? 'إخفاء الخريطة' : 'حدد موقعك على الخريطة (اختياري)'}
+                    {showMap ? t("إخفاء الخريطة") : t("حدد موقعك على الخريطة (اختياري)")}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      if (!navigator.geolocation) { notify('المتصفح لا يدعم تحديد الموقع'); return; }
+                      if (!navigator.geolocation) { notify(t("المتصفح لا يدعم تحديد الموقع")); return; }
                       navigator.geolocation.getCurrentPosition(
                         (pos) => { setPin({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }); setShowMap(true); },
-                        () => notify('تعذر تحديد موقعك - اضغط على الخريطة لتحديده يدويًا'),
+                        () => notify(t("تعذر تحديد موقعك - اضغط على الخريطة لتحديده يدويًا")),
                         { timeout: 10000 }
                       );
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
-                  >
-                    استخدم موقعي الحالي
-                  </button>
+                  >{t("استخدم موقعي الحالي")}</button>
                   {pin && (
-                    <span className="text-[11px] font-bold text-emerald-300">تم تحديد الموقع ✓</span>
+                    <span className="text-[11px] font-bold text-emerald-300">{t("تم تحديد الموقع ✓")}</span>
                   )}
                 </div>
                 {showMap && (
                   <>
                     <LocationMapPicker pin={pin} onPin={setPin} />
-                    <p className="text-[10px] text-[#A0AEC0]">اضغط على الخريطة لتحديد مكان التوصيل بدقة - يساعد المندوب يوصلك أسرع.</p>
+                    <p className="text-[10px] text-[#A0AEC0]">{t("اضغط على الخريطة لتحديد مكان التوصيل بدقة - يساعد المندوب يوصلك أسرع.")}</p>
                   </>
                 )}
               </div>
 
               <div className="space-y-2 pt-2 text-xs">
-                <div className="font-bold text-[#0066FF]">طريقة الدفع:</div>
+                <div className="font-bold text-[#0066FF]">{t("طريقة الدفع:")}</div>
                 {[
-                  store.settings.codEnabled && { id: 'cod', label: 'الدفع عند الاستلام (COD)', icon: Banknote },
-                  store.settings.cardEnabled && { id: 'card', label: 'بطاقة بنكية (Paymob / Visa / Meeza)', icon: CreditCard },
-                  store.settings.walletEnabled && { id: 'wallet', label: 'إنستاباي / محفظة اتصالات كاش (تحويل)', icon: Wallet },
+                  store.settings.codEnabled && { id: 'cod', label: t("الدفع عند الاستلام (COD)"), icon: Banknote },
+                  store.settings.cardEnabled && { id: 'card', label: t("بطاقة بنكية (Paymob / Visa / Meeza)"), icon: CreditCard },
+                  store.settings.walletEnabled && { id: 'wallet', label: t("إنستاباي / محفظة اتصالات كاش (تحويل)"), icon: Wallet },
                 ]
                   .filter(Boolean)
                   .map((m) => {
@@ -3358,19 +3375,18 @@ function CartDrawer({
                     <div className="flex items-start gap-2 rounded-xl border border-amber-400/60 bg-amber-400/10 p-3 text-[12px] font-bold leading-relaxed text-amber-200">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                       <div>
-                        <div className="font-black">مهم قبل ما تكمل الطلب:</div>
-                        <div>لازم ترفع <span className="underline">صورة (سكرين شوت) التحويل</span> وتكتب <span className="underline">رقم الموبايل اللي حولت منه</span>، الاتنين إجباريين. رقم عملية التحويل اختياري.</div>
+                        <div className="font-black">{t("مهم قبل ما تكمل الطلب:")}</div>
+                        <div>{t("لازم ترفع")}<span className="underline">{t("صورة (سكرين شوت) التحويل")}</span>{t("وتكتب")}<span className="underline">{t("رقم الموبايل اللي حولت منه")}</span>{t("، الاتنين إجباريين. رقم عملية التحويل اختياري.")}</div>
                       </div>
                     </div>
-                    <div className="font-bold">حوّل المبلغ ({formatEGP(grandTotal)}) على إنستاباي أو محفظة اتصالات كاش للرقم:</div>
+                    <div className="font-bold">{t("حوّل المبلغ (")}{formatEGP(grandTotal)}{t(") على إنستاباي أو محفظة اتصالات كاش للرقم:")}</div>
                     <div dir="ltr" className="text-base font-black text-[#0066FF]">{store.settings.walletNumber}</div>
-                    <input type="tel" dir="ltr" required value={payerPhone} onChange={(e) => setPayerPhone(e.target.value)} placeholder="رقم الموبايل اللي حولت منه *" className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
-                    <input type="text" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder="رقم عملية التحويل (اختياري)" className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
-                    <label className="block text-[11px] text-[#A0AEC0]">ارفع صورة (سكرين شوت) التحويل *:
-                      <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setPaymentProof(await compressImageFile(f, 800, 0.6)); notify('تم رفع صورة التحويل'); } catch { notify('تعذر قراءة الصورة'); } }} className="mt-1 block w-full text-[11px]" />
+                    <input type="tel" dir="ltr" required value={payerPhone} onChange={(e) => setPayerPhone(e.target.value)} placeholder={t("رقم الموبايل اللي حولت منه *")} className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
+                    <input type="text" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder={t("رقم عملية التحويل (اختياري)")} className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
+                    <label className="block text-[11px] text-[#A0AEC0]">{t("ارفع صورة (سكرين شوت) التحويل *:")} <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setPaymentProof(await compressImageFile(f, 800, 0.6)); notify(t("تم رفع صورة التحويل")); } catch { notify(t("تعذر قراءة الصورة")); } }} className="mt-1 block w-full text-[11px]" />
                     </label>
-                    {paymentProof && <span className="text-[11px] font-bold text-emerald-300">تم إرفاق الصورة ✓</span>}
-                    <p className="text-[10px] text-[#A0AEC0]">الطلب بيتأكد بعد ما الإدارة تتأكد إن التحويل وصل.</p>
+                    {paymentProof && <span className="text-[11px] font-bold text-emerald-300">{t("تم إرفاق الصورة ✓")}</span>}
+                    <p className="text-[10px] text-[#A0AEC0]">{t("الطلب بيتأكد بعد ما الإدارة تتأكد إن التحويل وصل.")}</p>
                   </div>
                 )}
               </div>
@@ -3381,25 +3397,25 @@ function CartDrawer({
         {cartDetails.length > 0 && (
           <div className="mt-6 space-y-2 border-t border-[#0066FF]/25 pt-4 text-xs">
             <div className="flex justify-between text-[#A0AEC0]">
-              <span>المجموع الفرعي:</span>
+              <span>{t("المجموع الفرعي:")}</span>
               <span>{formatEGP(cartSubtotal)}</span>
             </div>
             {couponDiscount > 0 && (
               <div className="flex justify-between font-bold text-[#0066FF]">
-                <span>الخصم:</span>
+                <span>{t("الخصم:")}</span>
                 <span>- {formatEGP(couponDiscount)}</span>
               </div>
             )}
-            {printingTotal > 0 && <div className="flex justify-between font-bold"><span>طباعة الأسماء:</span><span className="text-[#0066FF]">{formatEGP(printingTotal)}</span></div>}
+            {printingTotal > 0 && <div className="flex justify-between font-bold"><span>{t("طباعة الأسماء:")}</span><span className="text-[#0066FF]">{formatEGP(printingTotal)}</span></div>}
             <div className="flex justify-between font-bold">
-              <span>التوصيل ({selectedGov?.name}):</span>
-              <span className="text-[#0066FF]">{freeShipping ? 'مجاني 🎉' : formatEGP(shippingFee)}</span>
+              <span>{t("التوصيل (")}{selectedGov?.name}):</span>
+              <span className="text-[#0066FF]">{freeShipping ? t("مجاني 🎉") : formatEGP(shippingFee)}</span>
             </div>
             {freeShipMin > 0 && !freeShipping && (
-              <div className="text-[11px] font-bold text-[#A0AEC0]">أضف {formatEGP(Math.max(0, freeShipMin + 1 - (cartSubtotal - couponDiscount)))} وهيبقى الشحن مجاني</div>
+              <div className="text-[11px] font-bold text-[#A0AEC0]">{t("أضف")} {formatEGP(Math.max(0, freeShipMin + 1 - (cartSubtotal - couponDiscount)))}  {t("وهيبقى الشحن مجاني")}</div>
             )}
             <div className="flex justify-between pt-2 text-base font-black">
-              <span>الإجمالي النهائي:</span>
+              <span>{t("الإجمالي النهائي:")}</span>
               <span style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-[#0066FF]">
                 {formatEGP(grandTotal)}
               </span>
@@ -3410,8 +3426,7 @@ function CartDrawer({
                 onClick={() => setStep('checkout')}
                 className="mt-2 w-full rounded-xl bg-[#0066FF] py-3.5 text-xs font-black text-[#0A192F] shadow-[0_0_24px_rgba(0,212,255,0.5)] hover:bg-[#0066FF]"
               >
-                المتابعة للدفع
-              </button>
+                 {t("المتابعة للدفع")} </button>
             ) : (
               <div className="mt-2">
               {formError && (
@@ -3423,14 +3438,13 @@ function CartDrawer({
                   onClick={() => setStep('cart')}
                   className="rounded-xl border border-[#0066FF]/40 px-4 py-3 font-bold"
                 >
-                  رجوع
-                </button>
+                   {t("رجوع")} </button>
                 <button
                   type="submit"
                   form="rmt-checkout"
                   className="flex-1 rounded-xl bg-[#0066FF] py-3 font-black text-[#0A192F] shadow-[0_0_24px_rgba(0,212,255,0.5)]"
                 >
-                  تأكيد الطلب ({formatEGP(grandTotal)})
+                   {t("تأكيد الطلب (")}{formatEGP(grandTotal)})
                 </button>
               </div>
               </div>
@@ -3465,7 +3479,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
           : ord
       ),
     }));
-    notify('تم تأكيد استلام الطلب — يمكنك الآن تقييم منتجات الطلب');
+    notify(t("تم تأكيد استلام الطلب — يمكنك الآن تقييم منتجات الطلب"));
   };
 
   const handleSubmitProductRating = (orderId, item) => {
@@ -3474,7 +3488,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
     const chosenRating = Number(draft.rating || 5);
 
     if (chosenRating < 1 || chosenRating > 5) {
-      notify('يرجى اختيار تقييم من 1 إلى 5 نجوم');
+      notify(t("يرجى اختيار تقييم من 1 إلى 5 نجوم"));
       return;
     }
 
@@ -3482,7 +3496,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
       id: `rev-${Date.now()}-${item.productId}`,
       productId: item.productId,
       orderId,
-      authorName: store.customerProfile?.name || 'عميل مؤكد',
+      authorName: store.customerProfile?.name || t("عميل مؤكد"),
       rating: chosenRating,
       comment: draft.comment?.trim() || '',
       createdAt: new Date().toISOString(),
@@ -3502,68 +3516,65 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
       }),
     }));
 
-    notify(`تم تسجيل تقييم "${item.productTitle}" (${chosenRating}/5) وتحديث قائمة الأفضل تقييماً`);
+    notify(t('تم تسجيل تقييم "{0}" ({1}/5) وتحديث قائمة الأفضل تقييماً', item.productTitle, chosenRating));
   };
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-10">
       <div>
         <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-3xl font-black">
-          طلباتي وتأكيد الاستلام والتقييم
-        </h1>
+           {t("طلباتي وتأكيد الاستلام والتقييم")} </h1>
         <p className={`mt-1 text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>
-          تابع مراحل طلبك، أكّد الاستلام من داخل التطبيق، ثم قيّم المنتجات التي اشتريتها.
-        </p>
+           {t("تابع مراحل طلبك، أكّد الاستلام من داخل التطبيق، ثم قيّم المنتجات التي اشتريتها.")} </p>
       </div>
 
       <section className={`rounded-3xl border border-[#0066FF]/35 p-5 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
         {customerUser ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-sm font-black text-[#0066FF]">أهلاً بيك في ريمونتادا</div>
-              <div className="mt-1 truncate text-xs text-[#A0AEC0]">{customerUser.email || customerUser.user_metadata?.full_name || 'تم تسجيل الدخول بحساب Google'}</div>
+              <div className="text-sm font-black text-[#0066FF]">{t("أهلاً بيك في ريمونتادا")}</div>
+              <div className="mt-1 truncate text-xs text-[#A0AEC0]">{customerUser.email || customerUser.user_metadata?.full_name || t("تم تسجيل الدخول بحساب Google")}</div>
             </div>
             <button type="button" onClick={onCustomerSignOut} className="rounded-xl border border-[#0066FF]/40 px-4 py-2.5 text-xs font-bold text-[#0066FF]">
-              تسجيل الخروج
-            </button>
+               {t("تسجيل الخروج")} </button>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 text-center">
             <div>
-              <h2 className="text-base font-black">{authMode === 'signup' ? 'أنشئ حساب عميل جديد' : 'سجّل دخولك لحساب العميل'}</h2>
-              <p className="mt-1 text-xs text-[#A0AEC0]">بالإيميل وكلمة المرور، أو بحساب Google. من غير حساب تقدر تكمل الشراء عادي.</p>
+              <h2 className="text-base font-black">{authMode === 'signup' ? t("أنشئ حساب عميل جديد") : t("سجّل دخولك لحساب العميل")}</h2>
+              <p className="mt-1 text-xs text-[#A0AEC0]">{t("بالإيميل وكلمة المرور، أو بحساب Google. من غير حساب تقدر تكمل الشراء عادي.")}</p>
             </div>
             <form noValidate
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (!authEmail.trim() || !authPassword) { setAuthError('اكتب الإيميل وكلمة المرور'); return; }
-                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmail.trim())) { setAuthError('اكتب بريد إلكتروني صحيح'); return; }
+                if (!authEmail.trim() || !authPassword) { setAuthError(t("اكتب الإيميل وكلمة المرور")); return; }
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmail.trim())) { setAuthError(t("اكتب بريد إلكتروني صحيح")); return; }
                 setAuthBusy(true); setAuthError('');
                 try {
                   await onPasswordAuth(authMode, authEmail.trim(), authPassword);
                   setAuthPassword('');
                 } catch (err) {
-                  setAuthError(authMode === 'signup' ? 'تعذر إنشاء الحساب. جرّب إيميل تاني أو كلمة مرور 6 حروف على الأقل' : 'الإيميل أو كلمة المرور غير صحيحة');
+                  setAuthError(authMode === 'signup' ? t("تعذر إنشاء الحساب. جرّب إيميل تاني أو كلمة مرور 6 حروف على الأقل") : t("الإيميل أو كلمة المرور غير صحيحة"));
                 } finally {
                   setAuthBusy(false);
                 }
               }}
               className="w-full max-w-sm space-y-2 text-right"
             >
-              <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="البريد الإلكتروني" dir="ltr" className={`h-11 w-full rounded-xl border border-[#0066FF]/35 px-3 text-sm outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
-              <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="كلمة المرور" dir="ltr" className={`h-11 w-full rounded-xl border border-[#0066FF]/35 px-3 text-sm outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder={t("البريد الإلكتروني")} dir="ltr" className={`h-11 w-full rounded-xl border border-[#0066FF]/35 px-3 text-sm outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+              <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder={t("كلمة المرور")} dir="ltr" className={`h-11 w-full rounded-xl border border-[#0066FF]/35 px-3 text-sm outline-none focus:border-[#0066FF] ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
               {authError && <p className="text-[11px] font-bold text-red-400">{authError}</p>}
               <button type="submit" disabled={authBusy} className="w-full rounded-xl bg-[#0066FF] px-5 py-3 text-sm font-black text-white transition hover:bg-[#0052cc] disabled:opacity-60">
-                {authBusy ? 'لحظة...' : authMode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول'}
+                {authBusy ? t("لحظة...") : authMode === 'signup' ? t("إنشاء الحساب") : t("تسجيل الدخول")}
               </button>
               <button type="button" onClick={() => { setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); setAuthError(''); }} className="w-full text-[11px] font-bold text-[#0066FF]">
-                {authMode === 'signup' ? 'عندك حساب بالفعل؟ سجّل الدخول' : 'معندكش حساب؟ أنشئ حساب جديد'}
+                {authMode === 'signup' ? t("عندك حساب بالفعل؟ سجّل الدخول") : t("معندكش حساب؟ أنشئ حساب جديد")}
               </button>
             </form>
-            <div className="text-[11px] font-bold text-[#A0AEC0]">أو</div>
+            <div className="text-[11px] font-bold text-[#A0AEC0]">{t("أو")}</div>
             <button type="button" onClick={onGoogleSignIn} disabled={customerAuthLoading} className="inline-flex w-full max-w-sm items-center justify-center gap-3 rounded-xl bg-white px-5 py-3 text-sm font-black text-[#202124] shadow-lg transition hover:bg-slate-100 disabled:opacity-60">
               <span className="text-xl font-black text-[#4285F4]">G</span>
-              {customerAuthLoading ? 'جاري التحويل إلى Google...' : 'المتابعة باستخدام Google'}
+              {customerAuthLoading ? t("جاري التحويل إلى Google...") : t("المتابعة باستخدام Google")}
             </button>
           </div>
         )}
@@ -3571,8 +3582,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
 
       {store.orders.length === 0 ? (
         <div className={`rounded-3xl border border-dashed border-[#0066FF]/35 p-12 text-center text-xs text-[#A0AEC0] ${isLight ? 'bg-white' : 'bg-[#0A192F]/35'}`}>
-          لا توجد طلبات مسجلة حتى الآن.
-        </div>
+           {t("لا توجد طلبات مسجلة حتى الآن.")} </div>
       ) : (
         <div className="space-y-6">
           {store.orders.map((ord) => {
@@ -3590,10 +3600,10 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#0066FF]/20 pb-4">
                   <div>
                     <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-base font-black text-[#0066FF]">
-                      طلب #{ord.orderNumber} — الحالة: {ord.status} — {formatDateTime(ord.createdAt)}
+                       {t("طلب #")}{ord.orderNumber}  {t("— الحالة:")} {t(ord.status)} — {formatDateTime(ord.createdAt)}
                     </div>
                     <div className="text-xs text-[#A0AEC0]">
-                      الإجمالي: {formatEGP(ord.total)} (شامل شحن {formatEGP(ord.shippingFee)}) | {ord.governorate}، {ord.city}
+                       {t("الإجمالي:")} {formatEGP(ord.total)}  {t("(شامل شحن")} {formatEGP(ord.shippingFee)}) | {ord.governorate}، {ord.city}
                     </div>
                   </div>
 
@@ -3604,12 +3614,12 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#0066FF] px-4 py-2.5 text-xs font-black text-[#0A192F] shadow-[0_0_20px_rgba(0,212,255,0.45)] hover:bg-[#0066FF]"
                       >
                         <CheckSquare className="h-4 w-4" />
-                        <span>تأكيد استلام الطلب من التطبيق</span>
+                        <span>{t("تأكيد استلام الطلب من التطبيق")}</span>
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-xl border border-[#0066FF]/50 bg-[#0A192F] px-3.5 py-2 text-xs font-extrabold text-[#0066FF]">
                         <CheckCircle2 className="h-4 w-4" />
-                        <span>تم تأكيد الاستلام</span>
+                        <span>{t("تم تأكيد الاستلام")}</span>
                       </span>
                     )}
 
@@ -3618,7 +3628,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/40 px-3.5 py-2 text-xs font-bold text-[#0066FF]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
-                      <span>اطلب تاني</span>
+                      <span>{t("اطلب تاني")}</span>
                     </button>
 
                     <button
@@ -3626,7 +3636,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/40 px-3.5 py-2 text-xs font-bold text-[#0066FF]"
                     >
                       <Printer className="h-3.5 w-3.5" />
-                      <span>الفاتورة</span>
+                      <span>{t("الفاتورة")}</span>
                     </button>
                   </div>
                 </div>
@@ -3645,7 +3655,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                               : 'border-[#0066FF]/15 bg-[#0A192F]/40 text-[#A0AEC0]'
                           }`}
                         >
-                          {idx + 1}. {st}
+                          {idx + 1}. {t(st)}
                         </div>
                       );
                     })}
@@ -3666,25 +3676,20 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="text-xs font-extrabold">
-                            {item.productTitle} — المقاس: {item.size} | اللون: {item.colorName} × {item.qty}
+                            {item.productTitle}  {t("— المقاس:")} {item.size}  {t("| اللون:")} {item.colorName} × {item.qty}
                           </div>
                           <div className="text-xs font-black text-[#0066FF]">{formatEGP(item.lineTotal)}</div>
                         </div>
 
                         {item.rated ? (
-                          <div className="mt-2 text-xs font-bold text-[#0066FF]">
-                            ✓ تم تقييم هذا المنتج بنجاح
-                          </div>
+                          <div className="mt-2 text-xs font-bold text-[#0066FF]">{t("✓ تم تقييم هذا المنتج بنجاح")}</div>
                         ) : !canRate ? (
-                          <div className="mt-2 text-[11px] text-[#A0AEC0]">
-                            يجب تأكيد استلام الطلب أولاً ليتم فتح نموذج تقييم المنتج.
-                          </div>
+                          <div className="mt-2 text-[11px] text-[#A0AEC0]">{t("يجب تأكيد استلام الطلب أولاً ليتم فتح نموذج تقييم المنتج.")}</div>
                         ) : (
                           <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#0066FF]/15 pt-3 sm:grid-cols-12">
                             <div className="sm:col-span-3">
                               <label className="mb-1 block text-[11px] font-bold text-[#0066FF]">
-                                تقييمك للمنتج (إلزامي)
-                              </label>
+                                 {t("تقييمك للمنتج (إلزامي)")} </label>
                               <select
                                 value={draft.rating}
                                 onChange={(e) =>
@@ -3697,21 +3702,19 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                                   isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'
                                 }`}
                               >
-                                <option value={5}>5 نجوم — ممتاز</option>
-                                <option value={4}>4 نجوم — جيد جداً</option>
-                                <option value={3}>3 نجوم — جيد</option>
-                                <option value={2}>2 نجمة — مقبول</option>
-                                <option value={1}>1 نجمة — ضعيف</option>
+                                <option value={5}>{t("5 نجوم — ممتاز")}</option>
+                                <option value={4}>{t("4 نجوم — جيد جداً")}</option>
+                                <option value={3}>{t("3 نجوم — جيد")}</option>
+                                <option value={2}>{t("2 نجمة — مقبول")}</option>
+                                <option value={1}>{t("1 نجمة — ضعيف")}</option>
                               </select>
                             </div>
 
                             <div className="sm:col-span-6">
-                              <label className="mb-1 block text-[11px] font-bold text-[#A0AEC0]">
-                                رأيك في الخامة والمقاس
-                              </label>
+                              <label className="mb-1 block text-[11px] font-bold text-[#A0AEC0]">{t("رأيك في الخامة والمقاس")}</label>
                               <input
                                 type="text"
-                                placeholder="اكتب تعليقك الحقيقي عن المنتج..."
+                                placeholder={t("اكتب تعليقك الحقيقي عن المنتج...")}
                                 value={draft.comment}
                                 onChange={(e) =>
                                   setRatingDrafts((prev) => ({
@@ -3730,9 +3733,7 @@ function AccountAndRatingView({ store, setStore, isLight, onViewReceipt, notify,
                                 type="button"
                                 onClick={() => handleSubmitProductRating(ord.id, item)}
                                 className="w-full rounded-xl bg-[#0066FF] py-2 text-xs font-black text-[#0A192F] hover:bg-[#0066FF]"
-                              >
-                                إرسال التقييم
-                              </button>
+                              >{t("إرسال التقييم")}</button>
                             </div>
                           </div>
                         )}
@@ -3766,12 +3767,12 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
     setError('');
     setResult(null);
     if (!orderNumber.trim() || !phone.trim()) {
-      setError('اكتب رقم الطلب ورقم الموبايل المستخدم في الطلب');
+      setError(t("اكتب رقم الطلب ورقم الموبايل المستخدم في الطلب"));
       return;
     }
     const cleanPhone = toEnDigits(phone).replace(/[^0-9]/g, '');
     if (cleanPhone.length < 8) {
-      setError('رقم الموبايل لازم يكون أرقام بس (11 رقم زي 01XXXXXXXXX)');
+      setError(t("رقم الموبايل لازم يكون أرقام بس (11 رقم زي 01XXXXXXXXX)"));
       return;
     }
     const cleanNumber = toEnDigits(orderNumber).trim().toUpperCase().replace(/\s+/g, '');
@@ -3779,18 +3780,18 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
     try {
       const r = await fetch(`/api/track-order?number=${encodeURIComponent(cleanNumber)}&phone=${encodeURIComponent(cleanPhone)}`);
       if (r.status === 404 || r.status === 400) {
-        setError('لم نجد طلباً بهذا الرقم مع رقم الموبايل — تأكد من البيانات وحاول تاني');
+        setError(t("لم نجد طلباً بهذا الرقم مع رقم الموبايل — تأكد من البيانات وحاول تاني"));
         return;
       }
       if (!r.ok) throw new Error('fail');
       const d = await r.json();
       if (!d?.order) {
-        setError('لم نجد طلباً بهذا الرقم مع رقم الموبايل — تأكد من البيانات وحاول تاني');
+        setError(t("لم نجد طلباً بهذا الرقم مع رقم الموبايل — تأكد من البيانات وحاول تاني"));
         return;
       }
       setResult(d.order);
     } catch {
-      setError('حدث خطأ أثناء البحث — حاول مرة أخرى بعد قليل');
+      setError(t("حدث خطأ أثناء البحث — حاول مرة أخرى بعد قليل"));
     } finally {
       setLoading(false);
     }
@@ -3801,19 +3802,16 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-4 py-10">
       <div className="text-center">
-        <span className="text-xs font-extrabold text-[#0066FF]">تتبع طلبك لحظة بلحظة</span>
-        <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="mt-1 text-3xl font-black">
-          فين طلبي؟
-        </h1>
+        <span className="text-xs font-extrabold text-[#0066FF]">{t("تتبع طلبك لحظة بلحظة")}</span>
+        <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="mt-1 text-3xl font-black">{t("فين طلبي؟")}</h1>
         <p className={`mt-2 text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>
-          اكتب رقم الطلب (مثال: RMT-123456) ورقم الموبايل الذي استخدمته في الطلب.
-        </p>
+           {t("اكتب رقم الطلب (مثال: RMT-123456) ورقم الموبايل الذي استخدمته في الطلب.")} </p>
       </div>
 
       <form noValidate onSubmit={handleTrack} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">رقم الطلب</label>
+            <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">{t("رقم الطلب")}</label>
             <input
               value={orderNumber}
               onChange={(e) => setOrderNumber(toEnDigits(e.target.value).toUpperCase())}
@@ -3823,7 +3821,7 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">رقم الموبايل</label>
+            <label className="mb-1.5 block text-xs font-bold text-[#0066FF]">{t("رقم الموبايل")}</label>
             <input
               type="tel"
               value={phone}
@@ -3842,7 +3840,7 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0066FF] px-5 py-3.5 text-sm font-black text-[#0A192F] shadow-[0_0_25px_rgba(0,212,255,0.45)] transition hover:brightness-110 disabled:opacity-60"
         >
           <PackageSearch className="h-5 w-5" />
-          {loading ? 'جاري البحث عن طلبك...' : 'تتبع الطلب'}
+          {loading ? t("جاري البحث عن طلبك...") : t("تتبع الطلب")}
         </button>
       </form>
 
@@ -3851,21 +3849,19 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#0066FF]/20 pb-4">
             <div>
               <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-base font-black text-[#0066FF]">
-                طلب #{result.orderNumber}
+                 {t("طلب #")}{result.orderNumber}
               </div>
               <div className="mt-1 text-xs text-[#A0AEC0]">
-                {result.customerFirstName ? `أهلاً ${result.customerFirstName} — ` : ''}تاريخ الطلب: {formatDateTime(result.createdAt)} | {result.governorate}{result.city ? `، ${result.city}` : ''}
+                {result.customerFirstName ? t("أهلاً {0} — ", result.customerFirstName) : ''}{t("تاريخ الطلب:")} {formatDateTime(result.createdAt)} | {placeLabel(result.governorate, result.city)}
               </div>
             </div>
             <span className={`rounded-xl px-4 py-2 text-xs font-black ${result.status === 'ملغي' ? 'border border-red-500/50 bg-red-500/15 text-red-400' : 'border border-[#0066FF]/50 bg-[#0066FF]/15 text-[#0066FF]'}`}>
-              {result.status}
+              {t(result.status)}
             </span>
           </div>
 
           {result.status === 'ملغي' ? (
-            <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs font-bold text-red-400">
-              هذا الطلب تم إلغاؤه — لو عندك استفسار كلمنا على واتساب.
-            </div>
+            <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs font-bold text-red-400">{t("هذا الطلب تم إلغاؤه — لو عندك استفسار كلمنا على واتساب.")}</div>
           ) : (
             <div className="grid grid-cols-4 gap-2">
               {ORDER_STEPS.map((st, idx) => (
@@ -3877,7 +3873,7 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
                       : isLight ? 'border-slate-200 bg-slate-50 text-slate-400' : 'border-[#0066FF]/15 bg-[#0A192F]/40 text-[#A0AEC0]'
                   }`}
                 >
-                  {idx + 1}. {st}
+                  {idx + 1}. {t(st)}
                 </div>
               ))}
             </div>
@@ -3886,25 +3882,25 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
           <div className={`space-y-2 rounded-2xl border border-[#0066FF]/20 p-4 text-xs ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/50'}`}>
             {(result.items || []).map((it, idx) => (
               <div key={idx} className="flex items-center justify-between gap-2">
-                <span className="font-bold">{it.t || it.productTitle}{(it.s || it.size) ? ` — مقاس ${it.s || it.size}` : ''} × {it.q || it.qty}</span>
+                <span className="font-bold">{it.t || it.productTitle}{(it.s || it.size) ? t(" — مقاس {0}", it.s || it.size) : ''} × {it.q || it.qty}</span>
                 <span className="font-black text-[#0066FF]">{formatEGP(Number(it.p ?? it.lineTotal) || 0)}</span>
               </div>
             ))}
             <div className="flex justify-between border-t border-[#0066FF]/15 pt-2 text-[#A0AEC0]">
-              <span>الشحن (مدفوع):</span>
+              <span>{t("الشحن (مدفوع):")}</span>
               <span>{formatEGP(result.shippingFee)}</span>
             </div>
             {result.discount > 0 && (
               <div className="flex justify-between font-bold text-[#0066FF]">
-                <span>الخصم:</span>
+                <span>{t("الخصم:")}</span>
                 <span>- {formatEGP(result.discount)}</span>
               </div>
             )}
             <div className="flex justify-between text-sm font-black">
-              <span>الإجمالي:</span>
+              <span>{t("الإجمالي:")}</span>
               <span className="text-[#0066FF]">{formatEGP(result.total)}</span>
             </div>
-            {result.paymentMethod && <div className="text-[11px] text-[#A0AEC0]">طريقة الدفع: {result.paymentMethod}</div>}
+            {result.paymentMethod && <div className="text-[11px] text-[#A0AEC0]">{t("طريقة الدفع:")} {result.paymentMethod}</div>}
           </div>
 
           <div className="flex flex-wrap gap-3">
@@ -3912,15 +3908,11 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
               onClick={() => onBuyAgain(result.items)}
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0066FF] px-5 py-3 text-xs font-black text-[#0A192F] shadow-[0_0_20px_rgba(0,212,255,0.45)] transition hover:brightness-110"
             >
-              <RotateCcw className="h-4 w-4" />
-              اطلب نفس المنتجات تاني
-            </button>
+              <RotateCcw className="h-4 w-4" />{t("اطلب نفس المنتجات تاني")}</button>
             <button
               onClick={onGoShop}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#0066FF]/40 px-5 py-3 text-xs font-bold text-[#0066FF]"
-            >
-              تسوق منتجات جديدة
-            </button>
+            >{t("تسوق منتجات جديدة")}</button>
           </div>
         </div>
       )}
@@ -3931,32 +3923,32 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
 // صفحة الأسئلة الشائعة وسياسات المتجر (محتوى ثابت، بدون بيانات وهمية)
 const FAQ_ITEMS = [
   {
-    q: 'إزاي أطلب من المتجر؟',
-    a: 'اختار المنتج والمقاس واللون، ضيفه للسلة، ثم اضغط «إتمام الطلب» واكتب بياناتك وحدد موقع التوصيل على الخريطة. بعد تأكيد الطلب هيتم التواصل معاك على رقم موبايلك قبل الشحن.',
+    q: t("إزاي أطلب من المتجر؟"),
+    a: t("اختار المنتج والمقاس واللون، ضيفه للسلة، ثم اضغط «إتمام الطلب» واكتب بياناتك وحدد موقع التوصيل على الخريطة. بعد تأكيد الطلب هيتم التواصل معاك على رقم موبايلك قبل الشحن."),
   },
   {
-    q: 'إيه طرق الدفع المتاحة؟',
-    a: 'الدفع كاش عند الاستلام (COD) — تدفع لمندوب التوصيل بعد ما يوصلك الطلب.',
+    q: t("إيه طرق الدفع المتاحة؟"),
+    a: t("الدفع كاش عند الاستلام (COD) — تدفع لمندوب التوصيل بعد ما يوصلك الطلب."),
   },
   {
-    q: 'إزاي أتابع حالة طلبي؟',
-    a: 'من صفحة «تتبع طلبك» اكتب رقم الطلب اللي ظهر لك في الإيصال (يبدأ بـ RMT-) ورقم موبايلك، وهتشوف مرحلة الطلب الحالية: جديد، قيد التجهيز، تم الشحن، تم التسليم.',
+    q: t("إزاي أتابع حالة طلبي؟"),
+    a: t("من صفحة «تتبع طلبك» اكتب رقم الطلب اللي ظهر لك في الإيصال (يبدأ بـ RMT-) ورقم موبايلك، وهتشوف مرحلة الطلب الحالية: جديد، قيد التجهيز، تم الشحن، تم التسليم."),
   },
   {
-    q: 'هل الشحن متاح لمحافظتي؟ وبتكلفة قد إيه؟',
-    a: 'التوصيل متاح لكل محافظات مصر، والرسوم بتختلف حسب المحافظة وبتظهر لك بوضوح في صفحة إتمام الطلب قبل ما تؤكد. ولما مجموع طلبك يعدّي حد الشحن المجاني المعلن في الشريط العلوي، الشحن بيبقى مجاني والسلة بتوضّحلك كده.',
+    q: t("هل الشحن متاح لمحافظتي؟ وبتكلفة قد إيه؟"),
+    a: t("التوصيل متاح لكل محافظات مصر، والرسوم بتختلف حسب المحافظة وبتظهر لك بوضوح في صفحة إتمام الطلب قبل ما تؤكد. ولما مجموع طلبك يعدّي حد الشحن المجاني المعلن في الشريط العلوي، الشحن بيبقى مجاني والسلة بتوضّحلك كده."),
   },
   {
-    q: 'إزاي أعرف مقاسي الصح؟',
-    a: 'كل منتج فيه المقاسات المتاحة، واختيار المقاس بيظهر لك في صفحة المنتج. القياسات استرشادية للقصة القياسية — لو بين مقاسين اختار الأكبر للراحة.',
+    q: t("إزاي أعرف مقاسي الصح؟"),
+    a: t("كل منتج فيه المقاسات المتاحة، واختيار المقاس بيظهر لك في صفحة المنتج. القياسات استرشادية للقصة القياسية — لو بين مقاسين اختار الأكبر للراحة."),
   },
   {
-    q: 'هل في طباعة اسم على التيشيرت؟',
-    a: 'بعض المنتجات بتدعم طباعة الاسم برسوم إضافية. لو المنتج بيدعم الطباعة هتلاقي الاختيار داخل صفحة المنتج مع سعر الطباعة قبل ما تضيف للسلة.',
+    q: t("هل في طباعة اسم على التيشيرت؟"),
+    a: t("بعض المنتجات بتدعم طباعة الاسم برسوم إضافية. لو المنتج بيدعم الطباعة هتلاقي الاختيار داخل صفحة المنتج مع سعر الطباعة قبل ما تضيف للسلة."),
   },
   {
-    q: 'إزاي أستخدم كود الخصم؟',
-    a: 'في سلة المشتريات هتلاقي خانة «كود الخصم» — اكتب الكود واضغط تفعيل، والخصم هيظهر في الإجمالي قبل تأكيد الطلب. أكواد الخصم بتتنشر في عروض المتجر.',
+    q: t("إزاي أستخدم كود الخصم؟"),
+    a: t("في سلة المشتريات هتلاقي خانة «كود الخصم» — اكتب الكود واضغط تفعيل، والخصم هيظهر في الإجمالي قبل تأكيد الطلب. أكواد الخصم بتتنشر في عروض المتجر."),
   },
 ];
 
@@ -3965,17 +3957,13 @@ function SupportView({ isLight, onGoTrack, onGoShop }) {
   return (
     <div className="mx-auto max-w-3xl space-y-10 px-4 py-10">
       <div className="text-center">
-        <span className="text-xs font-extrabold text-[#0066FF]">مساعدة ودعم</span>
-        <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="mt-1 text-3xl font-black">
-          الأسئلة الشائعة والسياسات
-        </h1>
+        <span className="text-xs font-extrabold text-[#0066FF]">{t("مساعدة ودعم")}</span>
+        <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="mt-1 text-3xl font-black">{t("الأسئلة الشائعة والسياسات")}</h1>
       </div>
 
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-lg font-black">
-          <HelpCircle className="h-5 w-5 text-[#0066FF]" />
-          الأسئلة الشائعة
-        </h2>
+          <HelpCircle className="h-5 w-5 text-[#0066FF]" />{t("الأسئلة الشائعة")}</h2>
         {FAQ_ITEMS.map((item, idx) => (
           <div key={idx} className={`overflow-hidden rounded-2xl border border-[#0066FF]/30 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
             <button
@@ -3996,37 +3984,31 @@ function SupportView({ isLight, onGoTrack, onGoShop }) {
 
       <section className="space-y-4">
         <h2 className="flex items-center gap-2 text-lg font-black">
-          <Shield className="h-5 w-5 text-[#0066FF]" />
-          سياسات المتجر
-        </h2>
+          <Shield className="h-5 w-5 text-[#0066FF]" />{t("سياسات المتجر")}</h2>
         <div className={`space-y-5 rounded-3xl border border-[#0066FF]/30 p-6 text-xs leading-7 ${isLight ? 'bg-white text-[#3B5278]' : 'bg-[#0A192F]/70 text-[#A0AEC0]'}`}>
           <div>
-            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الشحن والتوصيل</h3>
-            <p>التوصيل متاح لجميع محافظات مصر برسوم شحن مدفوعة تظهر قبل تأكيد الطلب. بعد تأكيد طلبك بيتم تجهيزه والتواصل معاك على رقم موبايلك، وتقدر تتابع كل مرحلة من صفحة «تتبع طلبك». عند إتمام الطلب بنطلب تحديد موقعك على الخريطة عشان المندوب يوصل لعنوانك بسهولة.</p>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">{t("الشحن والتوصيل")}</h3>
+            <p>{t("التوصيل متاح لجميع محافظات مصر برسوم شحن مدفوعة تظهر قبل تأكيد الطلب. بعد تأكيد طلبك بيتم تجهيزه والتواصل معاك على رقم موبايلك، وتقدر تتابع كل مرحلة من صفحة «تتبع طلبك». عند إتمام الطلب بنطلب تحديد موقعك على الخريطة عشان المندوب يوصل لعنوانك بسهولة.")}</p>
           </div>
           <div>
-            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الدفع</h3>
-            <p>الدفع كاش عند الاستلام. المندوب بيسلّمك الطلب وبتدفع الإجمالي الظاهر في الإيصال (المنتجات + رسوم الشحن بعد أي خصم).</p>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">{t("الدفع")}</h3>
+            <p>{t("الدفع كاش عند الاستلام. المندوب بيسلّمك الطلب وبتدفع الإجمالي الظاهر في الإيصال (المنتجات + رسوم الشحن بعد أي خصم).")}</p>
           </div>
           <div>
-            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الاستبدال والاسترجاع</h3>
-            <p>راجع طلبك مع المندوب عند الاستلام. لو وصلك منتج مختلف عن طلبك أو فيه عيب واضح، تواصل معانا على واتساب المتجر خلال 48 ساعة من الاستلام مع رقم الطلب، وهنراجع الأمر معاك ونوصل لحل مناسب. المنتجات المطبوعة باسم مخصص بتكون مصنوعة خصيصًا لك، فمراجعة بيانات الطباعة قبل تأكيد الطلب مسؤوليتك.</p>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">{t("الاستبدال والاسترجاع")}</h3>
+            <p>{t("راجع طلبك مع المندوب عند الاستلام. لو وصلك منتج مختلف عن طلبك أو فيه عيب واضح، تواصل معانا على واتساب المتجر خلال 48 ساعة من الاستلام مع رقم الطلب، وهنراجع الأمر معاك ونوصل لحل مناسب. المنتجات المطبوعة باسم مخصص بتكون مصنوعة خصيصًا لك، فمراجعة بيانات الطباعة قبل تأكيد الطلب مسؤوليتك.")}</p>
           </div>
           <div>
-            <h3 className="mb-1 text-sm font-black text-[#0066FF]">الخصوصية</h3>
-            <p>بياناتك (الاسم، الموبايل، العنوان، موقع التوصيل) بتُستخدم فقط لتجهيز طلبك وتوصيله والتواصل معاك بخصوصه، ولا تُباع ولا تُشارك مع أي طرف خارجي خارج هذا الغرض.</p>
+            <h3 className="mb-1 text-sm font-black text-[#0066FF]">{t("الخصوصية")}</h3>
+            <p>{t("بياناتك (الاسم، الموبايل، العنوان، موقع التوصيل) بتُستخدم فقط لتجهيز طلبك وتوصيله والتواصل معاك بخصوصه، ولا تُباع ولا تُشارك مع أي طرف خارجي خارج هذا الغرض.")}</p>
           </div>
         </div>
       </section>
 
       <div className="flex flex-wrap justify-center gap-3">
         <button onClick={onGoTrack} className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-[#0A192F] shadow-[0_0_20px_rgba(0,212,255,0.45)]">
-          <PackageSearch className="h-4 w-4" />
-          تتبع طلبك
-        </button>
-        <button onClick={onGoShop} className="rounded-xl border border-[#0066FF]/40 px-6 py-3 text-xs font-bold text-[#0066FF]">
-          تسوق الآن
-        </button>
+          <PackageSearch className="h-4 w-4" />{t("تتبع طلبك")}</button>
+        <button onClick={onGoShop} className="rounded-xl border border-[#0066FF]/40 px-6 py-3 text-xs font-bold text-[#0066FF]">{t("تسوق الآن")}</button>
       </div>
     </div>
   );
@@ -4054,9 +4036,9 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
           o.id === orderId ? { ...o, deliveryPhoto: compressed } : o
         ),
       }));
-      notify('تم ضغط وحفظ صورة إثبات التوصيل بنجاح');
+      notify(t("تم ضغط وحفظ صورة إثبات التوصيل بنجاح"));
     } catch (err) {
-      notify(err.message || 'تعذر معالجة الصورة');
+      notify(err.message || t("تعذر معالجة الصورة"));
     }
   };
 
@@ -4065,11 +4047,11 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
     const cashConfirmed = Boolean(cashChecks[ord.id] || ord.cashCollected);
 
     if (!hasPhoto) {
-      notify('يرجى تصوير / رفع صورة إثبات التوصيل أولاً');
+      notify(t("يرجى تصوير / رفع صورة إثبات التوصيل أولاً"));
       return;
     }
     if (!cashConfirmed) {
-      notify('يرجى تأكيد أخذ المال من العميل أولاً');
+      notify(t("يرجى تأكيد أخذ المال من العميل أولاً"));
       return;
     }
 
@@ -4088,7 +4070,7 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
       ),
     }));
 
-    notify(`تم تأكيد التوصيل وتحصيل ${formatEGP(ord.total)} للطلب #${ord.orderNumber}`);
+    notify(t("تم تأكيد التوصيل وتحصيل {0} للطلب #{1}", formatEGP(ord.total), ord.orderNumber));
     // مزامنة الحالة لمرآة التقارير (صفحة تتبع العميل) إن كانت جلسة الإدارة متاحة على هذا الجهاز
     const agentTok = readAdminSession()?.access_token;
     if (agentTok) {
@@ -4104,21 +4086,15 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#0066FF]/25 pb-5">
         <div>
-          <span className="text-xs font-extrabold text-[#0066FF]">بوابة مندوب التوصيل</span>
-          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-3xl font-black">
-            واجهة عامل التوصيل
-          </h1>
-          <p className={`mt-1 text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>
-            تصوير عند التوصيل + تأكيد أخذ المال وتحديث حالة الطلب مباشرة.
-          </p>
+          <span className="text-xs font-extrabold text-[#0066FF]">{t("بوابة مندوب التوصيل")}</span>
+          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-3xl font-black">{t("واجهة عامل التوصيل")}</h1>
+          <p className={`mt-1 text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("تصوير عند التوصيل + تأكيد أخذ المال وتحديث حالة الطلب مباشرة.")}</p>
         </div>
 
       </div>
 
       {visibleOrders.length === 0 ? (
-        <div className={`rounded-3xl border border-dashed border-[#0066FF]/35 p-12 text-center text-xs text-[#A0AEC0] ${isLight ? 'bg-white' : 'bg-[#0A192F]/35'}`}>
-          لا توجد شحنات أو طلبات مسجلة للتوصيل حالياً.
-        </div>
+        <div className={`rounded-3xl border border-dashed border-[#0066FF]/35 p-12 text-center text-xs text-[#A0AEC0] ${isLight ? 'bg-white' : 'bg-[#0A192F]/35'}`}>{t("لا توجد شحنات أو طلبات مسجلة للتوصيل حالياً.")}</div>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {visibleOrders.map((ord) => {
@@ -4139,17 +4115,17 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
                       {ord.customerName} — {ord.customerPhone}
                     </div>
                     <div className="text-[11px] text-[#A0AEC0]">
-                      {ord.governorate}، {ord.city} — {ord.address}
+                      {placeLabel(ord.governorate, ord.city)} — {ord.address}
                     </div>
                   </div>
 
                   <span className="rounded-xl border border-[#0066FF]/40 bg-[#0A192F] px-3 py-1 text-xs font-extrabold text-[#0066FF]">
-                    {ord.status}
+                    {t(ord.status)}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between rounded-2xl border border-[#0066FF]/30 bg-[#0A192F]/75 px-4 py-3 text-white">
-                  <span className="text-xs font-bold">المبلغ المطلوب تحصيله (شامل الشحن):</span>
+                  <span className="text-xs font-bold">{t("المبلغ المطلوب تحصيله (شامل الشحن):")}</span>
                   <span style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-lg font-black text-[#0066FF]">
                     {formatEGP(ord.total)}
                   </span>
@@ -4158,7 +4134,7 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
                 {/* تصوير عند التوصيل */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-[#0066FF]">1. تصوير إثبات التوصيل</span>
+                    <span className="text-xs font-black text-[#0066FF]">{t("1. تصوير إثبات التوصيل")}</span>
                     <input
                       ref={(el) => {
                         cameraInputRef.current[ord.id] = el;
@@ -4175,13 +4151,13 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#0066FF] px-3.5 py-2 text-xs font-black text-[#0A192F]"
                     >
                       <Camera className="h-3.5 w-3.5" />
-                      <span>تصوير / اختيار صورة</span>
+                      <span>{t("تصوير / اختيار صورة")}</span>
                     </button>
                   </div>
 
                   {ord.deliveryPhoto && (
                     <div className="h-40 w-full overflow-hidden rounded-2xl border border-[#0066FF]/50 bg-[#0A192F]">
-                      <img src={ord.deliveryPhoto} alt="إثبات التوصيل" className="h-full w-full object-cover" />
+                      <img src={ord.deliveryPhoto} alt={t("إثبات التوصيل")} className="h-full w-full object-cover" />
                     </div>
                   )}
                 </div>
@@ -4190,7 +4166,7 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
                 <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#0066FF]/35 bg-[#0A192F]/75 p-3.5 text-xs font-black text-white">
                   <span className="flex items-center gap-2">
                     <Banknote className="h-4 w-4 text-[#0066FF]" />
-                    <span>2. تأكيد أخذ المال ({formatEGP(ord.total)})</span>
+                    <span>{t("2. تأكيد أخذ المال (")}{formatEGP(ord.total)})</span>
                   </span>
                   <input
                     type="checkbox"
@@ -4204,7 +4180,7 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
 
                 <input
                   type="text"
-                  placeholder="ملاحظات عامل التوصيل (اختياري)..."
+                  placeholder={t("ملاحظات عامل التوصيل (اختياري)...")}
                   value={notesDraft[ord.id] ?? ord.deliveryNote ?? ''}
                   onChange={(e) =>
                     setNotesDraft((prev) => ({ ...prev, [ord.id]: e.target.value }))
@@ -4218,9 +4194,7 @@ function DeliveryAgentView({ store, setStore, isLight, notify }) {
                   type="button"
                   onClick={() => handleCompleteDelivery(ord)}
                   className="w-full rounded-xl bg-[#0066FF] py-3 text-xs font-black text-[#0A192F] shadow-[0_0_24px_rgba(0,212,255,0.5)] hover:bg-[#0066FF]"
-                >
-                  تأكيد التسليم وتحصيل المبلغ
-                </button>
+                >{t("تأكيد التسليم وتحصيل المبلغ")}</button>
               </div>
             );
           })}
@@ -4240,7 +4214,7 @@ function customerWhatsAppLink(ord) {
   if (d.startsWith('00')) d = d.slice(2);
   if (d.startsWith('0') && d.length === 11) d = '2' + d;
   if (!d.startsWith('20') && d.length === 10) d = '20' + d;
-  const msg = `أهلاً ${ord.customerName || ''}، معاك متجر ريمونتادا بخصوص طلبك ${ord.orderNumber} — الحالة الحالية: ${ord.status}.`;
+  const msg = t("أهلاً {0}، معاك متجر ريمونتادا بخصوص طلبك {1} — الحالة الحالية: {2}.", ord.customerName || '', ord.orderNumber, t(ord.status));
   return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -4283,24 +4257,21 @@ function AdminAnalyticsView({ store, isLight }) {
       <div className={`rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
         <h3 className="mb-1 flex items-center gap-2 text-base font-black text-[#0066FF]">
           <BarChart2 className="h-5 w-5" />
-          مبيعات آخر 14 يوم (بدون الطلبات الملغاة)
-        </h3>
-        <p className="mb-5 text-[11px] text-[#A0AEC0]">الأرقام من الطلبات الحقيقية المسجلة في المتجر فقط.</p>
+           {t("مبيعات آخر 14 يوم (بدون الطلبات الملغاة)")} </h3>
+        <p className="mb-5 text-[11px] text-[#A0AEC0]">{t("الأرقام من الطلبات الحقيقية المسجلة في المتجر فقط.")}</p>
         {activeOrders.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-[#0066FF]/35 p-8 text-center text-xs text-[#A0AEC0]">
-            لا توجد مبيعات بعد — الرسم هيظهر هنا مع أول طلب حقيقي.
-          </p>
+          <p className="rounded-2xl border border-dashed border-[#0066FF]/35 p-8 text-center text-xs text-[#A0AEC0]">{t("لا توجد مبيعات بعد — الرسم هيظهر هنا مع أول طلب حقيقي.")}</p>
         ) : (
           <div className="flex items-end gap-1.5 overflow-x-auto pb-1" dir="ltr">
             {days.map((d) => (
               <div key={d.key} className="flex min-w-[44px] flex-1 flex-col items-center gap-1.5">
-                <div className="text-[10px] font-black text-[#0066FF]" dir="rtl">{d.total > 0 ? formatEGP(d.total) : ''}</div>
+                <div className="text-[10px] font-black text-[#0066FF]" dir={dirAttr()}>{d.total > 0 ? formatEGP(d.total) : ''}</div>
                 <div
-                  title={`${d.label}: ${formatEGP(d.total)} (${d.count} طلب)`}
+                  title={t("{0}: {1} ({2} طلب)", d.label, formatEGP(d.total), d.count)}
                   className={`w-full rounded-t-lg transition-all ${d.total > 0 ? 'bg-gradient-to-t from-[#0066FF]/60 to-[#0066FF]' : isLight ? 'bg-slate-200' : 'bg-[#0066FF]/10'}`}
                   style={{ height: `${Math.max(6, Math.round((d.total / maxDay) * 140))}px` }}
                 />
-                <div className={`text-center text-[9px] font-bold leading-4 ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`} dir="rtl">{d.label}</div>
+                <div className={`text-center text-[9px] font-bold leading-4 ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`} dir={dirAttr()}>{d.label}</div>
               </div>
             ))}
           </div>
@@ -4310,13 +4281,10 @@ function AdminAnalyticsView({ store, isLight }) {
       <div className={`rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
         <h3 className="mb-1 flex items-center gap-2 text-base font-black text-[#0066FF]">
           <Zap className="h-5 w-5" />
-          الأكثر مبيعاً (من الطلبات الحقيقية)
-        </h3>
-        <p className="mb-5 text-[11px] text-[#A0AEC0]">عدد القطع المباعة وإجمالي الإيراد لكل منتج، بدون الطلبات الملغاة.</p>
+           {t("الأكثر مبيعاً (من الطلبات الحقيقية)")} </h3>
+        <p className="mb-5 text-[11px] text-[#A0AEC0]">{t("عدد القطع المباعة وإجمالي الإيراد لكل منتج، بدون الطلبات الملغاة.")}</p>
         {bestSellers.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-[#0066FF]/35 p-8 text-center text-xs text-[#A0AEC0]">
-            القائمة فارغة لحد ما تتسجل أول مبيعات حقيقية.
-          </p>
+          <p className="rounded-2xl border border-dashed border-[#0066FF]/35 p-8 text-center text-xs text-[#A0AEC0]">{t("القائمة فارغة لحد ما تتسجل أول مبيعات حقيقية.")}</p>
         ) : (
           <div className="space-y-2.5">
             {bestSellers.map(([title, v], idx) => (
@@ -4325,7 +4293,7 @@ function AdminAnalyticsView({ store, isLight }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="truncate font-extrabold">{title}</span>
-                    <span className="shrink-0 font-black text-[#0066FF]">{v.qty} قطعة — {formatEGP(v.revenue)}</span>
+                    <span className="shrink-0 font-black text-[#0066FF]">{v.qty}  {t("قطعة —")} {formatEGP(v.revenue)}</span>
                   </div>
                   <div className={`mt-1 h-2 overflow-hidden rounded-full ${isLight ? 'bg-slate-200' : 'bg-[#0066FF]/10'}`}>
                     <div className="h-full rounded-full bg-gradient-to-l from-[#0066FF]/60 to-[#0066FF]" style={{ width: `${Math.round((v.qty / maxQty) * 100)}%` }} />
@@ -4370,25 +4338,21 @@ function AdminGateAndDashboard({
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0066FF] text-[#0A192F] shadow-[0_0_24px_rgba(0,212,255,0.6)]">
             <Lock className="h-7 w-7" />
           </div>
-          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-2xl font-black">
-            دخول لوحة الإدارة
-          </h1>
-          <p className={`mt-2 text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>
-            سجّل الدخول بالبريد الإلكتروني وكلمة مرور حساب الإدارة.
-          </p>
+          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-2xl font-black">{t("دخول لوحة الإدارة")}</h1>
+          <p className={`mt-2 text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("سجّل الدخول بالبريد الإلكتروني وكلمة مرور حساب الإدارة.")}</p>
 
           <form noValidate
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!emailInput.trim() || !passInput) { notify('اكتب بريد الإدارة وكلمة المرور'); return; }
-              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.trim())) { notify('اكتب بريد إلكتروني صحيح للإدارة'); return; }
+              if (!emailInput.trim() || !passInput) { notify(t("اكتب بريد الإدارة وكلمة المرور")); return; }
+              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.trim())) { notify(t("اكتب بريد إلكتروني صحيح للإدارة")); return; }
               try {
                 await onAdminLogin(emailInput.trim(), passInput);
                 setPassInput('');
                 setEmailInput('');
-                notify('تم تسجيل الدخول وفتح لوحة تحكم REMONTADA SPORTSWEAR');
+                notify(t("تم تسجيل الدخول وفتح لوحة تحكم REMONTADA SPORTSWEAR"));
               } catch (error) {
-                notify(error?.message || 'تعذر تسجيل الدخول');
+                notify(error?.message || t("تعذر تسجيل الدخول"));
               }
             }}
             className="mt-6 space-y-3"
@@ -4397,7 +4361,7 @@ function AdminGateAndDashboard({
               type="email"
               required
               autoComplete="username"
-              placeholder="البريد الإلكتروني للإدارة..."
+              placeholder={t("البريد الإلكتروني للإدارة...")}
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               className={`mb-3 w-full rounded-xl border border-[#0066FF]/40 px-4 py-3 text-center text-sm outline-none focus:border-[#0066FF] ${
@@ -4408,7 +4372,7 @@ function AdminGateAndDashboard({
               type="password"
               required
               autoComplete="current-password"
-              placeholder="كلمة مرور حساب الإدارة..."
+              placeholder={t("كلمة مرور حساب الإدارة...")}
               value={passInput}
               onChange={(e) => setPassInput(e.target.value)}
               className={`w-full rounded-xl border border-[#0066FF]/40 px-4 py-3 text-center text-sm outline-none focus:border-[#0066FF] ${
@@ -4418,9 +4382,7 @@ function AdminGateAndDashboard({
             <button
               type="submit"
               className="w-full rounded-xl bg-[#0066FF] py-3 text-xs font-black text-[#0A192F] shadow-[0_0_24px_rgba(0,212,255,0.5)] hover:bg-[#0066FF]"
-            >
-              دخول لوحة التحكم
-            </button>
+            >{t("دخول لوحة التحكم")}</button>
           </form>
         </div>
       </div>
@@ -4439,23 +4401,21 @@ function AdminGateAndDashboard({
     <div className="mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#0066FF]/25 pb-5">
         <div>
-          <span className="text-xs font-bold text-[#0066FF]">لوحة إدارة ريمونتادا</span>
-          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-2xl font-black sm:text-3xl">
-            لوحة تحكم المتجر
-          </h1>
+          <span className="text-xs font-bold text-[#0066FF]">{t("لوحة إدارة ريمونتادا")}</span>
+          <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="text-2xl font-black sm:text-3xl">{t("لوحة تحكم المتجر")}</h1>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {[
-            { id: 'products', label: 'المنتجات والمخزون', icon: Package },
-            { id: 'stock', label: 'تعديل الكميات', icon: Package },
-            { id: 'categories', label: 'الأقسام', icon: SlidersHorizontal },
-            { id: 'banners', label: 'بانرات الصفحة الرئيسية', icon: ImageIcon },
-            { id: 'promotions', label: 'العروض الخاصة', icon: Percent },
-            { id: 'orders', label: 'الطلبات وإثبات التوصيل', icon: BarChart3 },
-            { id: 'analytics', label: 'التحليلات', icon: BarChart2 },
-            { id: 'shipping', label: 'الشحن والهوية والنسخ', icon: Settings },
-            { id: 'security', label: 'كلمة المرور', icon: KeyRound },
+            { id: 'products', label: t("المنتجات والمخزون"), icon: Package },
+            { id: 'stock', label: t("تعديل الكميات"), icon: Package },
+            { id: 'categories', label: t("الأقسام"), icon: SlidersHorizontal },
+            { id: 'banners', label: t("بانرات الصفحة الرئيسية"), icon: ImageIcon },
+            { id: 'promotions', label: t("العروض الخاصة"), icon: Percent },
+            { id: 'orders', label: t("الطلبات وإثبات التوصيل"), icon: BarChart3 },
+            { id: 'analytics', label: t("التحليلات"), icon: BarChart2 },
+            { id: 'shipping', label: t("الشحن والهوية والنسخ"), icon: Settings },
+            { id: 'security', label: t("كلمة المرور"), icon: KeyRound },
           ].map((tab) => {
             const Icon = tab.icon;
             return (
@@ -4479,9 +4439,7 @@ function AdminGateAndDashboard({
           <button
             onClick={() => { onAdminLogout(); }}
             className="rounded-xl border border-[#0066FF]/40 px-3.5 py-2.5 text-xs font-bold text-[#A0AEC0] hover:text-white"
-          >
-            قفل
-          </button>
+          >{t("قفل")}</button>
         </div>
       </div>
 
@@ -4490,7 +4448,7 @@ function AdminGateAndDashboard({
         <div className="mb-8 rounded-2xl border border-amber-400/60 bg-[#0A192F]/80 p-4 text-white">
           <div className="flex items-center gap-2 text-xs font-black text-amber-300">
             <AlertTriangle className="h-4 w-4" />
-            <span>طلبات متأخرة ({staleOrders.length}) - عدّى عليها يومين أو أكثر ولم تُسلَّم:</span>
+            <span>{t("طلبات متأخرة (")}{staleOrders.length}{t(") - عدّى عليها يومين أو أكثر ولم تُسلَّم:")}</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {staleOrders.map((o) => (
@@ -4507,7 +4465,7 @@ function AdminGateAndDashboard({
         <div className="mb-8 rounded-2xl border border-[#0066FF] bg-[#0A192F]/80 p-4 text-white shadow-[0_0_24px_rgba(0,212,255,0.28)]">
           <div className="flex items-center gap-2 text-xs font-black text-[#0066FF]">
             <AlertTriangle className="h-4 w-4" />
-            <span>تنبيه انخفاض المخزون ({lowStockAlerts.length} متغيرات وصلت للحد الأدنى):</span>
+            <span>{t("تنبيه انخفاض المخزون (")}{lowStockAlerts.length}  {t("متغيرات وصلت للحد الأدنى):")}</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {lowStockAlerts.map((al) => (
@@ -4515,7 +4473,7 @@ function AdminGateAndDashboard({
                 key={`${al.productId}-${al.variantId}`}
                 className="rounded-lg border border-[#0066FF]/45 bg-[#0A192F] px-3 py-1 text-[11px] font-bold text-[#0066FF]"
               >
-                {al.productTitle} ({al.size} / {al.colorName}): متبقي {al.stockQty}
+                {al.productTitle} ({al.size} / {al.colorName}{t("): متبقي")} {al.stockQty}
               </span>
             ))}
           </div>
@@ -4525,37 +4483,37 @@ function AdminGateAndDashboard({
       {/* إحصائيات حقيقية */}
       <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
-          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>إجمالي المبيعات الحقيقية</div>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("إجمالي المبيعات الحقيقية")}</div>
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
             {formatEGP(totalSales)}
           </div>
         </div>
         <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
-          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>مبيعات النهاردة ({todayOrders.length} طلب)</div>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("مبيعات النهاردة (")}{todayOrders.length}  {t("طلب)")}</div>
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
             {formatEGP(todaySales)}
           </div>
         </div>
         <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
-          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>طلبات لسه ماتسلمتش</div>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("طلبات لسه ماتسلمتش")}</div>
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
             {pendingOrders}
           </div>
         </div>
         <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
-          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>المنتجات المضافة</div>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("المنتجات المضافة")}</div>
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
             {store.products.length}
           </div>
         </div>
         <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
-          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>العروض الخاصة</div>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("العروض الخاصة")}</div>
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
             {store.promotions.length}
           </div>
         </div>
         <div className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/60'}`}>
-          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>التقييمات الحقيقية</div>
+          <div className={`text-xs ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("التقييمات الحقيقية")}</div>
           <div style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="mt-1 text-xl font-black text-[#0066FF]">
             {store.reviews.length}
           </div>
@@ -4606,88 +4564,93 @@ function AdminGateAndDashboard({
 
 function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   const [name, setName] = useState('');
+  const [nameEn, setNameEn] = useState('');
   const [description, setDescription] = useState('');
   const categories = store.categories || DEFAULT_CATEGORIES;
   const countFor = (id) => store.products.filter((p) => p.categoryId === id).length;
   const [editId, setEditId] = useState('');
   const [editName, setEditName] = useState('');
+  const [editNameEn, setEditNameEn] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editIcon, setEditIcon] = useState('');
   const [editImage, setEditImage] = useState('');
-  const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditDesc(cat.description || ''); setEditIcon(cat.icon || ''); setEditImage(cat.image || DEFAULT_CATEGORY_IMAGES[cat.id] || ''); };
-  const pickImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setEditImage(await compressImageFile(f, 700, 0.72)); } catch { notify('تعذر قراءة الصورة'); } };
+  const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditNameEn(cat.nameEn || ''); setEditDesc(cat.description || ''); setEditIcon(cat.icon || ''); setEditImage(cat.image || DEFAULT_CATEGORY_IMAGES[cat.id] || ''); };
+  const pickImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setEditImage(await compressImageFile(f, 700, 0.72)); } catch { notify(t("تعذر قراءة الصورة")); } };
   const saveEdit = () => {
     const clean = editName.trim();
-    if (!clean) { notify('اسم القسم مطلوب'); return; }
-    if (categories.some((c) => c.id !== editId && c.name.trim() === clean)) { notify('القسم موجود بالفعل'); return; }
-    setStore((prev) => ({ ...prev, categories: (prev.categories || DEFAULT_CATEGORIES).map((c) => c.id === editId ? { ...c, name: clean, description: editDesc.trim(), icon: editIcon.trim() || c.icon || '', image: editImage } : c) }));
+    if (!clean) { notify(t("اسم القسم مطلوب")); return; }
+    if (categories.some((c) => c.id !== editId && c.name.trim() === clean)) { notify(t("القسم موجود بالفعل")); return; }
+    setStore((prev) => ({ ...prev, categories: (prev.categories || DEFAULT_CATEGORIES).map((c) => c.id === editId ? { ...c, name: clean, nameEn: editNameEn.trim(), description: editDesc.trim(), icon: editIcon.trim() || c.icon || '', image: editImage } : c) }));
     setEditId('');
-    notify('تم تعديل القسم');
+    notify(t("تم تعديل القسم"));
   };
   const moveProduct = (productId, categoryId) => {
     setStore((prev) => ({ ...prev, products: prev.products.map((p) => p.id === productId ? { ...p, categoryId } : p) }));
-    notify('تم نقل المنتج للقسم الجديد');
+    notify(t("تم نقل المنتج للقسم الجديد"));
   };
   const inputCls = `rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`;
 
   const addCategory = (e) => {
     e.preventDefault();
     const clean = name.trim();
-    if (!clean) { notify('اكتب اسم القسم الأول'); return; }
-    if (categories.some((c) => c.name.trim() === clean)) { notify('القسم موجود بالفعل'); return; }
-    const created = { id: `cat-${Date.now()}`, name: clean, description: description.trim() };
+    if (!clean) { notify(t("اكتب اسم القسم الأول")); return; }
+    if (categories.some((c) => c.name.trim() === clean)) { notify(t("القسم موجود بالفعل")); return; }
+    const created = { id: `cat-${Date.now()}`, name: clean, nameEn: nameEn.trim(), description: description.trim() };
     setStore((prev) => ({ ...prev, categories: [...(prev.categories || DEFAULT_CATEGORIES), created] }));
     setName('');
+    setNameEn('');
     setDescription('');
-    notify(`تمت إضافة القسم "${clean}"`);
+    notify(t('تمت إضافة القسم "{0}"', clean));
   };
 
   const deleteCategory = (cat) => {
     const used = countFor(cat.id);
-    if (used > 0) { notify(`لا يمكن حذف "${cat.name}" لأن فيه ${used} منتج. انقل المنتجات لقسم آخر أولاً.`); return; }
-    if (categories.length <= 1) { notify('لازم يفضل قسم واحد على الأقل'); return; }
-    if (!window.confirm(`حذف القسم "${cat.name}"؟`)) return;
+    if (used > 0) { notify(t('لا يمكن حذف "{0}" لأن فيه {1} منتج. انقل المنتجات لقسم آخر أولاً.', cat.name, used)); return; }
+    if (categories.length <= 1) { notify(t("لازم يفضل قسم واحد على الأقل")); return; }
+    if (!window.confirm(t('حذف القسم "{0}"؟', cat.name))) return;
     setStore((prev) => ({ ...prev, categories: (prev.categories || DEFAULT_CATEGORIES).filter((c) => c.id !== cat.id) }));
-    notify(`تم حذف القسم "${cat.name}"`);
+    notify(t('تم حذف القسم "{0}"', cat.name));
   };
 
   return (
     <div className="space-y-6">
       <form noValidate onSubmit={addCategory} className={`space-y-4 rounded-3xl border border-[#0066FF]/35 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
-        <h3 className="text-base font-black text-[#0066FF]">إضافة قسم جديد</h3>
+        <h3 className="text-base font-black text-[#0066FF]">{t("إضافة قسم جديد")}</h3>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <input type="text" required placeholder="اسم القسم *" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
-          <input type="text" placeholder="وصف مختصر (اختياري)" value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} />
-          <button type="submit" className="rounded-xl bg-[#0066FF] px-5 py-2.5 text-xs font-black text-[#0A192F]">+ إضافة القسم</button>
+          <input type="text" required placeholder={t("اسم القسم *")} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+          <input type="text" dir="ltr" placeholder={t("اسم القسم بالإنجليزي (اختياري)")} value={nameEn} onChange={(e) => setNameEn(e.target.value)} className={inputCls} />
+          <input type="text" placeholder={t("وصف مختصر (اختياري)")} value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} />
+          <button type="submit" className="rounded-xl bg-[#0066FF] px-5 py-2.5 text-xs font-black text-[#0A192F]">{t("+ إضافة القسم")}</button>
         </div>
       </form>
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-sm font-black">أقسام المتجر ({categories.length})</h3>
+        <h3 className="text-sm font-black">{t("أقسام المتجر (")}{categories.length})</h3>
         {categories.map((cat) => (
           <div key={cat.id} className={`flex items-center justify-between rounded-2xl border border-[#0066FF]/25 p-4 text-xs ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/70'}`}>
             {editId === cat.id ? (
               <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                 <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className={`${inputCls} min-w-0 flex-1`} />
-                <input type="text" value={editIcon} onChange={(e) => setEditIcon(e.target.value)} placeholder="أيقونة" maxLength={4} className={`${inputCls} w-16`} />
+                <input type="text" dir="ltr" placeholder={t("بالإنجليزي")} value={editNameEn} onChange={(e) => setEditNameEn(e.target.value)} className={`${inputCls} w-32`} />
+                <input type="text" value={editIcon} onChange={(e) => setEditIcon(e.target.value)} placeholder={t("أيقونة")} maxLength={4} className={`${inputCls} w-16`} />
                 <div className="flex items-center gap-2">
-                  {editImage ? <img src={editImage} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="flex h-10 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#0A2A5E] to-[#061026] text-[10px] text-white/70">بدون</span>}
-                  <label className="cursor-pointer rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">صورة الخلفية<input type="file" accept="image/*" onChange={pickImage} className="hidden" /></label>
-                  {editImage && <button type="button" onClick={() => setEditImage('')} className="rounded-lg border border-[#0066FF]/40 px-2 py-2 text-[11px] font-black text-[#A0AEC0]">حذف الصورة</button>}
+                  {editImage ? <img src={editImage} alt="" className="h-10 w-14 rounded-lg object-cover" /> : <span className="flex h-10 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#0A2A5E] to-[#061026] text-[10px] text-white/70">{t("بدون")}</span>}
+                  <label className="cursor-pointer rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">{t("صورة الخلفية")}<input type="file" accept="image/*" onChange={pickImage} className="hidden" /></label>
+                  {editImage && <button type="button" onClick={() => setEditImage('')} className="rounded-lg border border-[#0066FF]/40 px-2 py-2 text-[11px] font-black text-[#A0AEC0]">{t("حذف الصورة")}</button>}
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" onClick={saveEdit} className="rounded-lg bg-[#0066FF] px-3 py-2 text-xs font-black text-white">حفظ</button>
-                  <button type="button" onClick={() => setEditId('')} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-xs font-black text-[#A0AEC0]">إلغاء</button>
+                  <button type="button" onClick={saveEdit} className="rounded-lg bg-[#0066FF] px-3 py-2 text-xs font-black text-white">{t("حفظ")}</button>
+                  <button type="button" onClick={() => setEditId('')} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-xs font-black text-[#A0AEC0]">{t("إلغاء")}</button>
                 </div>
               </div>
             ) : (
             <>
             <div>
-              <div className="font-black text-[#0066FF]">{cat.name}</div>
-              <div className="text-[#A0AEC0]">{countFor(cat.id)} منتج{cat.description ? ` — ${cat.description}` : ''}</div>
+              <div className="font-black text-[#0066FF]">{pick(t(cat.name), cat.nameEn)}</div>
+              <div className="text-[#A0AEC0]">{countFor(cat.id)}  {t("منتج")}{cat.description ? ` — ${cat.description}` : ''}</div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-            <button type="button" onClick={() => startEdit(cat)} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">تعديل</button>
-            <button type="button" aria-label={`حذف ${cat.name}`} onClick={() => deleteCategory(cat)} className="rounded-lg border border-[#0066FF]/40 p-2 text-[#A0AEC0] hover:text-[#0066FF]">
+            <button type="button" onClick={() => startEdit(cat)} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#0066FF]">{t("تعديل")}</button>
+            <button type="button" aria-label={t("حذف {0}", cat.name)} onClick={() => deleteCategory(cat)} className="rounded-lg border border-[#0066FF]/40 p-2 text-[#A0AEC0] hover:text-[#0066FF]">
               <Trash2 className="h-4 w-4" />
             </button>
             </div>
@@ -4697,13 +4660,13 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
         ))}
       </div>
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-sm font-black">توزيع المنتجات على الأقسام ({store.products.length})</h3>
+        <h3 className="text-sm font-black">{t("توزيع المنتجات على الأقسام (")}{store.products.length})</h3>
         {store.products.map((p) => (
           <div key={p.id} className={`flex flex-col gap-2 rounded-2xl border border-[#0066FF]/25 p-3 text-xs sm:flex-row sm:items-center sm:justify-between ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/70'}`}>
             <span className="min-w-0 break-words font-black">{p.title}</span>
             <select value={categories.some((c) => c.id === p.categoryId) ? p.categoryId : ''} onChange={(e) => moveProduct(p.id, e.target.value)} className={`${inputCls} sm:w-56`}>
-              {!categories.some((c) => c.id === p.categoryId) && <option value="">بدون قسم - اختر قسماً</option>}
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {!categories.some((c) => c.id === p.categoryId) && <option value="">{t("بدون قسم - اختر قسماً")}</option>}
+              {categories.map((c) => <option key={c.id} value={c.id}>{pick(t(c.name), c.nameEn)}</option>)}
             </select>
           </div>
         ))}
@@ -4724,20 +4687,20 @@ function AdminPasswordChanger({ isLight, notify, onChangePassword }) {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     if (newPass.trim().length < 8) {
-      notify('كلمة المرور الجديدة يجب أن تكون 8 أحرف أو أكثر');
+      notify(t("كلمة المرور الجديدة يجب أن تكون 8 أحرف أو أكثر"));
       return;
     }
     if (newPass !== confirmPass) {
-      notify('تأكيد كلمة المرور غير متطابق');
+      notify(t("تأكيد كلمة المرور غير متطابق"));
       return;
     }
     try {
       await onChangePassword(newPass.trim());
       setNewPass('');
       setConfirmPass('');
-      notify('تم تحديث كلمة مرور حساب الإدارة بنجاح');
+      notify(t("تم تحديث كلمة مرور حساب الإدارة بنجاح"));
     } catch (error) {
-      notify(error?.message || 'تعذر تغيير كلمة المرور');
+      notify(error?.message || t("تعذر تغيير كلمة المرور"));
     }
   };
 
@@ -4750,16 +4713,15 @@ function AdminPasswordChanger({ isLight, notify, onChangePassword }) {
     >
       <div className="flex items-center gap-2 text-[#0066FF]">
         <KeyRound className="h-5 w-5" />
-        <h3 className="text-base font-black">تغيير كلمة مرور الإدارة</h3>
+        <h3 className="text-base font-black">{t("تغيير كلمة مرور الإدارة")}</h3>
       </div>
       <p className="text-xs text-[#A0AEC0]">
-        يتم تحديث كلمة المرور مباشرة في Supabase Auth، ولا تُخزّن داخل كود المتجر.
-      </p>
+         {t("يتم تحديث كلمة المرور مباشرة في Supabase Auth، ولا تُخزّن داخل كود المتجر.")} </p>
 
       <input
         type="password"
         required
-        placeholder="كلمة المرور الجديدة *"
+        placeholder={t("كلمة المرور الجديدة *")}
         value={newPass}
         onChange={(e) => setNewPass(e.target.value)}
         className={`w-full rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
@@ -4769,7 +4731,7 @@ function AdminPasswordChanger({ isLight, notify, onChangePassword }) {
       <input
         type="password"
         required
-        placeholder="تأكيد كلمة المرور الجديدة *"
+        placeholder={t("تأكيد كلمة المرور الجديدة *")}
         value={confirmPass}
         onChange={(e) => setConfirmPass(e.target.value)}
         className={`w-full rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
@@ -4781,8 +4743,7 @@ function AdminPasswordChanger({ isLight, notify, onChangePassword }) {
         type="submit"
         className="rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-[#0A192F] shadow-[0_0_22px_rgba(0,212,255,0.5)] hover:bg-[#0066FF]"
       >
-        حفظ كلمة المرور الجديدة
-      </button>
+         {t("حفظ كلمة المرور الجديدة")} </button>
     </form>
   );
 }
@@ -4800,13 +4761,16 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
   const [categoryId, setCategoryId] = useState((store.categories || PRODUCT_CATEGORIES)[0]?.id || 'tracksuits');
   const [gender, setGender] = useState('unisex');
   const [basePrice, setBasePrice] = useState('');
+  const [oldPrice, setOldPrice] = useState('');
   const [description, setDescription] = useState('');
+  const [titleEn, setTitleEn] = useState('');
+  const [descriptionEn, setDescriptionEn] = useState('');
   const [supportsNamePrinting, setSupportsNamePrinting] = useState(false);
   const [uploadedImages, setUploadedImages] = useState([]);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [variants, setVariants] = useState([
-    { id: 'v1', size: 'M', colorName: 'أزرق كهربائي', colorHex: '#0066FF', stockQty: 10, lowStockThreshold: 3 },
-    { id: 'v2', size: 'L', colorName: 'أسود فضائي', colorHex: '#0A192F', stockQty: 10, lowStockThreshold: 3 },
+    { id: 'v1', size: 'M', colorName: t("أزرق كهربائي"), colorHex: '#0066FF', stockQty: 10, lowStockThreshold: 3 },
+    { id: 'v2', size: 'L', colorName: t("أسود فضائي"), colorHex: '#0A192F', stockQty: 10, lowStockThreshold: 3 },
   ]);
 
   const handleFilesSelected = async (e) => {
@@ -4818,9 +4782,9 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
         files.map((f) => compressImageFile(f, 960, 0.78))
       );
       setUploadedImages((prev) => [...prev, ...compressedList]);
-      notify(`تم ضغط وتحميل ${compressedList.length} صورة بنجاح`);
+      notify(t("تم ضغط وتحميل {0} صورة بنجاح", compressedList.length));
     } catch (err) {
-      notify(err.message || 'تعذر تحميل الصور');
+      notify(err.message || t("تعذر تحميل الصور"));
     }
     e.target.value = '';
   };
@@ -4834,7 +4798,11 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
   const handleSaveProduct = (e) => {
     e.preventDefault();
     if (!title.trim() || Number(basePrice) <= 0) {
-      notify('يرجى كتابة اسم المنتج والسعر بالجنيه المصري');
+      notify(t("يرجى كتابة اسم المنتج والسعر بالجنيه المصري"));
+      return;
+    }
+    if (Number(oldPrice) > 0 && Number(oldPrice) <= Number(basePrice)) {
+      notify(t("السعر قبل الخصم لازم يكون أكبر من سعر البيع"));
       return;
     }
 
@@ -4854,6 +4822,9 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
       categoryId,
       gender,
       basePrice: Number(basePrice),
+      oldPrice: Number(oldPrice) > 0 ? Number(oldPrice) : 0,
+      titleEn: titleEn.trim(),
+      descriptionEn: descriptionEn.trim(),
       description: description.trim(),
       supportsNamePrinting,
       images: uploadedImages,
@@ -4867,7 +4838,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
         products: prev.products.map((p) => (p.id === editingId ? { ...p, ...payload } : p)),
       }));
       setEditingId(null);
-      notify('تم تحديث المنتج وصوره بنجاح');
+      notify(t("تم تحديث المنتج وصوره بنجاح"));
     } else {
       const newProd = {
         id: `prod-${Date.now()}`,
@@ -4875,11 +4846,14 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
         ...payload,
       };
       setStore((prev) => ({ ...prev, products: [newProd, ...prev.products] }));
-      notify(`تمت إضافة "${newProd.title}" للواجهة الرئيسية والمتجر`);
+      notify(t('تمت إضافة "{0}" للواجهة الرئيسية والمتجر', newProd.title));
     }
 
     setTitle('');
     setBasePrice('');
+    setOldPrice('');
+    setTitleEn('');
+    setDescriptionEn('');
     setDescription('');
     setSupportsNamePrinting(false);
     setUploadedImages([]);
@@ -4889,7 +4863,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
     const copy = {
       ...prod,
       id: `prod-${Date.now()}`,
-      title: `${prod.title} (نسخة)`,
+      title: t("{0} (نسخة)", prod.title),
       variants: (prod.variants || []).map((v, i) => ({
         ...v,
         id: `var-${Date.now()}-${i}`,
@@ -4897,7 +4871,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
       createdAt: new Date().toISOString(),
     };
     setStore((prev) => ({ ...prev, products: [copy, ...prev.products] }));
-    notify(`تم نسخ "${prod.title}"`);
+    notify(t('تم نسخ "{0}"', prod.title));
   };
 
   return (
@@ -4910,7 +4884,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-black text-[#0066FF]">
-            {editingId ? 'تعديل المنتج' : 'إضافة منتج جديد (مع ضغط الصور التلقائي)'}
+            {editingId ? t("تعديل المنتج") : t("إضافة منتج جديد (مع ضغط الصور التلقائي)")}
           </h3>
           {editingId && (
             <button
@@ -4922,8 +4896,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               }}
               className="text-xs text-[#A0AEC0] underline"
             >
-              إلغاء التعديل
-            </button>
+               {t("إلغاء التعديل")} </button>
           )}
         </div>
 
@@ -4931,7 +4904,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
           <input
             type="text"
             required
-            placeholder="اسم المنتج *"
+            placeholder={t("اسم المنتج *")}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none focus:border-[#0066FF] ${
@@ -4940,7 +4913,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
           />
           <input
             type="text"
-            placeholder="الماركة (REMONTADA)"
+            placeholder={t("الماركة (REMONTADA)")}
             value={brand}
             onChange={(e) => setBrand(e.target.value)}
             className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
@@ -4955,7 +4928,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
             }`}
           >
             {(store.categories || PRODUCT_CATEGORIES).map((category) => (
-              <option key={category.id} value={category.id}>{category.name}</option>
+              <option key={category.id} value={category.id}>{pick(t(category.name), category.nameEn)}</option>
             ))}
           </select>
           <select
@@ -4966,21 +4939,32 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
             }`}
           >
             {store.sports.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+              <option key={s.id} value={s.id}>{t(s.name)}</option>
             ))}
           </select>
-          <label className="block text-[11px] font-bold text-[#0066FF]">سعر بيع القطعة الواحدة (ج.م)</label>
+          <label className="block text-[11px] font-bold text-[#0066FF]">{t("سعر بيع القطعة الواحدة (ج.م)")}</label>
           <input
             type="text" inputMode="decimal" data-num="num"
             required
             min={1}
-            placeholder="مثال: 850 جنيه"
+            placeholder={t("مثال: 850 جنيه")}
             value={basePrice}
             onChange={(e) => setBasePrice(e.target.value)}
             className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none focus:border-[#0066FF] ${
               isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           />
+          <label className="block text-[11px] font-bold text-[#0066FF]">{t("السعر قبل الخصم (اختياري)")}</label>
+          <input
+            type="text" inputMode="decimal" data-num="num"
+            placeholder={t("مثال: 1500")}
+            value={oldPrice}
+            onChange={(e) => setOldPrice(e.target.value)}
+            className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none focus:border-[#0066FF] ${
+              isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
+            }`}
+          />
+          <p className="md:col-span-2 text-[11px] font-bold text-[#A0AEC0]">{t("لو كتبت سعر قبل الخصم أكبر من سعر البيع، هيظهر مشطوب جنب السعر الجديد في صفحة المنتج (زي: 1500 مشطوب و 1000 السعر الحالي).")}</p>
         </div>
 
         <div
@@ -4989,7 +4973,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-black text-[#0066FF]">صور المنتج — اختر أكتر من صورة مرة واحدة (الأولى هي الصورة الرئيسية، وتُضغط تلقائياً)</span>
+            <span className="text-xs font-black text-[#0066FF]">{t("صور المنتج — اختر أكتر من صورة مرة واحدة (الأولى هي الصورة الرئيسية، وتُضغط تلقائياً)")}</span>
             <input
               ref={fileInputRef}
               type="file"
@@ -5004,14 +4988,14 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-[#0A192F] shadow-[0_0_16px_rgba(0,212,255,0.45)] hover:bg-[#0066FF]"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>اختر صور من الجهاز</span>
+              <span>{t("اختر صور من الجهاز")}</span>
             </button>
           </div>
 
           <div className="flex gap-2">
             <input
               type="url"
-              placeholder="أو الصق رابط صورة مباشر (https://...)"
+              placeholder={t("أو الصق رابط صورة مباشر (https://...)")}
               value={imageUrlInput}
               onChange={(e) => setImageUrlInput(e.target.value)}
               className={`flex-1 rounded-xl border border-[#0066FF]/30 px-3 py-2 text-xs outline-none ${
@@ -5023,8 +5007,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               onClick={handleAddUrlImage}
               className="rounded-xl border border-[#0066FF]/40 px-4 py-2 text-xs font-bold text-[#0066FF] hover:bg-[#0066FF]/15"
             >
-              إضافة الرابط
-            </button>
+               {t("إضافة الرابط")} </button>
           </div>
 
           {uploadedImages.length > 0 && (
@@ -5036,7 +5019,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                 >
                   <img src={img} alt="" className="h-full w-full object-contain" />
                   {idx === 0 && (
-                    <span className="absolute bottom-0 inset-x-0 bg-[#0066FF] text-center text-[9px] font-black text-white">رئيسية</span>
+                    <span className="absolute bottom-0 inset-x-0 bg-[#0066FF] text-center text-[9px] font-black text-white">{t("رئيسية")}</span>
                   )}
                   <button
                     type="button"
@@ -5048,7 +5031,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                   <div className="absolute top-1 right-1 flex flex-col gap-0.5">
                     <button
                       type="button"
-                      aria-label="حرّك الصورة للأمام"
+                      aria-label={t("حرّك الصورة للأمام")}
                       onClick={() => setUploadedImages((prev) => {
                         if (idx === 0) return prev;
                         const next = [...prev];
@@ -5059,7 +5042,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                     >◀</button>
                     <button
                       type="button"
-                      aria-label="حرّك الصورة للخلف"
+                      aria-label={t("حرّك الصورة للخلف")}
                       onClick={() => setUploadedImages((prev) => {
                         if (idx === prev.length - 1) return prev;
                         const next = [...prev];
@@ -5077,17 +5060,39 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
 
         <label className={`flex items-center gap-2 rounded-xl border border-[#0066FF]/30 p-3 text-xs font-bold ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/60'}`}>
           <input type="checkbox" checked={supportsNamePrinting} onChange={(e) => setSupportsNamePrinting(e.target.checked)} className="accent-[#0066FF]" />
-          <span>السماح بطباعة اسم على هذا المنتج (مثل تيشيرتات الكورة)</span>
+          <span>{t("السماح بطباعة اسم على هذا المنتج (مثل تيشيرتات الكورة)")}</span>
         </label>
         <textarea
           rows={2}
-          placeholder="وصف المنتج (اختياري)..."
+          placeholder={t("وصف المنتج (اختياري)...")}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           className={`w-full rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
             isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
           }`}
         />
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <input
+            type="text"
+            placeholder={t("اسم المنتج بالإنجليزي (اختياري)")}
+            value={titleEn}
+            onChange={(e) => setTitleEn(e.target.value)}
+            dir="ltr"
+            className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none focus:border-[#0066FF] ${
+              isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
+            }`}
+          />
+          <input
+            type="text"
+            placeholder={t("وصف المنتج بالإنجليزي (اختياري)")}
+            value={descriptionEn}
+            onChange={(e) => setDescriptionEn(e.target.value)}
+            dir="ltr"
+            className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none focus:border-[#0066FF] ${
+              isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
+            }`}
+          />
+        </div>
 
         <div
           className={`space-y-2 rounded-2xl border border-[#0066FF]/25 p-4 ${
@@ -5096,8 +5101,8 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
         >
           <div className="flex items-center justify-between">
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-black text-[#0066FF]">المقاسات والألوان والمخزون وحد التنبيه</span>
-              <span className="text-[11px] font-bold text-emerald-500">إجمالي القطع في هذا المنتج: {variants.reduce((sum, item) => sum + Math.max(0, Number(item.stockQty || 0)), 0)} قطعة</span>
+              <span className="text-xs font-black text-[#0066FF]">{t("المقاسات والألوان والمخزون وحد التنبيه")}</span>
+              <span className="text-[11px] font-bold text-emerald-500">{t("إجمالي القطع في هذا المنتج: {0} قطعة", variants.reduce((sum, item) => sum + Math.max(0, Number(item.stockQty || 0)), 0))}</span>
             </div>
             <button
               type="button"
@@ -5107,7 +5112,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                   {
                     id: `v-${Date.now()}`,
                     size: 'XL',
-                    colorName: 'أبيض نقي',
+                    colorName: t("أبيض نقي"),
                     colorHex: '#FFFFFF',
                     stockQty: 8,
                     lowStockThreshold: 3,
@@ -5116,15 +5121,14 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               }
               className="rounded-lg border border-[#0066FF]/40 px-3 py-1 text-xs font-bold text-[#0066FF]"
             >
-              + إضافة مقاس
-            </button>
+               {t("+ إضافة مقاس")} </button>
           </div>
 
           {variants.map((v, idx) => (
             <div key={v.id} className="grid grid-cols-2 gap-2 sm:grid-cols-6">
               <input
                 type="text"
-                placeholder="المقاس"
+                placeholder={t("المقاس")}
                 value={v.size}
                 onChange={(e) => {
                   const copy = [...variants];
@@ -5137,7 +5141,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               />
               <input
                 type="text"
-                placeholder="اللون"
+                placeholder={t("اللون")}
                 value={v.colorName}
                 onChange={(e) => {
                   const copy = [...variants];
@@ -5158,11 +5162,11 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                 }}
                 className="h-9 w-full cursor-pointer rounded-xl border border-[#0066FF]/30 bg-transparent"
               />
-              <label className="text-[10px] font-bold text-[#0066FF]">عدد القطع المتاحة</label>
+              <label className="text-[10px] font-bold text-[#0066FF]">{t("عدد القطع المتاحة")}</label>
               <input
                 type="text" inputMode="decimal" data-num="num"
                 min={0}
-                placeholder="مثال: 12 قطعة"
+                placeholder={t("مثال: 12 قطعة")}
                 value={v.stockQty}
                 onChange={(e) => {
                   const copy = [...variants];
@@ -5173,11 +5177,11 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                   isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F]/50 text-white'
                 }`}
               />
-              <label className="text-[10px] font-bold text-[#0066FF]">حد التنبيه (قطعة)</label>
+              <label className="text-[10px] font-bold text-[#0066FF]">{t("حد التنبيه (قطعة)")}</label>
               <input
                 type="text" inputMode="decimal" data-num="num"
                 min={0}
-                placeholder="مثال: 3 قطع"
+                placeholder={t("مثال: 3 قطع")}
                 value={v.lowStockThreshold ?? 3}
                 onChange={(e) => {
                   const copy = [...variants];
@@ -5187,15 +5191,14 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                 className={`rounded-xl border border-[#0066FF]/30 px-3 py-2 text-xs outline-none ${
                   isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F]/50 text-white'
                 }`}
-                title="حد تنبيه انخفاض المخزون"
+                title={t("حد تنبيه انخفاض المخزون")}
               />
               <button
                 type="button"
                 onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
                 className="rounded-xl border border-[#0066FF]/30 text-xs text-[#A0AEC0] hover:text-[#0066FF]"
               >
-                حذف
-              </button>
+                 {t("حذف")} </button>
             </div>
           ))}
         </div>
@@ -5205,14 +5208,14 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
           className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-[#0A192F] shadow-[0_0_24px_rgba(0,212,255,0.5)] hover:bg-[#0066FF]"
         >
           <Plus className="h-4 w-4" />
-          <span>{editingId ? 'حفظ التعديلات' : 'نشر المنتج في الواجهة الرئيسية والمتجر'}</span>
+          <span>{editingId ? t("حفظ التعديلات") : t("نشر المنتج في الواجهة الرئيسية والمتجر")}</span>
         </button>
       </form>
 
       <div className={`rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="mb-4 text-sm font-black">المنتجات المسجلة ({store.products.length})</h3>
+        <h3 className="mb-4 text-sm font-black">{t("المنتجات المسجلة (")}{store.products.length})</h3>
         {store.products.length === 0 ? (
-          <p className="text-xs text-[#A0AEC0]">لا توجد منتجات مسجلة بعد.</p>
+          <p className="text-xs text-[#A0AEC0]">{t("لا توجد منتجات مسجلة بعد.")}</p>
         ) : (
           <div className="space-y-3">
             {store.products.map((p) => {
@@ -5232,8 +5235,8 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                       <div className="text-sm font-extrabold">{p.title}</div>
                       <div className="text-xs font-bold text-[#0066FF]">
                         {formatEGP(eff.finalPrice)}
-                        {eff.hasDiscount && (
-                          <span className="mr-2 text-[#A0AEC0] line-through">{formatEGP(p.basePrice)}</span>
+                        {(Number(p.oldPrice) > eff.finalPrice || eff.hasDiscount) && (
+                          <span className="ms-2 text-[#A0AEC0] line-through">{formatEGP(Math.max(Number(p.oldPrice) || 0, eff.hasDiscount ? p.basePrice : 0))}</span>
                         )}
                       </div>
                     </div>
@@ -5242,7 +5245,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                     <button
                       onClick={() => handleDuplicateProduct(p)}
                       className="rounded-lg border border-[#0066FF]/40 p-2 text-[#0066FF]"
-                      title="نسخ المنتج"
+                      title={t("نسخ المنتج")}
                     >
                       <Copy className="h-4 w-4" />
                     </button>
@@ -5255,13 +5258,16 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                         setCategoryId(p.categoryId || 'tracksuits');
                         setGender(p.gender || 'unisex');
                         setBasePrice(String(p.basePrice));
+                        setOldPrice(p.oldPrice ? String(p.oldPrice) : '');
+                        setTitleEn(p.titleEn || '');
+                        setDescriptionEn(p.descriptionEn || '');
                         setDescription(p.description || '');
                         setSupportsNamePrinting(Boolean(p.supportsNamePrinting));
                         setUploadedImages(p.images || []);
                         setVariants(p.variants || []);
                       }}
                       className="rounded-lg border border-[#0066FF]/40 p-2 text-[#0066FF]"
-                      title="تعديل"
+                      title={t("تعديل")}
                     >
                       <Edit3 className="h-4 w-4" />
                     </button>
@@ -5271,10 +5277,10 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                           ...prev,
                           products: prev.products.filter((x) => x.id !== p.id),
                         }));
-                        notify('تم حذف المنتج');
+                        notify(t("تم حذف المنتج"));
                       }}
                       className="rounded-lg border border-[#0066FF]/40 p-2 text-[#A0AEC0] hover:text-[#0066FF]"
-                      title="حذف"
+                      title={t("حذف")}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -5324,9 +5330,9 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
         })),
       }));
       setDrafts((prev) => { const next = { ...prev }; delete next[variant.id]; return next; });
-      notify("تم تحديث المخزون المركزي بنجاح");
+      notify(t("تم تحديث المخزون المركزي بنجاح"));
     } catch (error) {
-      notify(error?.message || "تعذر حفظ كمية المخزون");
+      notify(error?.message || t("تعذر حفظ كمية المخزون"));
     } finally {
       setSavingRows((prev) => ({ ...prev, [variant.id]: false }));
     }
@@ -5345,42 +5351,42 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
     <section className={`space-y-5 rounded-3xl border border-[#0066FF]/30 p-5 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-[#0066FF]">إدارة كميات المخزون</h2>
-          <p className="mt-1 text-xs text-[#A0AEC0]">عدّل رصيد كل مقاس ولون مباشرة. التغييرات تُحفظ على قاعدة بيانات الموقع مع حفظ الإدارة.</p>
+          <h2 className="text-xl font-black text-[#0066FF]">{t("إدارة كميات المخزون")}</h2>
+          <p className="mt-1 text-xs text-[#A0AEC0]">{t("عدّل رصيد كل مقاس ولون مباشرة. التغييرات تُحفظ على قاعدة بيانات الموقع مع حفظ الإدارة.")}</p>
         </div>
         <div className="rounded-xl border border-[#0066FF]/40 px-4 py-3">
-          <div className="text-[11px] text-[#A0AEC0]">إجمالي القطع المسجلة</div>
+          <div className="text-[11px] text-[#A0AEC0]">{t("إجمالي القطع المسجلة")}</div>
           <div className="text-2xl font-black text-[#0066FF]">{totalUnits}</div>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث باسم المنتج..." className={`min-w-[220px] flex-1 rounded-xl border border-[#0066FF]/35 px-4 py-3 text-sm outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("ابحث باسم المنتج...")} className={`min-w-[220px] flex-1 rounded-xl border border-[#0066FF]/35 px-4 py-3 text-sm outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
         <button type="button" onClick={() => setOnlyLow((v) => !v)} className={`rounded-xl border px-4 py-3 text-xs font-bold ${onlyLow ? 'border-[#0066FF] bg-[#0066FF]/15 text-[#0066FF]' : 'border-[#0066FF]/30 text-[#A0AEC0]'}`}>
-          {onlyLow ? 'عرض كل المقاسات' : 'عرض الناقص فقط'}
+          {onlyLow ? t("عرض كل المقاسات") : t("عرض الناقص فقط")}
         </button>
       </div>
-      {rows.length === 0 ? <p className="rounded-xl border border-[#0066FF]/20 p-6 text-center text-sm text-[#A0AEC0]">لا توجد مقاسات مطابقة للبحث.</p> : (
+      {rows.length === 0 ? <p className="rounded-xl border border-[#0066FF]/20 p-6 text-center text-sm text-[#A0AEC0]">{t("لا توجد مقاسات مطابقة للبحث.")}</p> : (
         <div className="overflow-x-auto rounded-2xl border border-[#0066FF]/20">
           <table className="w-full min-w-[620px] text-right text-xs">
             <thead className={isLight ? 'bg-[#EAF4FF]' : 'bg-[#0A192F]'}>
-              <tr className="text-[#0066FF]"><th className="p-3">المنتج</th><th className="p-3">المقاس / اللون</th><th className="p-3">عدد القطع المتاحة</th><th className="p-3">حد تنبيه النقص (قطعة)</th><th className="p-3">الحالة</th><th className="p-3">حفظ</th></tr>
+              <tr className="text-[#0066FF]"><th className="p-3">{t("المنتج")}</th><th className="p-3">{t("المقاس / اللون")}</th><th className="p-3">{t("عدد القطع المتاحة")}</th><th className="p-3">{t("حد تنبيه النقص (قطعة)")}</th><th className="p-3">{t("الحالة")}</th><th className="p-3">{t("حفظ")}</th></tr>
             </thead>
             <tbody>
               {rows.map(({ product, variant, qty, threshold }) => (
                 <tr key={product.id + '-' + variant.id} className="border-t border-[#0066FF]/15">
                   <td className="p-3 font-bold">{product.title}</td>
                   <td className="p-3">{variant.size || '—'} / {variant.colorName || '—'}</td>
-                  <td className="p-3"><input aria-label="الكمية المتاحة" type="text" inputMode="decimal" data-num="num" min="0" value={qty} onChange={(e) => updateQty(variant.id, e.target.value)} className={`w-24 rounded-lg border border-[#0066FF]/40 px-3 py-2 text-center font-black ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
-                  <td className="p-3"><input aria-label="حد تنبيه المخزون" type="text" inputMode="decimal" data-num="num" min="0" value={threshold} onChange={(e) => updateThreshold(product.id, variant.id, e.target.value)} className={`w-20 rounded-lg border border-[#0066FF]/30 px-2 py-2 text-center ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
-                  <td className="p-3"><span className={qty === 0 ? 'font-bold text-red-500' : qty <= threshold ? 'font-bold text-amber-500' : 'font-bold text-emerald-500'}>{qty === 0 ? 'نفد' : qty <= threshold ? 'منخفض' : 'متوفر'}</span></td>
-                  <td className="p-3"><button type="button" disabled={!!savingRows[variant.id]} onClick={() => saveRow(product, variant)} className="rounded-lg bg-[#0066FF] px-3 py-2 font-black text-[#0A192F] disabled:opacity-50">{savingRows[variant.id] ? 'جارٍ الحفظ' : 'حفظ'}</button></td>
+                  <td className="p-3"><input aria-label={t("الكمية المتاحة")} type="text" inputMode="decimal" data-num="num" min="0" value={qty} onChange={(e) => updateQty(variant.id, e.target.value)} className={`w-24 rounded-lg border border-[#0066FF]/40 px-3 py-2 text-center font-black ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
+                  <td className="p-3"><input aria-label={t("حد تنبيه المخزون")} type="text" inputMode="decimal" data-num="num" min="0" value={threshold} onChange={(e) => updateThreshold(product.id, variant.id, e.target.value)} className={`w-20 rounded-lg border border-[#0066FF]/30 px-2 py-2 text-center ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
+                  <td className="p-3"><span className={qty === 0 ? 'font-bold text-red-500' : qty <= threshold ? 'font-bold text-amber-500' : 'font-bold text-emerald-500'}>{qty === 0 ? t("نفد") : qty <= threshold ? t("منخفض") : t("متوفر")}</span></td>
+                  <td className="p-3"><button type="button" disabled={!!savingRows[variant.id]} onClick={() => saveRow(product, variant)} className="rounded-lg bg-[#0066FF] px-3 py-2 font-black text-[#0A192F] disabled:opacity-50">{savingRows[variant.id] ? t("جارٍ الحفظ") : t("حفظ")}</button></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <p className="text-[11px] text-[#A0AEC0]">ملحوظة: الكمية تُحدّث في بيانات المتجر المشتركة، وتُستخدم لمنع طلب كمية أكبر من المتاح. اكتب 0 لإيقاف بيع هذا المقاس مؤقتاً.</p>
+      <p className="text-[11px] text-[#A0AEC0]">{t("ملحوظة: الكمية تُحدّث في بيانات المتجر المشتركة، وتُستخدم لمنع طلب كمية أكبر من المتاح. اكتب 0 لإيقاف بيع هذا المقاس مؤقتاً.")}</p>
     </section>
   );
 }
@@ -5404,8 +5410,8 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 
   const handleSavePromo = (e) => {
     e.preventDefault();
-    if (!title.trim()) { notify('اكتب اسم العرض'); return; }
-    if (!(Number(discountValue) > 0)) { notify('اكتب قيمة خصم صحيحة (أرقام)'); return; }
+    if (!title.trim()) { notify(t("اكتب اسم العرض")); return; }
+    if (!(Number(discountValue) > 0)) { notify(t("اكتب قيمة خصم صحيحة (أرقام)")); return; }
 
     const payload = {
       title: title.trim(),
@@ -5423,13 +5429,13 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
         promotions: prev.promotions.map((p) => (p.id === editingId ? { ...p, ...payload } : p)),
       }));
       setEditingId(null);
-      notify('تم تعديل العرض الخاص وتحديث الواجهة الرئيسية');
+      notify(t("تم تعديل العرض الخاص وتحديث الواجهة الرئيسية"));
     } else {
       setStore((prev) => ({
         ...prev,
         promotions: [{ id: `promo-${Date.now()}`, ...payload }, ...prev.promotions],
       }));
-      notify('تم إضافة العرض الخاص وإظهاره في الواجهة الرئيسية فوراً');
+      notify(t("تم إضافة العرض الخاص وإظهاره في الواجهة الرئيسية فوراً"));
     }
 
     setTitle('');
@@ -5440,8 +5446,8 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
 
   const handleAddCoupon = (e) => {
     e.preventDefault();
-    if (!couponCode.trim()) { notify('اكتب كود الخصم'); return; }
-    if (!(Number(couponValue) > 0)) { notify('اكتب قيمة خصم صحيحة (أرقام)'); return; }
+    if (!couponCode.trim()) { notify(t("اكتب كود الخصم")); return; }
+    if (!(Number(couponValue) > 0)) { notify(t("اكتب قيمة خصم صحيحة (أرقام)")); return; }
     setStore((prev) => ({
       ...prev,
       coupons: [
@@ -5456,7 +5462,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
       ],
     }));
     setCouponCode('');
-    notify('تم إنشاء كوبون الخصم');
+    notify(t("تم إنشاء كوبون الخصم"));
   };
 
   return (
@@ -5468,14 +5474,14 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
         }`}
       >
         <h3 className="text-base font-black text-[#0066FF]">
-          {editingId ? 'تعديل العرض الخاص' : 'إنشاء عرض خاص أو خصم (يظهر في قسم عروض خاصة بالواجهة الرئيسية)'}
+          {editingId ? t("تعديل العرض الخاص") : t("إنشاء عرض خاص أو خصم (يظهر في قسم عروض خاصة بالواجهة الرئيسية)")}
         </h3>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <input
             type="text"
             required
-            placeholder="عنوان العرض الخاص *"
+            placeholder={t("عنوان العرض الخاص *")}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className={`rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${
@@ -5489,10 +5495,10 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
               isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           >
-            <option value="percentage">نسبة مئوية (%)</option>
-            <option value="fixed">مبلغ ثابت (ج.م)</option>
+            <option value="percentage">{t("نسبة مئوية (%)")}</option>
+            <option value="fixed">{t("مبلغ ثابت (ج.م)")}</option>
           </select>
-          <label className="block text-[11px] font-bold text-[#0066FF]">قيمة الخصم ({discountType === "percentage" ? "نسبة مئوية %" : "جنيه مصري"})</label>
+          <label className="block text-[11px] font-bold text-[#0066FF]">{t("قيمة الخصم (")}{discountType === "percentage" ? t("نسبة مئوية %") : t("جنيه مصري")})</label>
           <input
             type="text" inputMode="decimal" data-num="num"
             required
@@ -5513,9 +5519,9 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
               isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           >
-            <option value="all">على كل منتجات المتجر</option>
-            <option value="sport">على رياضة محددة</option>
-            <option value="product">على منتج محدد</option>
+            <option value="all">{t("على كل منتجات المتجر")}</option>
+            <option value="sport">{t("على رياضة محددة")}</option>
+            <option value="product">{t("على منتج محدد")}</option>
           </select>
 
           {scope === 'sport' && (
@@ -5526,9 +5532,9 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
                 isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
               }`}
             >
-              <option value="">اختر الرياضة</option>
+              <option value="">{t("اختر الرياضة")}</option>
               {store.sports.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                <option key={s.id} value={s.id}>{t(s.name)}</option>
               ))}
             </select>
           )}
@@ -5541,7 +5547,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
                 isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
               }`}
             >
-              <option value="">اختر المنتج</option>
+              <option value="">{t("اختر المنتج")}</option>
               {store.products.map((p) => (
                 <option key={p.id} value={p.id}>{p.title}</option>
               ))}
@@ -5562,14 +5568,14 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
           type="submit"
           className="rounded-xl bg-[#0066FF] px-6 py-3 text-xs font-black text-[#0A192F] shadow-[0_0_24px_rgba(0,212,255,0.5)] hover:bg-[#0066FF]"
         >
-          {editingId ? 'حفظ التعديلات' : 'نشر العرض الخاص'}
+          {editingId ? t("حفظ التعديلات") : t("نشر العرض الخاص")}
         </button>
       </form>
 
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-sm font-black">العروض الخاصة المسجلة ({store.promotions.length})</h3>
+        <h3 className="text-sm font-black">{t("العروض الخاصة المسجلة (")}{store.promotions.length})</h3>
         {store.promotions.length === 0 ? (
-          <p className="text-xs text-[#A0AEC0]">لا توجد عروض مسجلة بعد.</p>
+          <p className="text-xs text-[#A0AEC0]">{t("لا توجد عروض مسجلة بعد.")}</p>
         ) : (
           store.promotions.map((pr) => (
             <div
@@ -5586,7 +5592,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
                   </span>
                 </div>
                 <div className="mt-1 text-xs font-bold text-[#0066FF]">
-                  {pr.isActive ? 'مفعّل وظاهر بالواجهة' : 'معطّل'}
+                  {pr.isActive ? t("مفعّل وظاهر بالواجهة") : t("معطّل")}
                 </div>
               </div>
 
@@ -5601,7 +5607,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
                     }))
                   }
                   className="rounded-lg border border-[#0066FF]/40 p-2 text-[#0066FF]"
-                  title="تفعيل / تعطيل"
+                  title={t("تفعيل / تعطيل")}
                 >
                   <Power className="h-4 w-4" />
                 </button>
@@ -5616,7 +5622,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
                     setEndsAt(pr.endsAt || '');
                   }}
                   className="rounded-lg border border-[#0066FF]/40 p-2 text-[#0066FF]"
-                  title="تعديل"
+                  title={t("تعديل")}
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
@@ -5628,7 +5634,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
                     }))
                   }
                   className="rounded-lg border border-[#0066FF]/40 p-2 text-[#A0AEC0] hover:text-[#0066FF]"
-                  title="حذف"
+                  title={t("حذف")}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -5639,12 +5645,12 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
       </div>
 
       <div className={`space-y-4 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-sm font-black text-[#0066FF]">كوبونات الخصم للسلة ({store.coupons.length})</h3>
+        <h3 className="text-sm font-black text-[#0066FF]">{t("كوبونات الخصم للسلة (")}{store.coupons.length})</h3>
         <form noValidate onSubmit={handleAddCoupon} className="grid grid-cols-1 gap-3 md:grid-cols-4">
           <input
             type="text"
             required
-            placeholder="كود الخصم (مثال: RMT15)"
+            placeholder={t("كود الخصم (مثال: RMT15)")}
             value={couponCode}
             onChange={(e) => setCouponCode(e.target.value)}
             className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs outline-none ${
@@ -5658,10 +5664,10 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
               isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           >
-            <option value="percentage">نسبة (%)</option>
-            <option value="fixed">مبلغ (ج.م)</option>
+            <option value="percentage">{t("نسبة (%)")}</option>
+            <option value="fixed">{t("مبلغ (ج.م)")}</option>
           </select>
-          <label className="block text-[11px] font-bold text-[#0066FF]">قيمة الكوبون ({couponType === "percentage" ? "نسبة مئوية %" : "جنيه مصري"})</label>
+          <label className="block text-[11px] font-bold text-[#0066FF]">{t("قيمة الكوبون (")}{couponType === "percentage" ? t("نسبة مئوية %") : t("جنيه مصري")})</label>
           <input
             type="text" inputMode="decimal" data-num="num"
             min={1}
@@ -5675,8 +5681,7 @@ function AdminPromotionsEngine({ store, setStore, isLight, notify }) {
             type="submit"
             className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-[#0A192F]"
           >
-            إضافة كوبون
-          </button>
+             {t("إضافة كوبون")} </button>
         </form>
       </div>
     </div>
@@ -5698,7 +5703,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
       .catch(() => {});
   }, [store.orders.length]);
   const exportOrdersCsv = () => {
-    const rows = [['رقم الطلب', 'التاريخ', 'العميل', 'الموبايل', 'المحافظة', 'المدينة', 'طريقة الدفع', 'الإجمالي', 'الحالة']];
+    const rows = [[t("رقم الطلب"), t("التاريخ"), t("العميل"), t("الموبايل"), t("المحافظة"), t("المدينة"), t("طريقة الدفع"), t("الإجمالي"), t("الحالة")]];
     for (const o of store.orders) {
       rows.push([o.orderNumber, o.createdAt ? new Date(o.createdAt).toLocaleString('ar-EG') : '', o.customerName, o.customerPhone, o.governorate, o.city, o.paymentMethod || '', o.total, o.status]);
     }
@@ -5710,21 +5715,21 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
     a.download = `remontada-orders-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    notify('تم تصدير الطلبات كملف CSV');
+    notify(t("تم تصدير الطلبات كملف CSV"));
   };
   return (
     <div className={`space-y-4 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-base font-black text-[#0066FF]">الطلبات وإثباتات التوصيل ({store.orders.length})</h3>
+        <h3 className="text-base font-black text-[#0066FF]">{t("الطلبات وإثباتات التوصيل (")}{store.orders.length})</h3>
         {store.orders.length > 0 && (
           <button type="button" onClick={exportOrdersCsv} className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F] px-4 py-2 text-xs font-bold text-[#0066FF]">
             <Download className="h-3.5 w-3.5" />
-            <span>تصدير الطلبات CSV</span>
+            <span>{t("تصدير الطلبات CSV")}</span>
           </button>
         )}
       </div>
       {store.orders.length === 0 ? (
-        <p className="text-xs text-[#A0AEC0]">لا توجد طلبات مسجلة حتى الآن.</p>
+        <p className="text-xs text-[#A0AEC0]">{t("لا توجد طلبات مسجلة حتى الآن.")}</p>
       ) : (
         store.orders.map((ord) => (
           <div
@@ -5740,24 +5745,24 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                 </div>
                 <div className="text-xs font-bold">{ord.customerName} — {ord.customerPhone}</div>
                 <div className="text-[11px] text-[#A0AEC0]">
-                  {ord.governorate}، {ord.city} | الإجمالي: {formatEGP(ord.total)} (شامل شحن {formatEGP(ord.shippingFee)}) | التحصيل: {ord.cashCollected ? 'تم أخذ المال ✓' : 'لم يُحصّل بعد'}
+                  {placeLabel(ord.governorate, ord.city)}  {t("| الإجمالي:")} {formatEGP(ord.total)}  {t("(شامل شحن")} {formatEGP(ord.shippingFee)}{t(") | التحصيل:")} {ord.cashCollected ? t("تم أخذ المال ✓") : t("لم يُحصّل بعد")}
                 </div>
                 {ord.paymentMethod === 'wallet' && (
                   <div className="mt-1 space-y-1 rounded-xl border border-[#0066FF]/30 p-2 text-[11px]">
-                    <div className="font-black">دفع بتحويل — الحالة: {ord.paymentStatus === 'تم التأكيد' ? 'تم التأكيد ✓' : 'بانتظار التأكيد'}</div>
-                    {ord.payerPhone && <div>رقم المُحوِّل: <span dir="ltr" className="font-bold">{ord.payerPhone}</span></div>}
-                    {ord.paymentRef && <div>رقم العملية: <span dir="ltr" className="font-bold">{ord.paymentRef}</span></div>}
-                    {ord.paymentProof && <a href={ord.paymentProof} target="_blank" rel="noreferrer"><img src={ord.paymentProof} alt="صورة التحويل" className="h-20 rounded-lg border border-[#0066FF]/40" /></a>}
+                    <div className="font-black">{t("دفع بتحويل — الحالة:")} {ord.paymentStatus === 'تم التأكيد' ? t("تم التأكيد ✓") : 'بانتظار التأكيد'}</div>
+                    {ord.payerPhone && <div>{t("رقم المُحوِّل:")} <span dir="ltr" className="font-bold">{ord.payerPhone}</span></div>}
+                    {ord.paymentRef && <div>{t("رقم العملية:")} <span dir="ltr" className="font-bold">{ord.paymentRef}</span></div>}
+                    {ord.paymentProof && <a href={ord.paymentProof} target="_blank" rel="noreferrer"><img src={ord.paymentProof} alt={t("صورة التحويل")} className="h-20 rounded-lg border border-[#0066FF]/40" /></a>}
                     {ord.paymentStatus !== 'تم التأكيد' && (
-                      <button type="button" onClick={() => { setStore((prev) => ({ ...prev, orders: prev.orders.map((x) => x.id === ord.id ? { ...x, paymentStatus: 'تم التأكيد', paymentConfirmedAt: new Date().toISOString() } : x) })); notify('تم تأكيد استلام الدفع للطلب ' + ord.orderNumber); }} className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-white">تم الدفع ✓ (أكدت وصول الفلوس)</button>
+                      <button type="button" onClick={() => { setStore((prev) => ({ ...prev, orders: prev.orders.map((x) => x.id === ord.id ? { ...x, paymentStatus: 'تم التأكيد', paymentConfirmedAt: new Date().toISOString() } : x) })); notify(t("تم تأكيد استلام الدفع للطلب ") + ord.orderNumber); }} className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-white">{t("تم الدفع ✓ (أكدت وصول الفلوس)")}</button>
                     )}
                   </div>
                 )}
                 {(ord.createdAt || mirror[ord.orderNumber]?.created_at) && (
-                  <div className="text-[11px] font-bold text-[#A0AEC0]">التاريخ والوقت: {formatDateTime(ord.createdAt || mirror[ord.orderNumber]?.created_at)}</div>
+                  <div className="text-[11px] font-bold text-[#A0AEC0]">{t("التاريخ والوقت:")} {formatDateTime(ord.createdAt || mirror[ord.orderNumber]?.created_at)}</div>
                 )}
                 {(ord.address || mirror[ord.orderNumber]?.address) && (
-                  <div className="text-[11px] text-[#A0AEC0]">العنوان: {ord.address || mirror[ord.orderNumber]?.address}</div>
+                  <div className="text-[11px] text-[#A0AEC0]">{t("العنوان:")} {ord.address || mirror[ord.orderNumber]?.address}</div>
                 )}
                 {(ord.location?.lat || mirror[ord.orderNumber]?.lat) && (
                   <a
@@ -5766,8 +5771,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-[11px] font-black text-[#0066FF] hover:underline"
                   >
-                    افتح موقع العميل على الخريطة ↗
-                  </a>
+                     {t("افتح موقع العميل على الخريطة ↗")} </a>
                 )}
               </div>
 
@@ -5780,7 +5784,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                       try {
                         await releaseOnlineInventory(ord.id);
                       } catch (error) {
-                        notify(error?.message || 'تعذر تحرير المخزون لهذا الطلب');
+                        notify(error?.message || t("تعذر تحرير المخزون لهذا الطلب"));
                         return;
                       }
                     }
@@ -5807,7 +5811,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                         }),
                       } : {}),
                     }));
-                    notify(next === 'ملغي' ? 'تم إلغاء الطلب وإعادة الكمية للمخزون إن كان محجوزًا' : `تم تحديث حالة الطلب إلى ${next}`);
+                    notify(next === 'ملغي' ? t("تم إلغاء الطلب وإعادة الكمية للمخزون إن كان محجوزًا") : t("تم تحديث حالة الطلب إلى {0}", t(next)));
                     // مزامنة الحالة لمرآة التقارير حتى تظهر للعميل في صفحة «تتبع طلبك»
                     const syncTok = readAdminSession()?.access_token;
                     if (syncTok) {
@@ -5824,7 +5828,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                   }`}
                 >
                   {['جديد', 'قيد التجهيز', 'تم الشحن', 'تم التسليم', 'ملغي'].map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}>{t(s)}</option>
                   ))}
                 </select>
 
@@ -5833,7 +5837,7 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/40 px-3.5 py-2 text-xs font-bold text-[#0066FF]"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  <span>الفاتورة</span>
+                  <span>{t("الفاتورة")}</span>
                 </button>
 
                 {ord.customerPhone && (
@@ -5844,20 +5848,20 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                     className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-400 hover:bg-emerald-500/20"
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
-                    <span>واتساب العميل</span>
+                    <span>{t("واتساب العميل")}</span>
                   </a>
                 )}
               </div>
             </div>
 
             <div className="rounded-xl border border-[#0066FF]/20 bg-[#0A192F]/40 p-3 text-[11px]">
-              {(ord.items || []).map((it, idx) => <div key={idx} className="mb-1"><b>{it.productTitle}</b> — {it.size}/{it.colorName} × {it.qty}{it.printNames?.length ? <div className="font-bold text-[#0066FF]">الطباعة: {it.printNames.map((name, i) => `${i + 1}) ${name}${it.printNumbers?.[i] ? ' #' + it.printNumbers[i] : ''}`).join(' | ')}</div> : null}</div>)}
+              {(ord.items || []).map((it, idx) => <div key={idx} className="mb-1"><b>{it.productTitle}</b> — {it.size}/{it.colorName} × {it.qty}{it.printNames?.length ? <div className="font-bold text-[#0066FF]">{t("الطباعة:")} {it.printNames.map((name, i) => `${i + 1}) ${name}${it.printNumbers?.[i] ? ' #' + it.printNumbers[i] : ''}`).join(' | ')}</div> : null}</div>)}
             </div>
             {ord.deliveryPhoto && (
               <div className="flex items-center gap-3 border-t border-[#0066FF]/15 pt-3">
-                <img src={ord.deliveryPhoto} alt="إثبات التوصيل" className="h-16 w-16 rounded-xl border border-[#0066FF]/40 object-cover" />
+                <img src={ord.deliveryPhoto} alt={t("إثبات التوصيل")} className="h-16 w-16 rounded-xl border border-[#0066FF]/40 object-cover" />
                 <div className="text-xs">
-                  <div className="font-bold text-[#0066FF]">صورة إثبات التوصيل مسجلة</div>
+                  <div className="font-bold text-[#0066FF]">{t("صورة إثبات التوصيل مسجلة")}</div>
                   {ord.deliveryNote && <div className="text-[#A0AEC0]">{ord.deliveryNote}</div>}
                 </div>
               </div>
@@ -5888,9 +5892,9 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
         ...prev,
         settings: { ...prev.settings, customHeroImage: compressed },
       }));
-      notify('تم تحديث صورة اللوجو / الواجهة الرئيسية بنجاح');
+      notify(t("تم تحديث صورة اللوجو / الواجهة الرئيسية بنجاح"));
     } catch (err) {
-      notify(err.message || 'تعذر تحميل الصورة');
+      notify(err.message || t("تعذر تحميل الصورة"));
     }
   };
 
@@ -5902,7 +5906,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
     a.download = `remontada-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    notify('تم تحميل نسخة احتياطية كاملة من بيانات المتجر');
+    notify(t("تم تحميل نسخة احتياطية كاملة من بيانات المتجر"));
   };
 
   const handleImportBackup = (e) => {
@@ -5912,15 +5916,15 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result);
-        if (!parsed || typeof parsed !== 'object') throw new Error('ملف غير صالح');
+        if (!parsed || typeof parsed !== 'object') throw new Error(t("ملف غير صالح"));
         setStore((prev) => ({
           ...INITIAL_STATE,
           ...prev,
           ...parsed,
         }));
-        notify('تم استيراد واستعادة النسخة الاحتياطية بنجاح');
+        notify(t("تم استيراد واستعادة النسخة الاحتياطية بنجاح"));
       } catch (err) {
-        notify('فشل استيراد الملف — تأكد أنه ملف JSON صحيح من المتجر');
+        notify(t("فشل استيراد الملف — تأكد أنه ملف JSON صحيح من المتجر"));
       }
     };
     reader.readAsText(file);
@@ -5931,7 +5935,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
     <div className="space-y-8">
       <div className={`space-y-4 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-black text-[#0066FF]">تخصيص الهوية البصرية والنسخ الاحتياطي</h3>
+          <h3 className="text-base font-black text-[#0066FF]">{t("تخصيص الهوية البصرية والنسخ الاحتياطي")}</h3>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -5939,7 +5943,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F] px-4 py-2 text-xs font-bold text-[#0066FF]"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>تصدير نسخة احتياطية</span>
+              <span>{t("تصدير نسخة احتياطية")}</span>
             </button>
             <input ref={backupImportRef} type="file" accept="application/json" onChange={handleImportBackup} className="hidden" />
             <button
@@ -5948,7 +5952,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F] px-4 py-2 text-xs font-bold text-[#0066FF]"
             >
               <FileUp className="h-3.5 w-3.5" />
-              <span>استيراد نسخة احتياطية</span>
+              <span>{t("استيراد نسخة احتياطية")}</span>
             </button>
           </div>
         </div>
@@ -5961,7 +5965,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-5 py-2.5 text-xs font-black text-[#0A192F]"
           >
             <Upload className="h-4 w-4" />
-            <span>رفع صورة لوجو / غلاف مخصصة</span>
+            <span>{t("رفع صورة لوجو / غلاف مخصصة")}</span>
           </button>
           {store.settings.customHeroImage && (
             <button
@@ -5974,15 +5978,14 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               }
               className="rounded-xl border border-[#0066FF]/40 px-4 py-2.5 text-xs font-bold text-[#0066FF]"
             >
-              استعادة شعار الوعل النيوني الرسمي
-            </button>
+               {t("استعادة شعار الوعل النيوني الرسمي")} </button>
           )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 pt-2 md:grid-cols-2">
           <input
             type="text"
-            placeholder="نص الشريط العلوي (مثال: شحن مجاني لأي أوردر أكثر من 1500 ج.م)"
+            placeholder={t("نص الشريط العلوي (مثال: شحن مجاني لأي أوردر أكثر من 1500 ج.م)")}
             value={store.settings.announcementText}
             onChange={(e) =>
               setStore((prev) => ({
@@ -6006,7 +6009,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               }
               className="accent-[#0066FF]"
             />
-            <span>تفعيل شريط الإعلانات العلوي</span>
+            <span>{t("تفعيل شريط الإعلانات العلوي")}</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold">
             <input
@@ -6015,7 +6018,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showMatches: e.target.checked } }))}
               className="accent-[#0066FF]"
             />
-            <span>إظهار قسم "مباريات اليوم" في المتجر</span>
+            <span>{t("إظهار قسم \"مباريات اليوم\" في المتجر")}</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold">
             <input
@@ -6024,17 +6027,17 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showLeagueTable: e.target.checked } }))}
               className="accent-[#0066FF]"
             />
-            <span>إظهار قسم "ترتيب الدوري" في المتجر</span>
+            <span>{t("إظهار قسم \"ترتيب الدوري\" في المتجر")}</span>
           </label>
           <div className="md:col-span-2">
-            <p className="mb-2 text-xs font-black text-[#0066FF]">عناصر المنيو اللي تظهر في المتجر</p>
+            <p className="mb-2 text-xs font-black text-[#0066FF]">{t("عناصر المنيو اللي تظهر في المتجر")}</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {[
-                { key: 'home', label: 'الرئيسية' },
-                { key: 'categories', label: 'الفئات' },
-                { key: 'matches', label: 'المباريات' },
-                { key: 'discounts', label: 'الخصومات' },
-                { key: 'stats', label: 'الإحصائيات' },
+                { key: 'home', label: t("الرئيسية") },
+                { key: 'categories', label: t("الفئات") },
+                { key: 'matches', label: t("المباريات") },
+                { key: 'discounts', label: t("الخصومات") },
+                { key: 'stats', label: t("الإحصائيات") },
               ].map((item) => (
                 <label key={item.key} className="flex items-center gap-2 text-xs font-bold">
                   <input
@@ -6054,7 +6057,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             </div>
           </div>
           <div className="md:col-span-2">
-            <p className="mb-2 text-xs font-black text-[#0066FF]">خيارات نافذة المنتج</p>
+            <p className="mb-2 text-xs font-black text-[#0066FF]">{t("خيارات نافذة المنتج")}</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="flex items-center gap-2 text-xs font-bold">
                 <input
@@ -6063,7 +6066,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
                   onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showShareButton: e.target.checked } }))}
                   className="accent-[#0066FF]"
                 />
-                <span>زرار مشاركة المنتج (واتساب)</span>
+                <span>{t("زرار مشاركة المنتج (واتساب)")}</span>
               </label>
               <label className="flex items-center gap-2 text-xs font-bold">
                 <input
@@ -6072,22 +6075,22 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
                   onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, showSuggestedProducts: e.target.checked } }))}
                   className="accent-[#0066FF]"
                 />
-                <span>قسم "منتجات مقترحة" جوه النافذة</span>
+                <span>{t("قسم \"منتجات مقترحة\" جوه النافذة")}</span>
               </label>
             </div>
           </div>
           <div className="md:col-span-2">
-            <p className="mb-2 text-xs font-black text-[#0066FF]">أقسام الصفحة الرئيسية — إظهار وترتيب (الرقم الأصغر يظهر الأول)</p>
+            <p className="mb-2 text-xs font-black text-[#0066FF]">{t("أقسام الصفحة الرئيسية — إظهار وترتيب (الرقم الأصغر يظهر الأول)")}</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {[
-                { key: 'categories', label: 'شريط الأقسام' },
-                { key: 'promotions', label: 'العروض الحالية' },
-                { key: 'recent', label: 'شفتها مؤخرًا' },
-                { key: 'bestsellers', label: 'الأكثر مبيعاً' },
-                { key: 'latest', label: 'أحدث المنتجات' },
-                { key: 'howto', label: 'اطلب في 3 خطوات' },
-                { key: 'matches', label: 'مباريات اليوم' },
-                { key: 'league', label: 'ترتيب الدوري' },
+                { key: 'categories', label: t("شريط الأقسام") },
+                { key: 'promotions', label: t("العروض الحالية") },
+                { key: 'recent', label: t("شفتها مؤخرًا") },
+                { key: 'bestsellers', label: t("الأكثر مبيعاً") },
+                { key: 'latest', label: t("أحدث المنتجات") },
+                { key: 'howto', label: t("اطلب في 3 خطوات") },
+                { key: 'matches', label: t("مباريات اليوم") },
+                { key: 'league', label: t("ترتيب الدوري") },
               ].map((sec, i) => (
                 <div key={sec.key} className="flex items-center justify-between gap-2 rounded-xl border border-[#0066FF]/20 px-2.5 py-2">
                   <label className="flex items-center gap-2 text-xs font-bold">
@@ -6124,13 +6127,13 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             </div>
           </div>
           <div className="md:col-span-2">
-            <p className="mb-2 text-xs font-black text-[#0066FF]">عناوين الأقسام</p>
+            <p className="mb-2 text-xs font-black text-[#0066FF]">{t("عناوين الأقسام")}</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {[
-                { key: 'recent', placeholder: 'شفتها مؤخرًا' },
-                { key: 'bestsellers', placeholder: 'الأكثر مبيعاً' },
-                { key: 'latest', placeholder: 'أحدث المنتجات' },
-                { key: 'howto', placeholder: 'اطلب في 3 خطوات' },
+                { key: 'recent', placeholder: t("شفتها مؤخرًا") },
+                { key: 'bestsellers', placeholder: t("الأكثر مبيعاً") },
+                { key: 'latest', placeholder: t("أحدث المنتجات") },
+                { key: 'howto', placeholder: t("اطلب في 3 خطوات") },
               ].map((field) => (
                 <input
                   key={field.key}
@@ -6149,9 +6152,9 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             </div>
           </div>
           {[
-            { key: 'facebookUrl', placeholder: 'لينك فيسبوك (https://www.facebook.com/...)' },
-            { key: 'instagramUrl', placeholder: 'لينك إنستجرام (https://www.instagram.com/...)' },
-            { key: 'tiktokUrl', placeholder: 'لينك تيك توك (https://www.tiktok.com/@...)' },
+            { key: 'facebookUrl', placeholder: t("لينك فيسبوك (https://www.facebook.com/...)") },
+            { key: 'instagramUrl', placeholder: t("لينك إنستجرام (https://www.instagram.com/...)") },
+            { key: 'tiktokUrl', placeholder: t("لينك تيك توك (https://www.tiktok.com/@...)") },
           ].map((field) => (
             <input
               key={field.key}
@@ -6167,7 +6170,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             />
           ))}
           <label className="flex items-center gap-2 text-xs font-bold md:col-span-2">
-            <span>شحن مجاني لو إجمالي الطلب أكثر من (ج.م، 0 = بدون):</span>
+            <span>{t("شحن مجاني لو إجمالي الطلب أكثر من (ج.م، 0 = بدون):")}</span>
             <input
               type="text" inputMode="decimal" data-num="num"
               min="0"
@@ -6179,7 +6182,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
 
           <input
             type="text"
-            placeholder="معرف Meta Pixel ID (اختياري)"
+            placeholder={t("معرف Meta Pixel ID (اختياري)")}
             value={store.settings.metaPixelId || ''}
             onChange={(e) =>
               setStore((prev) => ({
@@ -6193,7 +6196,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
           />
           <input
             type="text"
-            placeholder="معرف Google Analytics ID (اختياري)"
+            placeholder={t("معرف Google Analytics ID (اختياري)")}
             value={store.settings.gaMeasurementId || ''}
             onChange={(e) =>
               setStore((prev) => ({
@@ -6209,14 +6212,14 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
       </div>
 
       <div className={`space-y-4 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-base font-black text-[#0066FF]">التواصل مع العملاء وطرق الدفع</h3>
+        <h3 className="text-base font-black text-[#0066FF]">{t("التواصل مع العملاء وطرق الدفع")}</h3>
         <div>
-          <label className="block text-xs font-bold text-[#0066FF]">رقم واتساب المتجر (يظهر كزر تواصل في المتجر)</label>
+          <label className="block text-xs font-bold text-[#0066FF]">{t("رقم واتساب المتجر (يظهر كزر تواصل في المتجر)")}</label>
           <input
             type="text"
             inputMode="tel"
             dir="ltr"
-            placeholder="مثال: 2012XXXXXXXX أو 012XXXXXXXX"
+            placeholder={t("مثال: 2012XXXXXXXX أو 012XXXXXXXX")}
             value={store.settings.whatsappNumber || ''}
             onChange={(e) =>
               setStore((prev) => ({
@@ -6228,37 +6231,37 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'
             }`}
           />
-          <p className={`mt-1 text-[11px] ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>اتركه فارغًا لإخفاء زر الواتساب من المتجر تمامًا.</p>
+          <p className={`mt-1 text-[11px] ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{t("اتركه فارغًا لإخفاء زر الواتساب من المتجر تمامًا.")}</p>
         </div>
         <div className="flex flex-wrap gap-6">
           <label className="flex items-center gap-2 text-xs font-bold">
             <input type="checkbox" checked={!!store.settings.codEnabled} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, codEnabled: e.target.checked } }))} className="accent-[#0066FF]" />
-            <span>الدفع عند الاستلام (COD)</span>
+            <span>{t("الدفع عند الاستلام (COD)")}</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold">
             <input type="checkbox" checked={!!store.settings.walletEnabled} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, walletEnabled: e.target.checked, walletConfigured: true } }))} className="accent-[#0066FF]" />
-            <span>إنستاباي / محفظة اتصالات كاش</span>
+            <span>{t("إنستاباي / محفظة اتصالات كاش")}</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold">
-            <span>رقم التحويل:</span>
+            <span>{t("رقم التحويل:")}</span>
             <input type="text" dir="ltr" value={store.settings.walletNumber || ''} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, walletNumber: e.target.value } }))} className={`w-40 rounded-xl border border-[#0066FF]/35 px-3 py-1.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
           </label>
         </div>
       </div>
 
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-base font-black text-[#0066FF]">إعدادات طباعة أسماء تيشيرتات الكورة</h3>
-        <label className="block text-xs font-bold text-[#0066FF]">سعر طباعة الاسم على القطعة الواحدة (ج.م)</label>
-        <input type="text" inputMode="decimal" data-num="num" min={0} step="1" value={store.settings.namePrintingFee ?? 0} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, namePrintingFee: Math.max(0, Number(e.target.value) || 0) } }))} className={`w-full max-w-xs rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} placeholder="مثال: 50 جنيه" />
-        <p className="text-[11px] text-[#A0AEC0]">السعر بيتحسب لكل قطعة عليها طباعة، وتقدر تغيّره في أي وقت.</p>
+        <h3 className="text-base font-black text-[#0066FF]">{t("إعدادات طباعة أسماء تيشيرتات الكورة")}</h3>
+        <label className="block text-xs font-bold text-[#0066FF]">{t("سعر طباعة الاسم على القطعة الواحدة (ج.م)")}</label>
+        <input type="text" inputMode="decimal" data-num="num" min={0} step="1" value={store.settings.namePrintingFee ?? 0} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, namePrintingFee: Math.max(0, Number(e.target.value) || 0) } }))} className={`w-full max-w-xs rounded-xl border border-[#0066FF]/35 px-3.5 py-2.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} placeholder={t("مثال: 50 جنيه")} />
+        <p className="text-[11px] text-[#A0AEC0]">{t("السعر بيتحسب لكل قطعة عليها طباعة، وتقدر تغيّره في أي وقت.")}</p>
       </div>
 
       <div className={`space-y-3 rounded-3xl border border-[#0066FF]/30 p-6 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
-        <h3 className="text-base font-black text-[#0066FF]">تكاليف الشحن المدفوع حسب المحافظة (ج.م)</h3>
-        <form noValidate onSubmit={(e) => { e.preventDefault(); const name = newGovernorateName.trim(); const fee = Number(newGovernorateFee); if (!name || !Number.isFinite(fee) || fee < 1) { notify('اكتب اسم المحافظة ورسوم شحن صحيحة'); return; } if (store.governorates.some((g) => g.name.trim() === name)) { notify('المحافظة موجودة بالفعل'); return; } setStore((prev) => ({ ...prev, governorates: [...prev.governorates, { id: `gov-${Date.now()}`, name, fee, active: true }] })); setNewGovernorateName(''); setNewGovernorateFee(''); notify('تمت إضافة المحافظة ورسوم الشحن'); }} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <input required value={newGovernorateName} onChange={(e) => setNewGovernorateName(e.target.value)} placeholder="اسم المحافظة الجديدة" className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
-          <input required type="text" inputMode="decimal" data-num="num" min={1} value={newGovernorateFee} onChange={(e) => setNewGovernorateFee(e.target.value)} placeholder="رسوم الشحن (ج.م)" className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
-          <button type="submit" className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-[#0A192F]">+ إضافة محافظة</button>
+        <h3 className="text-base font-black text-[#0066FF]">{t("تكاليف الشحن المدفوع حسب المحافظة (ج.م)")}</h3>
+        <form noValidate onSubmit={(e) => { e.preventDefault(); const name = newGovernorateName.trim(); const fee = Number(newGovernorateFee); if (!name || !Number.isFinite(fee) || fee < 1) { notify(t("اكتب اسم المحافظة ورسوم شحن صحيحة")); return; } if (store.governorates.some((g) => g.name.trim() === name)) { notify(t("المحافظة موجودة بالفعل")); return; } setStore((prev) => ({ ...prev, governorates: [...prev.governorates, { id: `gov-${Date.now()}`, name, fee, active: true }] })); setNewGovernorateName(''); setNewGovernorateFee(''); notify(t("تمت إضافة المحافظة ورسوم الشحن")); }} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <input required value={newGovernorateName} onChange={(e) => setNewGovernorateName(e.target.value)} placeholder={t("اسم المحافظة الجديدة")} className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+          <input required type="text" inputMode="decimal" data-num="num" min={1} value={newGovernorateFee} onChange={(e) => setNewGovernorateFee(e.target.value)} placeholder={t("رسوم الشحن (ج.م)")} className={`rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+          <button type="submit" className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-[#0A192F]">{t("+ إضافة محافظة")}</button>
         </form>
         {store.governorates.map((g) => (
           <div
@@ -6267,9 +6270,9 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
               isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/70'
             }`}
           >
-            <span className="font-bold">{g.name}</span>
+            <span className="font-bold">{t(g.name)}</span>
             <div className="flex items-center gap-2">
-              <label className="text-[10px] font-bold text-[#0066FF]">رسوم الشحن (ج.م)</label>
+              <label className="text-[10px] font-bold text-[#0066FF]">{t("رسوم الشحن (ج.م)")}</label>
               <input
                 type="text" inputMode="decimal" data-num="num"
                 min={1}
@@ -6285,8 +6288,8 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
                   isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'
                 }`}
               />
-              <span className="text-[#0066FF]">ج.م</span>
-              <button type="button" onClick={() => { if (store.governorates.length <= 1) { notify('لازم تسيب محافظة واحدة على الأقل'); return; } if (window.confirm(`حذف محافظة ${g.name}؟`)) { setStore((prev) => ({ ...prev, governorates: prev.governorates.filter((x) => x.id !== g.id) })); notify('تم حذف المحافظة'); } }} className="rounded-lg border border-red-400/40 px-2 py-1 text-[10px] font-bold text-red-400">حذف</button>
+              <span className="text-[#0066FF]">{t("ج.م")}</span>
+              <button type="button" onClick={() => { if (store.governorates.length <= 1) { notify(t("لازم تسيب محافظة واحدة على الأقل")); return; } if (window.confirm(t("حذف محافظة {0}؟", g.name))) { setStore((prev) => ({ ...prev, governorates: prev.governorates.filter((x) => x.id !== g.id) })); notify(t("تم حذف المحافظة")); } }} className="rounded-lg border border-red-400/40 px-2 py-1 text-[10px] font-bold text-red-400">{t("حذف")}</button>
             </div>
           </div>
         ))}
@@ -6301,9 +6304,9 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
 
 function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '' }) {
   const waOrderText = encodeURIComponent(
-    `طلب رقم ${order.orderNumber}\n${order.customerName} - ${order.customerPhone}\n` +
+    t("طلب رقم {0}", order.orderNumber) + `\n${order.customerName} - ${order.customerPhone}\n` +
     `${order.items.map((it) => `${it.productTitle} (${it.size || ''}) × ${it.qty}`).join('\n')}\n` +
-    `الإجمالي: ${formatEGP(order.total)}`
+    t("الإجمالي: {0}", formatEGP(order.total))
   );
   return (
     <div className="fixed inset-0 z-[250] flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md">
@@ -6311,15 +6314,15 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
         {showTrackHint && (
           <div className="mb-4 rounded-2xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-4 text-center">
             <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
-            <div className="mt-2 text-base font-black text-emerald-300">تم تأكيد طلبك بنجاح ✓</div>
-            <div className="mt-1 text-[12px] font-bold text-white">رقم الطلب: {order.orderNumber}</div>
+            <div className="mt-2 text-base font-black text-emerald-300">{t("تم تأكيد طلبك بنجاح ✓")}</div>
+            <div className="mt-1 text-[12px] font-bold text-white">{t("رقم الطلب:")} {order.orderNumber}</div>
           </div>
         )}
         <div className="flex items-center justify-between border-b border-[#0066FF]/25 pb-4">
           <div className="flex items-center gap-2 text-[#0066FF]">
             <CheckCircle2 className="h-6 w-6" />
             <span style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-lg font-black">
-              إيصال طلب #{order.orderNumber}
+               {t("إيصال طلب #")}{order.orderNumber}
             </span>
             <span className="block text-[11px] font-bold text-[#A0AEC0]">{formatDateTime(order.createdAt)}</span>
           </div>
@@ -6330,8 +6333,7 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
 
         {showTrackHint && (
           <div className="mt-4 rounded-xl border border-[#0066FF]/40 bg-[#0066FF]/10 px-4 py-3 text-[11px] font-bold leading-6 text-[#0066FF]">
-            احتفظ برقم الطلب — تقدر تتابع حالة طلبك في أي وقت من صفحة «تتبع طلبك» برقم الطلب ورقم موبايلك.
-          </div>
+             {t("احتفظ برقم الطلب — تقدر تتابع حالة طلبك في أي وقت من صفحة «تتبع طلبك» برقم الطلب ورقم موبايلك.")} </div>
         )}
 
         {waDigits && (
@@ -6342,37 +6344,37 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
             className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-xs font-black text-[#052a14]"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z" /></svg>
-            <span>ابعت تفاصيل الطلب على واتساب المتجر</span>
+            <span>{t("ابعت تفاصيل الطلب على واتساب المتجر")}</span>
           </a>
         )}
 
         <div className="my-4 space-y-2 text-xs">
-          <div>العميل: <span className="font-bold">{order.customerName}</span> ({order.customerPhone})</div>
-          <div>العنوان: {order.governorate}، {order.city} — {order.address}</div>
+          <div>{t("العميل:")} <span className="font-bold">{order.customerName}</span> ({order.customerPhone})</div>
+          <div>{t("العنوان:")} {placeLabel(order.governorate, order.city)} — {order.address}</div>
           <div className="space-y-1.5 border-y border-[#0066FF]/20 py-3">
             {order.items.map((it, idx) => (
               <div key={idx} className="flex justify-between">
-                <span>{it.productTitle} ({it.size} / {it.colorName}) × {it.qty}{it.printNames?.length ? <span className="mt-1 block text-[11px] font-bold text-[#0066FF]">الطباعة: {it.printNames.map((name, i) => `قطعة ${i + 1}: ${name}${it.printNumbers?.[i] ? ' #' + it.printNumbers[i] : ''}`).join(' — ')}</span> : null}</span>
+                <span>{it.productTitle} ({it.size} / {it.colorName}) × {it.qty}{it.printNames?.length ? <span className="mt-1 block text-[11px] font-bold text-[#0066FF]">{t("الطباعة:")} {it.printNames.map((name, i) => t("قطعة {0}: {1}", i + 1, name + (it.printNumbers?.[i] ? ' #' + it.printNumbers[i] : ''))).join(' — ')}</span> : null}</span>
                 <span className="font-bold text-[#0066FF]">{formatEGP(it.lineTotal)}</span>
               </div>
             ))}
           </div>
           <div className="flex justify-between text-[#A0AEC0]">
-            <span>المجموع الفرعي:</span>
+            <span>{t("المجموع الفرعي:")}</span>
             <span>{formatEGP(order.subtotal)}</span>
           </div>
           {order.discount > 0 && (
             <div className="flex justify-between font-bold text-[#0066FF]">
-              <span>الخصم:</span>
+              <span>{t("الخصم:")}</span>
               <span>- {formatEGP(order.discount)}</span>
             </div>
           )}
           <div className="flex justify-between">
-            <span>تكلفة التوصيل (مدفوع):</span>
+            <span>{t("تكلفة التوصيل (مدفوع):")}</span>
             <span className="text-[#0066FF]">{formatEGP(order.shippingFee)}</span>
           </div>
           <div className="flex justify-between pt-2 text-base font-black">
-            <span>الإجمالي النهائي:</span>
+            <span>{t("الإجمالي النهائي:")}</span>
             <span style={{ fontFamily: "'Chakra Petch', sans-serif" }} className="text-[#0066FF]">
               {formatEGP(order.total)}
             </span>
@@ -6385,14 +6387,13 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
             className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-5 py-2.5 text-xs font-black text-[#0A192F]"
           >
             <Printer className="h-4 w-4" />
-            <span>طباعة الفاتورة</span>
+            <span>{t("طباعة الفاتورة")}</span>
           </button>
           <button
             onClick={onClose}
             className="rounded-xl border border-[#0066FF]/40 px-5 py-2.5 text-xs font-bold"
           >
-            إغلاق
-          </button>
+             {t("إغلاق")} </button>
         </div>
       </div>
     </div>

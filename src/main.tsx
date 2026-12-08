@@ -2,6 +2,7 @@ import { Component, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App";
+import { initLang } from "./lib/i18n";
 import TabletPos from "./pos/TabletPos";
 
 // الكتابة بالأرقام العربية (٠-٩) أو الفارسية (۰-۹) في أي حقل رقمي تتحول تلقائيًا لأرقام إنجليزية.
@@ -142,6 +143,9 @@ if (buildId && !isPosPath) {
     if (document.visibilityState === "visible") checkVersion();
   });
 }
+
+// لغة الموقع بتتقرأ من الجهاز قبل أول رسم، عشان الصفحة تفتح عربي أو إنجليزي من غير ما ترمش
+initLang();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
