@@ -1720,6 +1720,38 @@ function HomeView({
 
 
 
+      {sectionOn('categories') && (
+      <section id="categories-grid" aria-label="كل الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-6 pb-7`}>
+        <div className="mx-auto max-w-7xl">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className={`text-base font-black sm:text-lg ${isLight ? 'text-[#0A192F]' : 'text-white'}`}>كل الأقسام</h2>
+            <span className={`text-xs font-bold ${mutedClass}`}>{categoryTiles.length} أقسام</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            {categoryTiles.map((tile) => (
+              <button
+                key={tile.id}
+                onClick={() => goCategory(tile.id)}
+                className="rm-tap group relative overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition duration-300 hover:-translate-y-1 hover:border-sky-300/60 hover:shadow-[0_12px_30px_rgba(6,16,38,0.45)]"
+              >
+                <div className="relative aspect-[287/190] w-full overflow-hidden">
+                  {tile.image
+                    ? <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
+                    : <span className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
+                  <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#061026] via-[#061026]/85 to-transparent" />
+                  {!tile.image && <span className="absolute right-2.5 top-2 text-2xl drop-shadow">{tile.icon}</span>}
+                  <strong className="absolute inset-x-0 bottom-0 line-clamp-2 px-3 pb-2.5 pl-10 text-[13px] font-black leading-tight text-white drop-shadow sm:text-sm">{tile.title}</strong>
+                  <span aria-hidden="true" className="absolute bottom-2.5 left-2.5 grid h-7 w-7 place-items-center rounded-full bg-white/90 text-[#0A192F] transition group-hover:bg-[#0066FF] group-hover:text-white">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M15 5l-7 7 7 7" /></svg>
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+      )}
+
       {sectionOn('promotions') && activePromotions.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-10">
           <div className="rounded-3xl border border-sky-500/30 bg-gradient-to-l from-[#0c2b56] to-[#0a1830] p-5 sm:p-7">
