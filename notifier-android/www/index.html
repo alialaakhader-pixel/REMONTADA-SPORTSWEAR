@@ -51,9 +51,10 @@
   .statuses{display:flex;gap:7px;margin-top:9px}
   .statuses button{flex:1;padding:11px 4px;border:1px solid var(--line);border-radius:11px;background:#fbfbf8;color:var(--muted);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer}
   .statuses button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-  .whoRow{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--muted)}
-  .whoRow b{font-weight:700;color:var(--text)}
-  .lo{margin-inline-start:auto;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:9px;padding:5px 11px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  .whoRow{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12px;color:var(--muted)}
+  #who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  header .whoRow b{font-size:12px;font-weight:700;color:var(--text)}
+  .lo{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:9px;padding:5px 10px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
   .gate{position:fixed;inset:0;background:rgba(30,36,24,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:18px}
   .gate.on{display:flex}
   .gatebox{background:#fff;border-radius:18px;padding:20px 18px;max-width:430px;width:100%;box-shadow:0 14px 44px rgba(0,0,0,.2)}
@@ -68,7 +69,7 @@
 <header>
   <div class="row1"><b>أوردرات الموقع</b><span id="status">جارٍ التحميل…</span></div>
   <div id="summary">—</div>
-  <div class="whoRow"><span id="who">—</span><button class="lo" id="lo" style="display:none">خروج</button></div>
+  <div class="whoRow"><span id="who">—</span><button class="lo" id="tst">جرّب الإشعار</button><button class="lo" id="lo" style="display:none">خروج</button></div>
   <div class="filters">
     <button class="chip on" data-f="all">الكل</button>
     <button class="chip" data-f="today">النهاردة</button>
@@ -252,6 +253,12 @@
     $('abtn').onclick=doLogin;
     $('ap').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
     $('ae').addEventListener('keydown',e=>{if(e.key==='Enter')$('ap').focus();});
+    $('tst').onclick=async()=>{
+      const P=nativePlugin();
+      if(!P||!P.testNotification){toast('البرنامج مش شغال صح');return;}
+      try{ await P.testNotification(); toast('الإشعار اتبعت — شوف شريط الإشعارات'); }
+      catch(e){ toast('مش قادر أبعت الإشعار'); }
+    };
     $('lo').onclick=async()=>{const P=nativePlugin();if(P&&P.adminLogout){try{await P.adminLogout();}catch(e){}}SESSION={signedIn:false,email:''};paintWho();ALL=[];render();showGate('اتعمل خروج. سجّل الدخول تاني عشان تشوف الأوردرات.');};
     await refreshAdminState();
     if(!SESSION.signedIn)showGate('سجّل دخول الأدمن عشان تشوف أوردرات الموقع');

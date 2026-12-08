@@ -187,6 +187,32 @@ public class OrderWatchPlugin extends Plugin {
         }
     }
 
+    // زرار «جرّب الإشعار»: إشعار حقيقي بنفس شكل إشعار الأوردر
+    @PluginMethod
+    public void testNotification(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "testNotifCallback");
+            return;
+        }
+        fireTest(call);
+    }
+
+    @PermissionCallback
+    private void testNotifCallback(PluginCall call) {
+        fireTest(call);
+    }
+
+    private void fireTest(PluginCall call) {
+        try {
+            OrderWatchService.showTest(getContext());
+            JSObject r = new JSObject();
+            r.put("ok", true);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("test: " + e.getMessage());
+        }
+    }
+
     // وقف رنين الإشعارات لما المستخدم يفتح البرنامج
     @PluginMethod
     public void clearAlerts(PluginCall call) {

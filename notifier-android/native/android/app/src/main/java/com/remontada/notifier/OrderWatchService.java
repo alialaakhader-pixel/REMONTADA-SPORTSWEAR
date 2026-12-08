@@ -29,6 +29,7 @@ public class OrderWatchService extends Service {
     private static final int NOTIF_SERVICE = 1001;
     private static final int NOTIF_ORDER = 2000;
     private static final int NOTIF_ALERT = 2001;
+    private static final int NOTIF_TEST = 2002;
     private static final long INTERVAL_MS = 30000;
 
     private Handler handler;
@@ -36,9 +37,6 @@ public class OrderWatchService extends Service {
     private String feedUrl = "";
     private boolean authFailedNotified = false;
     private static OrderWatchService INSTANCE = null;
-    private JSONObject pendingOrder = null;
-    private Runnable alertLoop = null;
-    private int alertRepeats = 0;
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("remontada_notifier", Context.MODE_PRIVATE); }
     static String readLastSeen(Context c) { return prefs(c).getString("lastSeen", ""); }
@@ -55,29 +53,10 @@ public class OrderWatchService extends Service {
     static void clearAlertsStatic() { if (INSTANCE != null) INSTANCE.clearAlerts(); }
 
     private void clearAlerts() {
-        pendingOrder = null;
-        alertRepeats = 0;
-        if (handler != null && alertLoop != null) handler.removeCallbacks(alertLoop);
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             nm.cancel(NOTIF_ALERT);
         } catch (Exception ignored) {}
-    }
-
-    // الإشعار بيفضل يرن كل ٢٠ ثانية لحد ما يفتح البرنامج أو يعلم الأوردر
-    private void startAlert(final JSONObject o) {
-        pendingOrder = o;
-        alertRepeats = 0;
-        if (alertLoop != null) handler.removeCallbacks(alertLoop);
-        alertLoop = new Runnable() {
-            @Override public void run() {
-                if (pendingOrder == null) return;
-                if (alertRepeats++ >= 30) return;
-                showOrder(pendingOrder, true);
-                handler.postDelayed(this, 20000);
-            }
-        };
-        handler.postDelayed(alertLoop, 20000);
     }
 
     @Override
@@ -112,9 +91,10 @@ public class OrderWatchService extends Service {
                 .build();
     }
 
-    private void createChannels() {
+    static void ensureChannels(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationManager nm = getSystemService(NotificationManager.class);
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm == null) return;
         NotificationChannel svc = new NotificationChannel(CH_SERVICE, "تشغيل البرنامج في الخلفية", NotificationManager.IMPORTANCE_MIN);
         nm.createNotificationChannel(svc);
         NotificationChannel ord = new NotificationChannel(CH_ORDERS, "أوردرات جديدة", NotificationManager.IMPORTANCE_HIGH);
@@ -122,10 +102,38 @@ public class OrderWatchService extends Service {
         nm.createNotificationChannel(ord);
     }
 
-    private int pendingFlags() {
+    private void createChannels() { ensureChannels(this); }
+
+    static int pendingFlags() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                 : PendingIntent.FLAG_UPDATE_CURRENT;
+    }
+
+    // إشعار تجربة بنفس شكل إشعار الأوردر — بيتنادى من زرار «جرّب الإشعار»
+    static void showTest(Context ctx) {
+        ensureChannels(ctx);
+        Intent open = new Intent(ctx, MainActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(ctx, 0, open, pendingFlags());
+        String body = "تجربة إشعار — مش أوردر حقيقي\n"
+                + "العميل: تجربة — 01000000000\n"
+                + "العنوان: تجربة — تجربة\n"
+                + "1× تجربة (M / أسود)\n"
+                + "الإجمالي: 0 ج.م · كاش عند الاستلام";
+        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(ctx, CH_ORDERS) : new Notification.Builder(ctx);
+        Notification n = b.setContentTitle("أوردر جديد TEST-0000")
+                .setContentText("دي تجربة إشعار — مش أوردر حقيقي")
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setDefaults(Notification.DEFAULT_ALL)
+                .setOnlyAlertOnce(false)
+                .setVibrate(new long[]{0, 400, 250, 400})
+                .build();
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        nm.notify(NOTIF_TEST, n);
     }
 
     private void pollOnce() {
@@ -234,7 +242,6 @@ public class OrderWatchService extends Service {
 
     private void notifyOrder(JSONObject o) {
         showOrder(o, false);
-        startAlert(o);
     }
 
     private void showOrder(JSONObject o, boolean repeat) {
@@ -272,7 +279,6 @@ public class OrderWatchService extends Service {
     public void onDestroy() {
         INSTANCE = null;
         if (handler != null && loop != null) handler.removeCallbacks(loop);
-        if (handler != null && alertLoop != null) handler.removeCallbacks(alertLoop);
         super.onDestroy();
     }
 
