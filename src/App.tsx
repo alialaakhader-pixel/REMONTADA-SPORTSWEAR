@@ -1660,23 +1660,23 @@ function HomeView({
   return (
     <div dir="rtl" className={`flex min-h-screen flex-col overflow-hidden ${isLight ? 'bg-[#f4f7fc] text-[#0A192F]' : 'bg-[#061026] text-white'}`}>
       {sectionOn('categories') && (
-      <section id="categories-strip" aria-label="الأقسام" style={sectionOrder('categories')} className={`rm-reveal hidden ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-4 pb-4 md:block`}>
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+      <section id="categories-strip" aria-label="الأقسام" style={sectionOrder('categories')} className={`rm-reveal hidden ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-3 pb-3 md:block`}>
+        <div className={`mx-auto grid max-w-7xl grid-cols-2 gap-2 sm:grid-cols-3 ${categoryTiles.length >= 6 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
           {categoryTiles.map((tile, i) => (
             <button
               key={tile.id}
               onClick={() => goCategory(tile.id)}
-              className="rm-tap group relative overflow-hidden rounded-2xl border border-white/10 text-right shadow-lg transition duration-300 hover:-translate-y-1 hover:border-sky-300/60 hover:shadow-[0_12px_30px_rgba(6,16,38,0.45)]"
+              className="rm-tap group relative overflow-hidden rounded-xl border border-white/10 text-right shadow-lg transition duration-300 hover:-translate-y-1 hover:border-sky-300/60 hover:shadow-[0_12px_30px_rgba(6,16,38,0.45)]"
             >
-              <div className="relative aspect-[287/190] w-full overflow-hidden">
+              <div className="relative aspect-[287/160] w-full overflow-hidden">
                 {tile.image
                   ? <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
                   : <span className="absolute inset-0 bg-gradient-to-br from-[#0A2A5E] via-[#0A192F] to-[#061026]" />}
                 <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#061026] via-[#061026]/85 to-transparent" />
-                {!tile.image && <span className="absolute right-2.5 top-2 text-2xl drop-shadow">{tile.icon}</span>}
-                <strong className="absolute inset-x-0 bottom-0 line-clamp-2 px-3 pb-2.5 pl-10 text-[13px] font-black leading-tight text-white drop-shadow sm:text-sm">{tile.title}</strong>
-                <span aria-hidden="true" className="absolute bottom-2.5 left-2.5 grid h-7 w-7 place-items-center rounded-full bg-white/90 text-[#0A192F] transition group-hover:bg-[#0066FF] group-hover:text-white">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M15 5l-7 7 7 7" /></svg>
+                {!tile.image && <span className="absolute right-2 top-1.5 text-lg drop-shadow">{tile.icon}</span>}
+                <strong className="absolute inset-x-0 bottom-0 line-clamp-2 px-2 pb-1.5 pl-8 text-[11px] font-black leading-tight text-white drop-shadow sm:text-xs">{tile.title}</strong>
+                <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 grid h-6 w-6 place-items-center rounded-full bg-white/90 text-[#0A192F] transition group-hover:bg-[#0066FF] group-hover:text-white">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3"><path d="M15 5l-7 7 7 7" /></svg>
                 </span>
               </div>
             </button>
