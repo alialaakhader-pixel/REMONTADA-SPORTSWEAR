@@ -15,32 +15,47 @@ const toEnglishDigits = (value: string) =>
 const numericField = (el: HTMLInputElement) =>
   el.dataset.num === "num" || el.type === "tel" || el.inputMode === "tel" || el.inputMode === "decimal" || el.inputMode === "numeric";
 
+// التحويل بيحصل بعد ما React يستقبل الحدث الأصلي (bubble، مش capture)، وبعدها بنبعت حدث input
+// جديد عشان React يقرأ القيمة المحوّلة ويحدّث الـstate. الكتابة في الـcapture كانت بتخلي
+// React يشوف القيمة الجديدة من غير ما يحدّث الـstate، فالحقل يبان مليان والتحقق يقول "اكتب الرقم".
+const convertNumericInput = (el: HTMLInputElement) => {
+  const raw = el.value;
+  let next = ARABIC_DIGITS.test(raw) ? toEnglishDigits(raw) : raw;
+  if (el.dataset.num === "num") {
+    next = next.replace(/[^0-9.]/g, "");
+    const firstDot = next.indexOf(".");
+    if (firstDot !== -1) next = next.slice(0, firstDot + 1) + next.slice(firstDot + 1).replace(/\./g, "");
+  } else if (el.type === "tel") {
+    const plus = next.trim().startsWith("+");
+    next = next.replace(/[^0-9]/g, "");
+    if (plus) next = "+" + next;
+  }
+  if (next === raw) return;
+  const caret = el.selectionStart ?? next.length;
+  el.dataset.rmConverting = "1";
+  // بنكتب بـsetter الأصلي عشان متتبع القيمة بتاع React يفضل على القيمة القديمة،
+  // وبكده React يشوف تغيير ويعمل onChange بالقيمة المحوّلة (لو كتبنا el.value مباشرة React بيسيب الحدث).
+  const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+  if (nativeSetter) nativeSetter.call(el, next);
+  else el.value = next;
+  try {
+    el.setSelectionRange(Math.min(caret, next.length), Math.min(caret, next.length));
+  } catch {
+    /* بعض الحقول مش بتدعم تحديد النص */
+  }
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  delete el.dataset.rmConverting;
+};
+
 document.addEventListener(
   "input",
   (event) => {
     const el = event.target as HTMLInputElement | null;
     if (!el || el.tagName !== "INPUT" || !numericField(el)) return;
-    const raw = el.value;
-    let next = ARABIC_DIGITS.test(raw) ? toEnglishDigits(raw) : raw;
-    if (el.dataset.num === "num") {
-      next = next.replace(/[^0-9.]/g, "");
-      const firstDot = next.indexOf(".");
-      if (firstDot !== -1) next = next.slice(0, firstDot + 1) + next.slice(firstDot + 1).replace(/\./g, "");
-    } else if (el.type === "tel") {
-      const plus = next.trim().startsWith("+");
-      next = next.replace(/[^0-9]/g, "");
-      if (plus) next = "+" + next;
-    }
-    if (next === raw) return;
-    const caret = el.selectionStart ?? next.length;
-    el.value = next;
-    try {
-      el.setSelectionRange(Math.min(caret, next.length), Math.min(caret, next.length));
-    } catch {
-      /* بعض الحقول مش بتدعم تحديد النص */
-    }
+    if (el.dataset.rmConverting === "1") return;
+    convertNumericInput(el);
   },
-  true
+  false
 );
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; errorMessage: string }> {
