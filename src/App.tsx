@@ -1754,11 +1754,11 @@ function HomeView({
 
 
       {sectionOn('categories') && (
-      <section id="categories-grid" aria-label="كل الأقسام" className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-6 pb-7`}>
+      <section id="categories-grid" aria-label={t("كل الأقسام")} className={`rm-reveal ${isLight ? 'bg-white' : 'bg-[#0B1930]'} px-3 pt-6 pb-7`}>
         <div className="mx-auto max-w-7xl">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className={`text-base font-black sm:text-lg ${isLight ? 'text-[#0A192F]' : 'text-white'}`}>كل الأقسام</h2>
-            <span className={`text-xs font-bold ${mutedClass}`}>{categoryTiles.length} أقسام</span>
+            <h2 className={`text-base font-black sm:text-lg ${isLight ? 'text-[#0A192F]' : 'text-white'}`}>{t("كل الأقسام")}</h2>
+            <span className={`text-xs font-bold ${mutedClass}`}>{categoryTiles.length} {t("أقسام")}</span>
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             {categoryTiles.map((tile) => (

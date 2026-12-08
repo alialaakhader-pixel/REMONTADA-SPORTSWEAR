@@ -702,4 +702,6 @@ export const EN: Record<string, string> = {
   "صور المنتج — دي اللي بتظهر في كارت المنتج وصفحة المنتج (الأولى هي الصورة الرئيسية، وتُضغط تلقائياً)": "Product images — these show on the product card and product page (the first one is the main image, and they are compressed automatically)",
   "صورة اللوجو / الغلاف الحالية": "Current logo / cover image",
   "اختر صورة من الجهاز": "Choose an image from your device",
+  "كل الأقسام": "All categories",
+  "أقسام": "categories",
 };
