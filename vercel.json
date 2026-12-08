@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/order/:no",
+      "destination": "/order.html?no=:no"
+    },
+    {
+      "source": "/order",
+      "destination": "/order.html"
+    },
+    {
       "source": "/pos-tablet",
       "destination": "/"
     },

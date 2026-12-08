@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>تفاصيل الأوردر — REMONTADA</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; background: #f6f6f2; color: #1e2418;
+        font: 16px/1.7 "Segoe UI", Tahoma, system-ui, sans-serif;
+        display: flex; justify-content: center; padding: 22px 14px 46px;
+      }
+      main { width: 100%; max-width: 620px; }
+      header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+      header b { font-size: 21px; letter-spacing: -0.2px; }
+      header span { font-size: 13px; color: #5f6656; }
+      .card { background: #fff; border: 1px solid #e2e5d8; border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; }
+      .num { font-size: 24px; font-weight: 800; }
+      .time { font-size: 13px; color: #5f6656; }
+      .st { display: inline-block; font-size: 13px; font-weight: 800; border-radius: 8px; padding: 3px 10px; margin-top: 8px; background: #eef1e6; color: #4c6b2f; }
+      .row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #eef0e7; font-size: 16px; }
+      .row:first-of-type { border-top: 0; }
+      .row span:first-child { color: #5f6656; }
+      .row b, .row a { font-weight: 700; text-align: left; }
+      a { color: #4c6b2f; text-decoration: none; }
+      .phone { direction: ltr; display: inline-block; font-size: 19px; font-weight: 800; }
+      .total { font-size: 22px; font-weight: 800; color: #4c6b2f; }
+      .items { margin: 0; padding: 0; list-style: none; }
+      .items li { padding: 6px 0; border-top: 1px solid #eef0e7; font-size: 15.5px; }
+      .items li:first-child { border-top: 0; }
+      .msg { background: #fff; border: 1px dashed #e2e5d8; border-radius: 16px; padding: 26px 18px; text-align: center; color: #5f6656; }
+      .err { color: #a4462b; font-size: 14px; min-height: 20px; margin-top: 8px; }
+      form label { display: block; font-size: 13px; color: #5f6656; margin-top: 10px; }
+      form input {
+        width: 100%; margin-top: 6px; padding: 13px 14px; border: 1px solid #e2e5d8; border-radius: 12px;
+        background: #fbfbf8; color: #1e2418; font-family: inherit; font-size: 16px; outline: none;
+      }
+      form input:focus { border-color: #6b7d3f; }
+      button {
+        width: 100%; margin-top: 14px; padding: 15px; border: 0; border-radius: 14px; background: #6b7d3f;
+        color: #fff; font-family: inherit; font-size: 17px; font-weight: 800; cursor: pointer;
+      }
+      button[disabled] { opacity: .6; }
+      .foot { text-align: center; font-size: 12.5px; color: #8b9182; margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><b>REMONTADA</b><span>تفاصيل الأوردر</span></header>
+      <section id="app"><div class="msg">جارٍ التحميل…</div></section>
+      <div class="foot">الصفحة دي بتفتح من إشعار البرنامج — محتاجة حساب إدارة.</div>
+    </main>
+    <script>
+      var SB = 'https://fkywyxiazbcbzqhlaqfm.supabase.co';
+      var SB_KEY = 'sb_publishable_bT_Y-bbtOCWzffKi7rQgKg_qKaq4Dn6';
+      var API = '/api/order-feed';
+      var LS = 'remontada_admin_v1';
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function orderNo() {
+        var m = location.pathname.match(/\/order\/([^\/?#]+)/i);
+        if (m) { try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1].trim(); } }
+        return (new URLSearchParams(location.search).get('no') || '').trim();
+      }
+      function sess() { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } }
+      function saveSess(s) { try { localStorage.setItem(LS, JSON.stringify(s)); } catch (e) {} }
+      function clearSess() { try { localStorage.removeItem(LS); } catch (e) {} }
+      function errText(d) {
+        var raw = (d && (d.error_description || d.msg || d.error)) || '';
+        var low = String(raw).toLowerCase();
+        if (low.indexOf('invalid login') >= 0 || low.indexOf('invalid_grant') >= 0 || low.indexOf('credentials') >= 0) return 'الإيميل أو الباسورد غلط';
+        if (low.indexOf('rate limit') >= 0) return 'محاولات كتير — استنى شوية وجرب تاني';
+        return raw || 'تعذر تسجيل الدخول';
+      }
+      function authPost(path, body) {
+        return fetch(SB + path, {
+          method: 'POST',
+          headers: { apikey: SB_KEY, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }).then(function (r) { return r.text().then(function (t) { return { status: r.status, text: t }; }); });
+      }
+      function applyToken(d) {
+        var s = sess();
+        s.access = d.access_token || '';
+        s.refresh = d.refresh_token || s.refresh || '';
+        s.exp = Date.now() + Math.max(60, (Number(d.expires_in) || 3600) - 60) * 1000;
+        if (d.user && d.user.email) s.email = d.user.email;
+        saveSess(s);
+        return s;
+      }
+      function token() {
+        var s = sess();
+        if (s.access && s.exp && Date.now() < s.exp) return Promise.resolve(s.access);
+        if (!s.refresh) return Promise.resolve('');
+        return authPost('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }).then(function (r) {
+          var d = {};
+          try { d = JSON.parse(r.text || '{}'); } catch (e) {}
+          if (r.status >= 200 && r.status < 300 && d.access_token) return applyToken(d).access;
+          if (r.status === 400 || r.status === 401 || r.status === 403) clearSess();
+          return '';
+        });
+      }
+      function login(email, password) {
+        return authPost('/auth/v1/token?grant_type=password', { email: email, password: password }).then(function (r) {
+          var d = {};
+          try { d = JSON.parse(r.text || '{}'); } catch (e) {}
+          if (r.status < 200 || r.status >= 300) throw new Error(errText(d));
+          var role = d.user && d.user.app_metadata ? d.user.app_metadata.role : '';
+          if (role !== 'admin') throw new Error('الحساب ده مش حساب إدارة');
+          applyToken(d);
+          return true;
+        });
+      }
+      function fmtDate(iso) {
+        try {
+          return new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+        } catch (e) { return String(iso || ''); }
+      }
+      function money(v) { return (v == null || v === '' ? '—' : Number(v).toLocaleString('ar-EG')) + ' ج.م'; }
+
+      function renderLogin(msg) {
+        document.getElementById('app').innerHTML =
+          '<div class="card"><div class="num">دخول الأدمن</div>' +
+          '<div class="time" style="margin-top:6px">الجلسة محتاجة تسجيل دخول مرة واحدة على الجهاز ده.</div>' +
+          '<form id="lf"><label>إيميل الأدمن</label><input id="ae" type="email" autocomplete="username" />' +
+          '<label>الباسورد</label><input id="ap" type="password" autocomplete="current-password" />' +
+          '<div class="err" id="aerr">' + esc(msg || '') + '</div>' +
+          '<button id="abtn" type="submit">دخول</button></form></div>';
+        var f = document.getElementById('lf');
+        f.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var btn = document.getElementById('abtn');
+          btn.disabled = true; btn.textContent = 'بيدخل…';
+          login(document.getElementById('ae').value.trim(), document.getElementById('ap').value)
+            .then(function () { document.getElementById('aerr').textContent = ''; boot(); })
+            .catch(function (err) {
+              document.getElementById('aerr').textContent = err.message || 'تعذر تسجيل الدخول';
+              btn.disabled = false; btn.textContent = 'دخول';
+            });
+        });
+      }
+
+      function renderOrder(o) {
+        var items = Array.isArray(o.items) ? o.items : [];
+        var lis = items.map(function (it) {
+          var size = it.s || '', color = it.c || '';
+          var extra = size || color ? ' (' + [size, color].filter(Boolean).join(' / ') + ')' : '';
+          return '<li>' + esc(it.q || 1) + '× ' + esc(it.t || '') + esc(extra) + '</li>';
+        }).join('');
+        var addr = [o.governorate, o.city, o.address].filter(Boolean).join(' — ');
+        document.getElementById('app').innerHTML =
+          '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">' +
+          '<div class="num">' + esc(o.order_number) + '</div><div class="time">' + esc(fmtDate(o.created_at)) + '</div></div>' +
+          '<div class="st">' + esc(o.status || '') + '</div>' +
+          '<div class="row" style="margin-top:10px"><span>العميل</span><b>' + esc(o.customer_name || '—') + '</b></div>' +
+          '<div class="row"><span>التليفون</span><a class="phone" href="tel:' + esc(o.customer_phone || '') + '">' + esc(o.customer_phone || '—') + '</a></div>' +
+          '<div class="row"><span>العنوان</span><b>' + esc(addr || '—') + '</b></div>' +
+          '</div>' +
+          '<div class="card"><div class="row"><span>المنتجات</span></div><ul class="items">' + (lis || '<li>—</li>') + '</ul>' +
+          '<div class="row"><span>الإجمالي</span><b class="total">' + esc(money(o.total)) + '</b></div>' +
+          '<div class="row"><span>الدفع</span><b>' + esc(o.payment_method || '—') + '</b></div></div>';
+      }
+
+      function boot() {
+        var no = orderNo();
+        if (!no) {
+          document.getElementById('app').innerHTML = '<div class="msg">مفيش رقم أوردر في اللينك.</div>';
+          return;
+        }
+        token().then(function (t) {
+          if (!t) { renderLogin(''); return; }
+          fetch(API + '?limit=100', { headers: { authorization: 'Bearer ' + t, accept: 'application/json' } })
+            .then(function (r) {
+              if (r.status === 401 || r.status === 403) { clearSess(); renderLogin('الجلسة انتهت — سجّل الدخول تاني'); return null; }
+              if (!r.ok) throw new Error('الموقع رد بـ ' + r.status);
+              return r.json();
+            })
+            .then(function (d) {
+              if (!d) return;
+              var list = Array.isArray(d.orders) ? d.orders : [];
+              var want = no.toUpperCase();
+              var found = null;
+              for (var i = 0; i < list.length; i++) {
+                if (String(list[i].order_number || '').toUpperCase() === want) { found = list[i]; break; }
+              }
+              if (found) renderOrder(found);
+              else document.getElementById('app').innerHTML = '<div class="msg">مفيش أوردر بالرقم ' + esc(no) + ' في آخر ١٠٠ أوردر.<br />لو الأوردر قديم، افتح البرنامج.</div>';
+            })
+            .catch(function (e) {
+              document.getElementById('app').innerHTML = '<div class="msg">' + esc(e.message || 'مش قادر أجيب الأوردر') + '</div>';
+            });
+        });
+      }
+
+      boot();
+    </script>
+  </body>
+</html>
