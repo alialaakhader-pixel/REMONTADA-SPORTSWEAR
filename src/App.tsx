@@ -11,7 +11,7 @@ import {
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
   RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu
 } from 'lucide-react';
-import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
+import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
 import { IMG } from './lib/img';
 import TodayMatches from './TodayMatches';
 import LeagueTable from './LeagueTable';
@@ -551,8 +551,10 @@ export default function App() {
     setDbReady(false);
     (async () => {
       try {
-        const user = await getCurrentAdmin(adminSession);
-        if (!user) {
+        // بنجدد الجلسة الأول لو الـaccess token قرب يخلص، عشان الفتحة الجديدة متطلبش باسورد
+        const freshSession = await ensureFreshAdminSession(adminSession);
+        const user = freshSession ? await getCurrentAdmin(freshSession) : null;
+        if (!user || !freshSession) {
           await signOutAdmin(adminSession);
           if (active) {
             setAdminSession(null);
@@ -561,7 +563,8 @@ export default function App() {
           }
           return;
         }
-        const row = await loadStoreState(adminSession);
+        if (freshSession.access_token !== adminSession.access_token && active) setAdminSession(freshSession);
+        const row = await loadStoreState(freshSession);
         if (active) {
           setAdminUser(user);
           if (row?.public_state) {
@@ -619,6 +622,32 @@ export default function App() {
   // المتجر بيفضل غامق دايماً للعميل — مفيش سويتش في واجهة العميل ومفيش تفضيل محفوظ يغيّره.
   // الوضع الفاتح مسموح في لوحة الإدارة بس.
   const isLight = store.theme === 'light' && activePage === 'admin';
+
+  // تجديد صامت لجلسة الإدارة طول ما اللوحة مفتوحة (كل 20 دقيقة وعند الرجوع للتاب)،
+  // فالـaccess token مبيخلصش واليوزر مش بيتطلب منه باسورد إلا بعد ما الـrefresh token يخلص.
+  useEffect(() => {
+    if (!adminSession?.refresh_token) return () => {};
+    let cancelled = false;
+    const renew = async () => {
+      try {
+        const before = readAdminSession();
+        const fresh = await ensureFreshAdminSession(before, 600);
+        if (!cancelled && fresh && before && fresh.access_token !== before.access_token) setAdminSession(fresh);
+      } catch {
+        /* لو التجديد فشل، أول طلب هيطلب تسجيل دخول تاني */
+      }
+    };
+    const id = setInterval(renew, 20 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') renew(); };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [adminSession?.refresh_token]);
 
   const [adminTab, setAdminTab] = useState('products'); // 'products' | 'promotions' | 'orders' | 'agents' | 'shipping' | 'security'
 

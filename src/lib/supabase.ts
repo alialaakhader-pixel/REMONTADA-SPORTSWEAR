@@ -136,15 +136,69 @@ export async function signInAdmin(email, password) {
     await request("/auth/v1/logout", { method: "POST" }, session.access_token).catch(() => {});
     throw new Error("الحساب غير مصرح له بدخول لوحة الإدارة");
   }
-  saveSession(session);
-  return { session, user };
+  saveSession({ ...session, signed_in_at: Date.now() });
+  return { session: { ...session, signed_in_at: Date.now() }, user };
+}
+
+// جلسة الإدارة بتتجدد بالـrefresh token بدل ما تطلب الباسورد كل شوية:
+// الـaccess token بيخلص بعد ساعة، والـrefresh token بيعيش فترة طويلة. بنجدد قبل الانتهاء
+// وبنحفظ الجلسة الجديدة في المتصفح، فاليوزر يفضل مسجل دخول لحد ما الـrefresh token نفسه يخلص.
+export async function refreshAdminSession(session: any) {
+  if (!session?.refresh_token) return null;
+  const refreshed = await request("/auth/v1/token?grant_type=refresh_token", {
+    method: "POST",
+    body: JSON.stringify({ refresh_token: session.refresh_token }),
+  });
+  const next = {
+    ...session,
+    ...refreshed,
+    expires_at: refreshed.expires_at || Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600),
+  };
+  saveSession(next);
+  return next;
+}
+
+// بيرجّع جلسة صالحة (بيجدد لو قربت تخلص أو لو السيرفر رفض التوكن)
+// الجلسة ليها سقف حوالي أسبوع من أول تسجيل دخول، بعدها بنطلب الباسورد تاني.
+const ADMIN_SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export async function ensureFreshAdminSession(session: any = readAdminSession(), skewSeconds = 300) {
+  if (!session?.access_token) return null;
+  if (session.signed_in_at && Date.now() - Number(session.signed_in_at) > ADMIN_SESSION_MAX_AGE_MS) {
+    saveSession(null);
+    return null;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = Number(session.expires_at || 0);
+  if (session.refresh_token && expiresAt && expiresAt <= now + skewSeconds) {
+    try {
+      const next = await refreshAdminSession(session);
+      if (next) return next;
+    } catch {
+      return null;
+    }
+  }
+  return session;
 }
 
 export async function getCurrentAdmin(session) {
   if (!session?.access_token) return null;
+  let active = session;
   try {
-    const user = await request("/auth/v1/user", { method: "GET" }, session.access_token);
-    return user?.app_metadata?.role === "admin" ? user : null;
+    const fresh = await ensureFreshAdminSession(active);
+    if (!fresh) return null;
+    active = fresh;
+    try {
+      const user = await request("/auth/v1/user", { method: "GET" }, active.access_token);
+      return user?.app_metadata?.role === "admin" ? user : null;
+    } catch (error) {
+      // لو التوكن اتقبلش رغم إنه لسه في وقته، بنجدد مرة واحدة ونحاول تاني
+      if (![400, 401].includes(error?.status) || !active.refresh_token) return null;
+      const renewed = await refreshAdminSession(active);
+      if (!renewed) return null;
+      const user = await request("/auth/v1/user", { method: "GET" }, renewed.access_token);
+      return user?.app_metadata?.role === "admin" ? user : null;
+    }
   } catch {
     return null;
   }
