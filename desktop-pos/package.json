@@ -51,13 +51,17 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "REMONTADA.POS.Setup.${version}.${ext}"
     },
     "publish": [
       {
         "provider": "generic",
         "url": "https://github.com/alialaakhader-pixel/REMONTADA-SPORTSWEAR/releases/download/pos-windows-latest"
       }
-    ]
+    ],
+    "portable": {
+      "artifactName": "REMONTADA.POS.${version}.${ext}"
+    }
   }
 }
