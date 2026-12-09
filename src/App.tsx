@@ -2044,18 +2044,27 @@ function ProductCard({
             {pick(product.title, product.titleEn)}
           </h3>
           <div className="mt-2 flex flex-wrap justify-center gap-1">
-            {product.variants.map((v) => (
-              <span
-                key={v.id}
-                className={`rounded border px-1.5 py-0.5 text-[10px] ${
-                  Number(v.stockQty) > 0
-                    ? 'border-[#0066FF]/30 text-[#0066FF]'
-                    : 'border-white/10 text-[#A0AEC0]/35 line-through'
-                }`}
-              >
-                {v.size}
-              </span>
-            ))}
+            {(() => {
+              // مقاس واحد لكل مقاس: بنجمع نفس المقاس من كل الألوان ونعرضه مرة واحدة، والمقاس يعتبر متاح لو أي لون منه فيه مخزون
+              const bySize = new Map();
+              (product.variants || []).forEach((v) => {
+                const size = String(v.size || '').trim();
+                if (!size) return;
+                bySize.set(size, (bySize.get(size) || 0) + Number(v.stockQty || 0));
+              });
+              return [...bySize.entries()].map(([size, qty]) => (
+                <span
+                  key={size}
+                  className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                    qty > 0
+                      ? 'border-[#0066FF]/30 text-[#0066FF]'
+                      : 'border-white/10 text-[#A0AEC0]/35 line-through'
+                  }`}
+                >
+                  {size}
+                </span>
+              ));
+            })()}
           </div>
         </div>
       </div>
