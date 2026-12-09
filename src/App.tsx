@@ -1982,16 +1982,6 @@ function ProductCard({
           )}
 
           <div className="absolute top-3 right-3 flex flex-col gap-1.5">
-            {totalStock > 0 && totalStock <= 5 && (
-              <span className="rounded-lg border border-amber-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-amber-300">
-                 {t("باقي {0} فقط!", totalStock)}
-              </span>
-            )}
-            {totalStock > 5 && (
-              <span className="rounded-lg border border-emerald-400/40 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-bold text-emerald-300">
-                {t("متاح {0} قطعة", totalStock)}
-              </span>
-            )}
             {isNew && (
               <span className="rounded-lg border border-sky-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-sky-300">
                 {t("جديد")}
@@ -2719,6 +2709,9 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
     if (!(product.images || []).length) return;
     setActiveImg(resolveColorImage(selectedColor));
   }, [selectedColor, product.id]);
+  useEffect(() => {
+    (product.images || []).forEach((src) => { if (typeof src === 'string' && !src.startsWith('data:')) { const im = new Image(); im.decoding = 'async'; im.src = src; } });
+  }, [product.id]);
   const pickColor = (name) => {
     setSelectedColor(name);
     const imgCount = (product.images || []).length;
@@ -2803,7 +2796,6 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                     onClick={() => {
                       if (colorOptions[i]) pickColor(colorOptions[i].name);
                       else setActiveImg(i);
-                      setZoomed(true);
                     }}
                     className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${
                       activeImg === i ? 'border-[#0066FF]' : 'border-transparent opacity-60'
