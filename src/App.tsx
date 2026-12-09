@@ -2033,6 +2033,21 @@ function ProductCard({
           <h3 onClick={onOpen} className="mt-1 cursor-pointer text-[15px] font-extrabold leading-tight hover:text-[#0066FF]">
             {pick(product.title, product.titleEn)}
           </h3>
+          {(() => {
+            const seen = new Map();
+            (product.variants || []).forEach((v) => {
+              const name = String(v.colorName || '').trim();
+              if (name && !seen.has(name)) seen.set(name, v.colorHex || '#0066FF');
+            });
+            if (seen.size < 2) return null;
+            return (
+              <div className="mt-2 flex justify-center gap-1.5" aria-label={t("الألوان المتاحة")}>
+                {[...seen.entries()].map(([name, hex]) => (
+                  <span key={name} title={name} className="h-3.5 w-3.5 rounded-full border border-slate-400/60" style={{ background: hex }} />
+                ))}
+              </div>
+            );
+          })()}
           <div className="mt-2 flex flex-wrap justify-center gap-1">
             {(() => {
               // مقاس واحد لكل مقاس: بنجمع نفس المقاس من كل الألوان ونعرضه مرة واحدة، والمقاس يعتبر متاح لو أي لون منه فيه مخزون
