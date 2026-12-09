@@ -704,4 +704,10 @@ export const EN: Record<string, string> = {
   "اختر صورة من الجهاز": "Choose an image from your device",
   "كل الأقسام": "All categories",
   "أقسام": "categories",
+  "صورة اللون — اختار لكل لون الصورة اللي تظهر لما العميل يختار اللون ده": "Colour image — pick the photo that shows when the customer chooses this colour",
+  "لو سبت اللون من غير اختيار، هياخد الصورة اللي بترتيبه في صور المنتج زي الأول.": "If you leave a colour unassigned, it keeps the image in its position, as before.",
+  "صورة {0}": "Image {0}",
+  "الصورة المختارة: {0}": "Selected image: {0}",
+  "بالترتيب (تلقائي)": "By position (automatic)",
+  "إلغاء الربط": "Clear assignment",
 };

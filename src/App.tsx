@@ -2697,10 +2697,23 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
   const colorVariants = colorOptions.length
     ? (product.variants || []).filter((v) => String(v.colorName || '').trim() === selectedColor)
     : (product.variants || []);
-  const pickColor = (name, idx) => {
+  // صورة اللون: لو فيه ربط صريح (colorImages) نستخدمه، وإلا نرجع لترتيب اللون في صور المنتج زي الأول
+  const resolveColorImage = (name) => {
+    const imgs = product.images || [];
+    const raw = (product.colorImages || {})[name];
+    const idx = Number(raw);
+    if (raw !== undefined && raw !== null && raw !== '' && Number.isInteger(idx) && idx >= 0 && idx < imgs.length) return idx;
+    const byOrder = colorOptions.findIndex((c) => c.name === name);
+    return byOrder >= 0 && byOrder < imgs.length ? byOrder : 0;
+  };
+  useEffect(() => {
+    if (!(product.images || []).length) return;
+    setActiveImg(resolveColorImage(selectedColor));
+  }, [selectedColor, product.id]);
+  const pickColor = (name) => {
     setSelectedColor(name);
     const imgCount = (product.images || []).length;
-    if (imgCount) setActiveImg(idx >= 0 && idx < imgCount ? idx : 0);
+    if (imgCount) setActiveImg(resolveColorImage(name));
     const inColor = (product.variants || []).filter((v) => String(v.colorName || '').trim() === name);
     if (!inColor.some((v) => v.id === selectedVariantId)) {
       const firstInStock = inColor.find((v) => Number(v.stockQty) > 0) || inColor[0];
@@ -2779,7 +2792,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                   <button
                     key={i}
                     onClick={() => {
-                      if (colorOptions[i]) pickColor(colorOptions[i].name, i);
+                      if (colorOptions[i]) pickColor(colorOptions[i].name);
                       else setActiveImg(i);
                       setZoomed(true);
                     }}
@@ -2836,7 +2849,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                     <button
                       key={c.name}
                       type="button"
-                      onClick={() => pickColor(c.name, i)}
+                      onClick={() => pickColor(c.name)}
                       aria-pressed={selectedColor === c.name}
                       className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-black transition ${
                         selectedColor === c.name
@@ -4843,6 +4856,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
   const [descriptionEn, setDescriptionEn] = useState('');
   const [supportsNamePrinting, setSupportsNamePrinting] = useState(false);
   const [uploadedImages, setUploadedImages] = useState([]);
+  const [colorImages, setColorImages] = useState({});
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [variants, setVariants] = useState([
     { id: 'v1', size: 'M', colorName: t("أزرق كهربائي"), colorHex: '#0066FF', stockQty: 10, lowStockThreshold: 3 },
@@ -4904,6 +4918,15 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
       description: description.trim(),
       supportsNamePrinting,
       images: uploadedImages,
+      colorImages: (() => {
+        const clean = {};
+        Object.entries(colorImages || {}).forEach(([name, val]) => {
+          const key = String(name || '').trim();
+          const i = Number(val);
+          if (key && Number.isInteger(i) && i >= 0 && i < uploadedImages.length) clean[key] = i;
+        });
+        return clean;
+      })(),
       isActive: true,
       variants: cleanVariants,
     };
@@ -4933,6 +4956,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
     setDescription('');
     setSupportsNamePrinting(false);
     setUploadedImages([]);
+    setColorImages({});
   };
 
   const handleDuplicateProduct = (prod) => {
@@ -5133,6 +5157,82 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
             </div>
           )}
         </div>
+
+        {(() => {
+          const formColors = [];
+          (variants || []).forEach((v) => {
+            const name = String(v.colorName || '').trim();
+            if (name && !formColors.some((c) => c.name === name)) formColors.push({ name, hex: v.colorHex || '#0066FF' });
+          });
+          if (formColors.length === 0 || uploadedImages.length === 0) return null;
+          return (
+            <div
+              className={`space-y-3 rounded-2xl border border-[#0066FF]/35 p-4 ${
+                isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/75'
+              }`}
+            >
+              <div className="space-y-1">
+                <span className="block text-xs font-black text-[#0066FF]">{t("صورة اللون — اختار لكل لون الصورة اللي تظهر لما العميل يختار اللون ده")}</span>
+                <p className="text-[11px] font-bold text-[#A0AEC0]">{t("لو سبت اللون من غير اختيار، هياخد الصورة اللي بترتيبه في صور المنتج زي الأول.")}</p>
+              </div>
+              <div className="space-y-2">
+                {formColors.map((c) => {
+                  const chosenRaw = colorImages[c.name];
+                  const chosen = Number(chosenRaw);
+                  const hasChosen = chosenRaw !== undefined && chosenRaw !== null && chosenRaw !== '' && Number.isInteger(chosen) && chosen >= 0 && chosen < uploadedImages.length;
+                  return (
+                    <div
+                      key={c.name}
+                      className={`flex flex-wrap items-center gap-3 rounded-xl border border-[#0066FF]/20 p-2 ${
+                        isLight ? 'bg-white' : 'bg-[#0A192F]/50'
+                      }`}
+                    >
+                      <div className="flex min-w-[110px] items-center gap-2">
+                        <span className="h-4 w-4 shrink-0 rounded-full border border-slate-300" style={{ background: c.hex }} />
+                        <span className={`text-xs font-black ${isLight ? 'text-[#0A192F]' : 'text-white'}`}>{c.name}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {uploadedImages.map((img, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setColorImages((prev) => ({ ...prev, [c.name]: i }))}
+                            title={t("صورة {0}", i + 1)}
+                            className={`h-12 w-12 overflow-hidden rounded-lg border-2 transition ${
+                              hasChosen && chosen === i
+                                ? 'border-[#0066FF] ring-2 ring-[#0066FF]/40'
+                                : 'border-slate-300/60 opacity-70 hover:opacity-100'
+                            }`}
+                          >
+                            <img src={img} alt="" className="h-full w-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold text-[#A0AEC0]">
+                          {hasChosen ? t("الصورة المختارة: {0}", chosen + 1) : t("بالترتيب (تلقائي)")}
+                        </span>
+                        {hasChosen && (
+                          <button
+                            type="button"
+                            onClick={() => setColorImages((prev) => {
+                              const next = { ...prev };
+                              delete next[c.name];
+                              return next;
+                            })}
+                            className="rounded-lg border border-[#0066FF]/40 px-2 py-1 text-[10px] font-bold text-[#0066FF] hover:bg-[#0066FF]/15"
+                          >
+                            {t("إلغاء الربط")}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         <label className={`flex items-center gap-2 rounded-xl border border-[#0066FF]/30 p-3 text-xs font-bold ${isLight ? 'bg-[#F3F8FF]' : 'bg-[#0A192F]/60'}`}>
           <input type="checkbox" checked={supportsNamePrinting} onChange={(e) => setSupportsNamePrinting(e.target.checked)} className="accent-[#0066FF]" />
@@ -5340,6 +5440,7 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                         setDescription(p.description || '');
                         setSupportsNamePrinting(Boolean(p.supportsNamePrinting));
                         setUploadedImages(p.images || []);
+                        setColorImages(p.colorImages || {});
                         setVariants(p.variants || []);
                       }}
                       className="rounded-lg border border-[#0066FF]/40 p-2 text-[#0066FF]"
