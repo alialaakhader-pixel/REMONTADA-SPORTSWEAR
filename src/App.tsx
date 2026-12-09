@@ -2680,7 +2680,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id || '');
   const [qty, setQty] = useState(1);
   // ألوان المنتج بترتيب ظهورها في المقاسات — كل لون بياخد صورته بنفس الترتيب
-  const colorOptions = useMemo(() => {
+  const baseColorOptions = useMemo(() => {
     const seen = new Map();
     (product.variants || []).forEach((v) => {
       const name = String(v.colorName || '').trim();
@@ -2689,6 +2689,19 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
     });
     return [...seen.values()];
   }, [product.variants]);
+  // أزرار الألوان بتترتب بنفس ترتيب الصور المصغرة (لما فيه ربط صريح) عشان اللون على اليمين = الصورة على اليمين
+  const colorOptions = useMemo(() => {
+    const imgCount = (product.images || []).length;
+    const key = (c, i) => {
+      const raw = (product.colorImages || {})[c.name];
+      const n = Number(raw);
+      return raw !== undefined && raw !== null && raw !== '' && Number.isInteger(n) && n >= 0 && n < imgCount ? n : i;
+    };
+    return baseColorOptions
+      .map((c, i) => ({ c, k: key(c, i), i }))
+      .sort((a, b) => a.k - b.k || a.i - b.i)
+      .map((x) => x.c);
+  }, [baseColorOptions, product.colorImages, product.images]);
   const [selectedColor, setSelectedColor] = useState(colorOptions[0]?.name || '');
   useEffect(() => {
     setSelectedColor((cur) => (colorOptions.some((c) => c.name === cur) ? cur : (colorOptions[0]?.name || '')));
@@ -2702,7 +2715,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
     const raw = (product.colorImages || {})[name];
     const idx = Number(raw);
     if (raw !== undefined && raw !== null && raw !== '' && Number.isInteger(idx) && idx >= 0 && idx < imgs.length) return idx;
-    const byOrder = colorOptions.findIndex((c) => c.name === name);
+    const byOrder = baseColorOptions.findIndex((c) => c.name === name);
     return byOrder >= 0 && byOrder < imgs.length ? byOrder : 0;
   };
   useEffect(() => {
@@ -2794,7 +2807,8 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                   <button
                     key={i}
                     onClick={() => {
-                      if (colorOptions[i]) pickColor(colorOptions[i].name);
+                      const owner = colorOptions.find((c) => resolveColorImage(c.name) === i);
+                      if (owner) pickColor(owner.name);
                       else setActiveImg(i);
                     }}
                     className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${
