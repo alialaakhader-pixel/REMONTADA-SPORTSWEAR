@@ -2680,6 +2680,34 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
   const [zoomed, setZoomed] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id || '');
   const [qty, setQty] = useState(1);
+  // ألوان المنتج بترتيب ظهورها في المقاسات — كل لون بياخد صورته بنفس الترتيب
+  const colorOptions = useMemo(() => {
+    const seen = new Map();
+    (product.variants || []).forEach((v) => {
+      const name = String(v.colorName || '').trim();
+      if (!name || seen.has(name)) return;
+      seen.set(name, { name, hex: v.colorHex || '#0066FF' });
+    });
+    return [...seen.values()];
+  }, [product.variants]);
+  const [selectedColor, setSelectedColor] = useState(colorOptions[0]?.name || '');
+  useEffect(() => {
+    setSelectedColor((cur) => (colorOptions.some((c) => c.name === cur) ? cur : (colorOptions[0]?.name || '')));
+  }, [colorOptions]);
+  const colorVariants = colorOptions.length
+    ? (product.variants || []).filter((v) => String(v.colorName || '').trim() === selectedColor)
+    : (product.variants || []);
+  const pickColor = (name, idx) => {
+    setSelectedColor(name);
+    const imgCount = (product.images || []).length;
+    if (imgCount) setActiveImg(idx >= 0 && idx < imgCount ? idx : 0);
+    const inColor = (product.variants || []).filter((v) => String(v.colorName || '').trim() === name);
+    if (!inColor.some((v) => v.id === selectedVariantId)) {
+      const firstInStock = inColor.find((v) => Number(v.stockQty) > 0) || inColor[0];
+      setSelectedVariantId(firstInStock?.id || '');
+      setQty(1);
+    }
+  };
 
   const selectedVariant = product.variants.find((v) => v.id === selectedVariantId) || product.variants[0];
   const maxStock = Number(selectedVariant?.stockQty || 0);
@@ -2751,7 +2779,8 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                   <button
                     key={i}
                     onClick={() => {
-                      setActiveImg(i);
+                      if (colorOptions[i]) pickColor(colorOptions[i].name, i);
+                      else setActiveImg(i);
                       setZoomed(true);
                     }}
                     className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${
@@ -2801,24 +2830,36 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               <div className="mb-2 text-xs font-bold">
                 <span>{t("اختر المقاس واللون:")}</span>
               </div>
+              {colorOptions.length > 1 && (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {colorOptions.map((c, i) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => pickColor(c.name, i)}
+                      aria-pressed={selectedColor === c.name}
+                      className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-black transition ${
+                        selectedColor === c.name
+                          ? 'border-[#0066FF] bg-[#E6F0FF] text-[#0A192F]'
+                          : 'border-slate-200 bg-white text-slate-600'
+                      }`}
+                    >
+                      <span className="h-3 w-3 rounded-full border border-slate-300" style={{ backgroundColor: c.hex }} />
+                      <span>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="mb-3 space-y-1 text-xs font-bold text-slate-600">
                 {(() => {
-                  const sizes = [...new Set((product.variants || []).map((v) => v.size).filter(Boolean))];
-                  const colors = [...new Set((product.variants || []).map((v) => v.colorName).filter(Boolean))];
-                  return (
-                    <>
-                      {sizes.length > 0 && (
-                        <div><span className="text-[#0066FF]">{t("المقاسات المتاحة:")}</span><span>{sizes.join(' · ')}</span></div>
-                      )}
-                      {colors.length > 0 && (
-                        <div><span className="text-[#0066FF]">{t("الألوان المتاحة:")}</span><span>{colors.join(' · ')}</span></div>
-                      )}
-                    </>
-                  );
+                  const sizes = [...new Set(colorVariants.map((v) => v.size).filter(Boolean))];
+                  return sizes.length > 0 ? (
+                    <div><span className="text-[#0066FF]">{t("المقاسات المتاحة:")}</span><span>{sizes.join(' · ')}</span></div>
+                  ) : null;
                 })()}
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {product.variants.map((v) => {
+                {colorVariants.map((v) => {
                   const isSel = v.id === selectedVariant?.id;
                   return (
                     <button
@@ -2838,7 +2879,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                           className="h-3 w-3 rounded-full border border-slate-300"
                           style={{ backgroundColor: v.colorHex || '#0066FF' }}
                         />
-                        <span>{v.size} - {v.colorName}</span>
+                        <span>{v.size}</span>
                       </span>
                       {Number(v.stockQty) <= 0
                         ? <span className="text-[10px] font-black text-red-400">{t("نفد")}</span>
