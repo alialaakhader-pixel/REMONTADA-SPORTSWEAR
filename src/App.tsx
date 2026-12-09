@@ -1377,7 +1377,7 @@ export default function App() {
             
             {!HIDE_PUBLIC_ADMIN && (adminSession?.access_token || activePage === 'admin') && (
               <button onClick={() => { setActivePage('admin'); setMenuOpen(false); }} className="mt-1 flex items-center gap-2 rounded-xl bg-[#0066FF] px-3 py-3 text-right text-sm font-black text-white">
-                <Shield className="h-4 w-4" />  {t("الإدارة")}{lowStockAlerts.length > 0 ? ` (${lowStockAlerts.length})` : ''}
+                <Shield className="h-4 w-4" />  {t("الإدارة")}
               </button>
             )}
           </nav>
@@ -4555,26 +4555,6 @@ function AdminGateAndDashboard({
             {staleOrders.map((o) => (
               <span key={o.id} className="rounded-lg border border-amber-400/45 bg-[#0A192F] px-3 py-1 text-[11px] font-bold text-amber-200">
                 {o.orderNumber} — {o.customerName} ({o.status})
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* تنبيهات انخفاض المخزون الحقيقية (بالأزرق الكهربائي النيوني فقط) */}
-      {lowStockAlerts.length > 0 && (
-        <div className="mb-8 rounded-2xl border border-[#0066FF] bg-[#0A192F]/80 p-4 text-white shadow-[0_0_24px_rgba(0,212,255,0.28)]">
-          <div className="flex items-center gap-2 text-xs font-black text-[#0066FF]">
-            <AlertTriangle className="h-4 w-4" />
-            <span>{t("تنبيه انخفاض المخزون (")}{lowStockAlerts.length}  {t("متغيرات وصلت للحد الأدنى):")}</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {lowStockAlerts.map((al) => (
-              <span
-                key={`${al.productId}-${al.variantId}`}
-                className="rounded-lg border border-[#0066FF]/45 bg-[#0A192F] px-3 py-1 text-[11px] font-bold text-[#0066FF]"
-              >
-                {al.productTitle} ({al.size} / {al.colorName}{t("): متبقي")} {al.stockQty}
               </span>
             ))}
           </div>
