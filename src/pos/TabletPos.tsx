@@ -1511,11 +1511,10 @@ function App() {
       </form>
       <div className="stock-filter">
         <button type="button" className={stockFilter==='all'?'ghost on':'ghost'} onClick={()=>setStockFilter('all')}>كل الأصناف ({products.flatMap(p=>p.variants||[]).length})</button>
-        <button type="button" className={stockFilter==='low'?'ghost on':'ghost'} onClick={()=>setStockFilter('low')}>وصل للحد الأدنى ({products.flatMap(p=>(p.variants||[]).filter(v=>{const k=String(p.id)+':'+String(v.id);const q=Number(stock[k]?.quantity??v.stockQty??0);const th=Number(thresholds[k]??lowDefault);return q>0&&q<=th;})).length})</button>
         <button type="button" className={stockFilter==='out'?'ghost on':'ghost'} onClick={()=>setStockFilter('out')}>خلص من المخزون ({products.flatMap(p=>(p.variants||[]).filter(v=>Number(stock[String(p.id)+':'+String(v.id)]?.quantity??v.stockQty??0)<=0)).length})</button>
       </div>
       <div className="stock-table"><div className="table-row table-head"><span>القطعة</span><span>المقاس / الكود</span><span>الرصيد / تعديل</span></div>
-        {products.flatMap(p=>(p.variants||[]).map(v=>{const k=String(p.id)+':'+String(v.id);const th=Number(thresholds[k]??lowDefault);const qty=Number(stock[k]?.quantity??v.stockQty??0);const state=qty<=0?'out':(qty<=th?'low':'ok');if(stockFilter!=='all'&&state!==stockFilter)return null;return <div className="table-row" key={k}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · <bdi dir="ltr">{variantCode(p,v)}</bdi></span><strong className={state==='ok'?'':'low'}>{qty<=0?'خلص':qty+' قطعة'}{state==='low'?' · تحت الحد':''}</strong><label className="th-input">الحد الأدنى<input type="number" min="0" step="1" value={th} onChange={e=>setVariantThreshold(k,e.target.value)}/></label><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>printLabel(p,v)}>ملصق باركود</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>;}))}
+        {products.flatMap(p=>(p.variants||[]).map(v=>{const k=String(p.id)+':'+String(v.id);const qty=Number(stock[k]?.quantity??v.stockQty??0);const state=qty<=0?'out':'ok';if(stockFilter!=='all'&&state!==stockFilter)return null;return <div className="table-row" key={k}><b>{p.title} <small className="model-code">({p.modelCode})</small></b><span>{variantLabel(v)} · <bdi dir="ltr">{variantCode(p,v)}</bdi></span><strong className={state==='ok'?'':'low'}>{qty<=0?'خلص':qty+' قطعة'}</strong><button className="ghost" onClick={()=>openProductEditor(p)}>تعديل</button><button className="ghost" onClick={()=>printLabel(p,v)}>ملصق باركود</button><button className="ghost" onClick={()=>archiveProduct(p)}>{p.isActive===false?'إعادة تفعيل':'إخفاء'}</button></div>;}))}
       </div>
     </section>:null}
     {tab==='returns'?<section className="stock-page"><div className="section-head"><div><h2>المرتجعات</h2><p>اختر فاتورة وسجل القطعة المرتجعة</p></div></div>
@@ -1632,7 +1631,6 @@ function App() {
           :<p className="muted">الطباعة الحرارية متاحة في تطبيق ويندوز وتطبيق أندرويد فقط.</p>}
         </div>
         <div className="z-panel"><h3>المخزون والنسخ الاحتياطي</h3>
-          <label>حد تنبيه المخزون المنخفض (افتراضي للأصناف بلا حد على الموقع)<input type="number" min="0" step="1" value={lowDefault} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setLowDefault(v);lsSet(LS_LOW,v);}}/></label>
           <button className="primary" onClick={backupNow}><Download size={15}/> نسخة احتياطية الآن (نسخة كاملة من بيانات الجهاز)</button>
           <button className="ghost" onClick={restoreBackup} disabled={busy}><RefreshCw size={15}/> استرجاع نسخة احتياطية</button>
           <h3 style={{marginTop:18}}>باسورد لوحة الإدارة</h3>

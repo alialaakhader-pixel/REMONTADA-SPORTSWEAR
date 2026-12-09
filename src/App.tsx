@@ -954,28 +954,6 @@ export default function App() {
     });
   }, [store.promotions]);
 
-  // تنبيهات انخفاض المخزون الحقيقية في الإدارة
-  const lowStockAlerts = useMemo(() => {
-    const alerts = [];
-    for (const prod of store.products) {
-      for (const v of prod.variants || []) {
-        const threshold = Number(v.lowStockThreshold ?? 3);
-        const qty = Number(v.stockQty ?? 0);
-        if (qty <= threshold) {
-          alerts.push({
-            productId: prod.id,
-            productTitle: prod.title,
-            variantId: v.id,
-            size: v.size,
-            colorName: v.colorName,
-            stockQty: qty,
-            threshold,
-          });
-        }
-      }
-    }
-    return alerts;
-  }, [store.products]);
 
   const waDigits = getWhatsAppDigits(store.settings);
 
@@ -1512,7 +1490,6 @@ export default function App() {
             onChangeAdminPassword={handleAdminPasswordChange}
             adminTab={adminTab}
             setAdminTab={setAdminTab}
-            lowStockAlerts={lowStockAlerts}
             staleOrders={staleOrders}
             onViewReceipt={(ord) => setReceiptOrder(ord)}
             notify={notify}
@@ -4420,7 +4397,6 @@ function AdminGateAndDashboard({
   onChangeAdminPassword,
   adminTab,
   setAdminTab,
-  lowStockAlerts,
   staleOrders = [],
   onViewReceipt,
   notify,
@@ -4869,8 +4845,8 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
   const [colorImages, setColorImages] = useState({});
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [variants, setVariants] = useState([
-    { id: 'v1', size: 'M', colorName: t("أزرق كهربائي"), colorHex: '#0066FF', stockQty: 10, lowStockThreshold: 3 },
-    { id: 'v2', size: 'L', colorName: t("أسود فضائي"), colorHex: '#0A192F', stockQty: 10, lowStockThreshold: 3 },
+    { id: 'v1', size: 'M', colorName: t("أزرق كهربائي"), colorHex: '#0066FF', stockQty: 10 },
+    { id: 'v2', size: 'L', colorName: t("أسود فضائي"), colorHex: '#0A192F', stockQty: 10 },
   ]);
 
   const handleFilesSelected = async (e) => {
@@ -4912,7 +4888,6 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
         ...v,
         id: v.id || `var-${Date.now()}-${idx}`,
         stockQty: Math.max(0, Number(v.stockQty || 0)),
-        lowStockThreshold: Math.max(0, Number(v.lowStockThreshold ?? 3)),
       }));
 
     const payload = {
@@ -5301,7 +5276,6 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                     colorName: t("أبيض نقي"),
                     colorHex: '#FFFFFF',
                     stockQty: 8,
-                    lowStockThreshold: 3,
                   },
                 ])
               }
@@ -5362,22 +5336,6 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
                 className={`rounded-xl border border-[#0066FF]/30 px-3 py-2 text-xs outline-none ${
                   isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F]/50 text-white'
                 }`}
-              />
-              <label className="text-[10px] font-bold text-[#0066FF]">{t("حد التنبيه (قطعة)")}</label>
-              <input
-                type="text" inputMode="decimal" data-num="num"
-                min={0}
-                placeholder={t("مثال: 3 قطع")}
-                value={v.lowStockThreshold ?? 3}
-                onChange={(e) => {
-                  const copy = [...variants];
-                  copy[idx] = { ...copy[idx], lowStockThreshold: Number(e.target.value) };
-                  setVariants(copy);
-                }}
-                className={`rounded-xl border border-[#0066FF]/30 px-3 py-2 text-xs outline-none ${
-                  isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F]/50 text-white'
-                }`}
-                title={t("حد تنبيه انخفاض المخزون")}
               />
               <button
                 type="button"
@@ -5487,7 +5445,6 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
 // ============================================================================
 function AdminStockManager({ store, setStore, isLight, notify }) {
   const [query, setQuery] = useState('');
-  const [onlyLow, setOnlyLow] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [savingRows, setSavingRows] = useState({});
   const products = (store.products || []).filter((p) =>
@@ -5496,8 +5453,7 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
   const rows = products.flatMap((p) => (p.variants || []).map((v) => ({
     product: p, variant: v,
     qty: Number(drafts[v.id] ?? v.stockQty ?? 0),
-    threshold: Number(v.lowStockThreshold ?? 3),
-  }))).filter((row) => !onlyLow || row.qty <= row.threshold);
+  })));
   const totalUnits = (store.products || []).reduce((sum, p) =>
     sum + (p.variants || []).reduce((n, v) => n + Math.max(0, Number(v.stockQty || 0)), 0), 0);
   const updateQty = (variantId, value) => {
@@ -5505,7 +5461,7 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
   };
   const saveRow = async (product, variant) => {
     const qty = Math.max(0, Math.floor(Number(drafts[variant.id] ?? variant.stockQty ?? 0)));
-    const threshold = Math.max(0, Math.floor(Number(variant.lowStockThreshold ?? 3)));
+    const threshold = Math.max(0, Math.floor(Number(variant.lowStockThreshold ?? 3))); // قيمة قديمة محفوظة بس، مش بتتعرض ولا بتتعدّل
     setSavingRows((prev) => ({ ...prev, [variant.id]: true }));
     try {
       await setInventoryVariantStock(readAdminSession(), product, variant, qty, threshold);
@@ -5513,7 +5469,7 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
         ...prev,
         products: prev.products.map((p) => p.id !== product.id ? p : ({
           ...p,
-          variants: (p.variants || []).map((v) => v.id !== variant.id ? v : { ...v, stockQty: qty, lowStockThreshold: threshold }),
+          variants: (p.variants || []).map((v) => v.id !== variant.id ? v : { ...v, stockQty: qty }),
         })),
       }));
       setDrafts((prev) => { const next = { ...prev }; delete next[variant.id]; return next; });
@@ -5523,16 +5479,6 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
     } finally {
       setSavingRows((prev) => ({ ...prev, [variant.id]: false }));
     }
-  };
-  const updateThreshold = (productId, variantId, value) => {
-    const threshold = Math.max(0, Math.floor(Number(value) || 0));
-    setStore((prev) => ({
-      ...prev,
-      products: prev.products.map((p) => p.id !== productId ? p : ({
-        ...p,
-        variants: (p.variants || []).map((v) => v.id !== variantId ? v : { ...v, lowStockThreshold: threshold }),
-      })),
-    }));
   };
   return (
     <section className={`space-y-5 rounded-3xl border border-[#0066FF]/30 p-5 ${isLight ? 'bg-white' : 'bg-[#0A192F]/50'}`}>
@@ -5548,24 +5494,20 @@ function AdminStockManager({ store, setStore, isLight, notify }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("ابحث باسم المنتج...")} className={`min-w-[220px] flex-1 rounded-xl border border-[#0066FF]/35 px-4 py-3 text-sm outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
-        <button type="button" onClick={() => setOnlyLow((v) => !v)} className={`rounded-xl border px-4 py-3 text-xs font-bold ${onlyLow ? 'border-[#0066FF] bg-[#0066FF]/15 text-[#0066FF]' : 'border-[#0066FF]/30 text-[#A0AEC0]'}`}>
-          {onlyLow ? t("عرض كل المقاسات") : t("عرض الناقص فقط")}
-        </button>
       </div>
       {rows.length === 0 ? <p className="rounded-xl border border-[#0066FF]/20 p-6 text-center text-sm text-[#A0AEC0]">{t("لا توجد مقاسات مطابقة للبحث.")}</p> : (
         <div className="overflow-x-auto rounded-2xl border border-[#0066FF]/20">
           <table className="w-full min-w-[620px] text-right text-xs">
             <thead className={isLight ? 'bg-[#EAF4FF]' : 'bg-[#0A192F]'}>
-              <tr className="text-[#0066FF]"><th className="p-3">{t("المنتج")}</th><th className="p-3">{t("المقاس / اللون")}</th><th className="p-3">{t("عدد القطع المتاحة")}</th><th className="p-3">{t("حد تنبيه النقص (قطعة)")}</th><th className="p-3">{t("الحالة")}</th><th className="p-3">{t("حفظ")}</th></tr>
+              <tr className="text-[#0066FF]"><th className="p-3">{t("المنتج")}</th><th className="p-3">{t("المقاس / اللون")}</th><th className="p-3">{t("عدد القطع المتاحة")}</th><th className="p-3">{t("الحالة")}</th><th className="p-3">{t("حفظ")}</th></tr>
             </thead>
             <tbody>
-              {rows.map(({ product, variant, qty, threshold }) => (
+              {rows.map(({ product, variant, qty }) => (
                 <tr key={product.id + '-' + variant.id} className="border-t border-[#0066FF]/15">
                   <td className="p-3 font-bold">{product.title}</td>
                   <td className="p-3">{variant.size || '—'} / {variant.colorName || '—'}</td>
                   <td className="p-3"><input aria-label={t("الكمية المتاحة")} type="text" inputMode="decimal" data-num="num" min="0" value={qty} onChange={(e) => updateQty(variant.id, e.target.value)} className={`w-24 rounded-lg border border-[#0066FF]/40 px-3 py-2 text-center font-black ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
-                  <td className="p-3"><input aria-label={t("حد تنبيه المخزون")} type="text" inputMode="decimal" data-num="num" min="0" value={threshold} onChange={(e) => updateThreshold(product.id, variant.id, e.target.value)} className={`w-20 rounded-lg border border-[#0066FF]/30 px-2 py-2 text-center ${isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} /></td>
-                  <td className="p-3"><span className={qty === 0 ? 'font-bold text-red-500' : qty <= threshold ? 'font-bold text-amber-500' : 'font-bold text-emerald-500'}>{qty === 0 ? t("نفد") : qty <= threshold ? t("منخفض") : t("متوفر")}</span></td>
+                  <td className="p-3"><span className={qty === 0 ? 'font-bold text-red-500' : 'font-bold text-emerald-500'}>{qty === 0 ? t("نفد") : t("متوفر")}</span></td>
                   <td className="p-3"><button type="button" disabled={!!savingRows[variant.id]} onClick={() => saveRow(product, variant)} className="rounded-lg bg-[#0066FF] px-3 py-2 font-black text-[#0A192F] disabled:opacity-50">{savingRows[variant.id] ? t("جارٍ الحفظ") : t("حفظ")}</button></td>
                 </tr>
               ))}
