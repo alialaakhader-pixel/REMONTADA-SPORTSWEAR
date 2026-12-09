@@ -433,17 +433,6 @@ function App() {
     if(!q) return active;
     return active.filter(p => [p.title,p.modelCode,...(p.variants||[]).flatMap(v=>[variantCode(p,v),v.size,v.colorName,v.sku])].some(x=>String(x||'').toLowerCase().includes(q)));
   },[products,query,catFilter,sectionFilter]);
-  const lowStockItems = useMemo(()=>{
-    const out=[];
-    for(const p of products){ if(p.isActive===false) continue;
-      for(const v of p.variants||[]){ const key=String(p.id)+':'+String(v.id);
-        const qty=Number(stock[key]?.quantity??v.stockQty??0);
-        const th=Number(thresholds[key]??lowDefault);
-        if(th>0&&qty<=th) out.push({product:p,variant:v,qty,th});
-      }
-    }
-    return out;
-  },[products,stock,thresholds,lowDefault]);
 
   function applySnapshot(s) {
     if(!s) return;
@@ -1487,7 +1476,6 @@ function App() {
         <div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){const q=query.trim().toLowerCase();const hits=products.flatMap(p=>(p.variants||[]).map(v=>({p,v})).filter(({p,v})=>[variantCode(p,v),p.modelCode,v.sku].some(x=>String(x||'').toLowerCase()===q)));if(hits.length===1){addToCart(hits[0].p,hits[0].v);setQuery('');}else if(hits.length>1)setMessage('الكود يطابق أكثر من اختيار، استخدم كود المقاس الكامل.');else if(q)setMessage('لم يتم العثور على كود مطابق.');}}} placeholder="اسم القطعة أو الكود مثل 102-L"/></div>
         <div className="cat-chips">{POS_SECTIONS.map(s=><button key={s.id} type="button" className={sectionFilter===s.id?'chip active':'chip'} onClick={()=>setSectionFilter(s.id)}>{s.name}</button>)}</div>
         <div className="cat-chips">{POS_CATEGORIES.map(c=><button key={c.id} type="button" className={catFilter===c.id?'chip active':'chip'} onClick={()=>setCatFilter(c.id)}>{c.name}</button>)}</div>
-        {lowStockItems.length>0&&<div className="low-stock-banner"><AlertCircle size={15}/> تنبيه مخزون منخفض: {lowStockItems.length} صنف وصل للحد الأدنى — راجع تبويب المنتجات والجرد.<button type="button" onClick={()=>setTab('stock')}>عرض</button></div>}
         <div className="product-grid">{visibleProducts.map(p=><article className="product-card" key={p.id}><div className="product-info">{productImageUrl(p)&&<img className="pos-product-image" src={productImageUrl(p)} alt={p.title}/>}<div><b>{p.title}</b><small className="model-code">كود الموديل: {p.modelCode||'—'} · {categoryName(p.categoryId||'other')} · {sectionName(p.gender||'unisex')}</small></div><strong>{money(p.basePrice)}</strong></div>
           {(p.variants||[]).map(v=>{const key=String(p.id)+':'+String(v.id),qty=Number(stock[key]?.quantity??v.stockQty??0),code=variantCode(p,v);return <div className="variant-row" key={v.id}><div><span>{(v.colorHex||colorHexOf(v.colorName))?<i className="dot" style={{background:v.colorHex||colorHexOf(v.colorName)}}/>:null}{variantLabel(v)}</span><small>الكود: <bdi dir="ltr">{code}</bdi> · المتاح: {qty}</small></div><button className="add" disabled={qty<=0||busy} onClick={()=>addToCart(p,v)}><Plus size={16}/> إضافة</button></div>;})}
         </article>)}</div>
@@ -1511,7 +1499,6 @@ function App() {
         </div>
       </aside>
     </div>:tab==='stock'?<section className="stock-page"><div className="section-head"><div><h2>إدارة المنتجات والجرد</h2><p>إضافة وتعديل المنتجات والأسعار والجرد محليًا</p></div><button className="primary" onClick={()=>openProductEditor()}><Plus size={16}/> إضافة منتج</button></div>
-      {lowStockItems.length>0&&<div className="low-stock-box"><b><AlertCircle size={15}/> أصناف وصلت للحد الأدنى ({lowStockItems.length}):</b><div className="low-stock-list">{lowStockItems.map(x=><span key={String(x.product.id)+':'+String(x.variant.id)}>{x.product.title} ({variantLabel(x.variant)}) — متبقي {x.qty} من حد {x.th}</span>)}</div></div>}
       <form className="restock-form" onSubmit={addStock}><label>المنتج<select required value={restock.productId} onChange={e=>{const p=products.find(x=>String(x.id)===e.target.value);setRestock({productId:e.target.value,variantId:String(p?.variants?.[0]?.id||''),qty:'1'});}}><option value="">اختر المنتج</option>{products.map(p=><option key={p.id} value={p.id}>{p.title} · {p.modelCode}</option>)}</select></label>
         <label>المقاس / اللون<select required value={restock.variantId} onChange={e=>setRestock(x=>({...x,variantId:e.target.value}))}><option value="">اختر الاختيار</option>{(products.find(p=>String(p.id)===restock.productId)?.variants||[]).map(v=><option key={v.id} value={v.id}>{variantLabel(v)} · {variantCode(products.find(p=>String(p.id)===restock.productId),v)}</option>)}</select></label>
         <label>الكمية المضافة<input type="number" min="1" step="1" required value={restock.qty} onChange={e=>setRestock(x=>({...x,qty:e.target.value}))}/></label><button className="primary" disabled={busy}><Plus size={16}/> إضافة للمخزون</button></form>
@@ -1810,21 +1797,6 @@ function App() {
     {manageOpen?<div className="modal-backdrop"><form className="modal modal-form" onSubmit={saveProduct} noValidate><div className="modal-body"><h3>{editingId?'تعديل المنتج':'إضافة منتج'}</h3>
       <label>اسم القطعة<input required value={productForm.title} onChange={e=>setProductForm(x=>({...x,title:e.target.value}))}/></label>
       <label>رقم / كود الموديل<input required value={productForm.modelCode} onChange={e=>setProductForm(x=>({...x,modelCode:e.target.value}))} placeholder="مثال: 101"/></label>
-      <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{TAXO.cats.filter((c:any)=>!c.hidden||c.id===productForm.categoryId).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{TAXO.secs.filter((c:any)=>!c.hidden||c.id===productForm.gender).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <label>السعر<input type="text" inputMode="decimal" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
-      <label>الماركة<input value={productForm.brand} onChange={e=>setProductForm(x=>({...x,brand:e.target.value}))} placeholder="REMONTADA"/></label>
-      <label>وصف المنتج (بيظهر للعميل على الموقع)<textarea rows={4} value={productForm.description} onChange={e=>setProductForm(x=>({...x,description:e.target.value}))} placeholder="مثال: تيشيرت ريال مدريد خامة قطن، قصّة مريحة، طباعة عالية الجودة"/></label>
-      <div className="var-editor"><b>المقاسات والألوان والكميات</b><datalist id="pos-sizes">{allSizes.map(z=><option key={z} value={z}/>)}</datalist><datalist id="pos-colors">{allColors.map((c:any)=><option key={c.name} value={c.name}/>)}</datalist>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
-        <input list="pos-sizes" placeholder="المقاس (اكتب أي مقاس)" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
-        <div className="color-cell"><input list="pos-colors" placeholder="اللون (اكتب أي لون)" value={r.colorName} onChange={e=>{const v=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:v,colorHex:colorHexOf(v)||z.colorHex}:z)}));}}/>
-          <input type="color" className="color-pick" title="اختار لون من الباليت" value={r.colorHex||colorHexOf(r.colorName)||'#888888'} onChange={e=>{const h=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorHex:h}:z)}));}}/>
-          <button type="button" className="ghost" onClick={()=>setPalRow(palRow===i?-1:i)}>ألوان</button></div>
-        {palRow===i&&<div className="palette">{allColors.map((c:any)=><button type="button" key={c.name} className="swatch" title={c.name} onClick={()=>{setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:c.name,colorHex:c.hex}:z)}));setPalRow(-1);}}><i style={{background:c.hex}}/><span>{c.name}</span></button>)}</div>}
-        <input type="text" inputMode="numeric" placeholder="الكمية" value={r.qty} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,qty:e.target.value}:z)}))}/>
-        {r.isNew?<button type="button" className="ghost danger" onClick={()=>setProductForm(x=>({...x,variants:x.variants.filter((z,j)=>j!==i)}))}>حذف</button>:<span className="muted">محفوظ</span>}</div>)}
-        <button type="button" className="ghost" onClick={()=>setProductForm(x=>({...x,variants:[...x.variants,{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}]}))}><Plus size={14}/> إضافة مقاس / لون</button></div>
-      <label className="check-line"><input type="checkbox" checked={!!productForm.supportsNamePrinting} onChange={e=>setProductForm(x=>({...x,supportsNamePrinting:e.target.checked}))}/> طباعة الاسم على القطعة (العميل بيشوف الخيار ده على الموقع)</label>
       <div className="img-editor">
         <b>صور المنتج — أي عدد من الصور، والرئيسية هي اللي تظهر في كارت المنتج</b>
         <div className="img-grid">
@@ -1841,6 +1813,21 @@ function App() {
           <input type="file" accept="image/*" multiple onChange={async e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(!files.length)return;setMessage('جارٍ تجهيز الصور...');const added:any[]=[];for(const f of files){try{const c=await compressImage(f);added.push({id:id(),url:URL.createObjectURL(c),file:c});}catch(err){}}setProductForm(x=>({...x,imageItems:[...x.imageItems,...added]}));setMessage(added.length?('تمت إضافة '+added.length+' صورة — هتترفع مضغوطة عند الحفظ.'):'تعذر قراءة الصور المختارة.');}}/>
         </label>
       </div>
+      <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{TAXO.cats.filter((c:any)=>!c.hidden||c.id===productForm.categoryId).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>القسم<select value={productForm.gender} onChange={e=>setProductForm(x=>({...x,gender:e.target.value}))}>{TAXO.secs.filter((c:any)=>!c.hidden||c.id===productForm.gender).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>السعر<input type="text" inputMode="decimal" required value={productForm.basePrice} onChange={e=>setProductForm(x=>({...x,basePrice:e.target.value}))}/></label>
+      <label>الماركة<input value={productForm.brand} onChange={e=>setProductForm(x=>({...x,brand:e.target.value}))} placeholder="REMONTADA"/></label>
+      <label>وصف المنتج (بيظهر للعميل على الموقع)<textarea rows={4} value={productForm.description} onChange={e=>setProductForm(x=>({...x,description:e.target.value}))} placeholder="مثال: تيشيرت ريال مدريد خامة قطن، قصّة مريحة، طباعة عالية الجودة"/></label>
+      <div className="var-editor"><b>المقاسات والألوان والكميات</b><datalist id="pos-sizes">{allSizes.map(z=><option key={z} value={z}/>)}</datalist><datalist id="pos-colors">{allColors.map((c:any)=><option key={c.name} value={c.name}/>)}</datalist>{productForm.variants.map((r,i)=><div className="var-row" key={r.id}>
+        <input list="pos-sizes" placeholder="المقاس (اكتب أي مقاس)" value={r.size} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,size:e.target.value}:z)}))}/>
+        <div className="color-cell"><input list="pos-colors" placeholder="اللون (اكتب أي لون)" value={r.colorName} onChange={e=>{const v=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:v,colorHex:colorHexOf(v)||z.colorHex}:z)}));}}/>
+          <input type="color" className="color-pick" title="اختار لون من الباليت" value={r.colorHex||colorHexOf(r.colorName)||'#888888'} onChange={e=>{const h=e.target.value;setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorHex:h}:z)}));}}/>
+          <button type="button" className="ghost" onClick={()=>setPalRow(palRow===i?-1:i)}>ألوان</button></div>
+        {palRow===i&&<div className="palette">{allColors.map((c:any)=><button type="button" key={c.name} className="swatch" title={c.name} onClick={()=>{setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,colorName:c.name,colorHex:c.hex}:z)}));setPalRow(-1);}}><i style={{background:c.hex}}/><span>{c.name}</span></button>)}</div>}
+        <input type="text" inputMode="numeric" placeholder="الكمية" value={r.qty} onChange={e=>setProductForm(x=>({...x,variants:x.variants.map((z,j)=>j===i?{...z,qty:e.target.value}:z)}))}/>
+        {r.isNew?<button type="button" className="ghost danger" onClick={()=>setProductForm(x=>({...x,variants:x.variants.filter((z,j)=>j!==i)}))}>حذف</button>:<span className="muted">محفوظ</span>}</div>)}
+        <button type="button" className="ghost" onClick={()=>setProductForm(x=>({...x,variants:[...x.variants,{id:id(),size:'',colorName:'',colorHex:'',qty:'0',orig:0,isNew:true}]}))}><Plus size={14}/> إضافة مقاس / لون</button></div>
+      <label className="check-line"><input type="checkbox" checked={!!productForm.supportsNamePrinting} onChange={e=>setProductForm(x=>({...x,supportsNamePrinting:e.target.checked}))}/> طباعة الاسم على القطعة (العميل بيشوف الخيار ده على الموقع)</label>
       </div><div className="modal-actions"><button className="ghost" type="button" onClick={()=>setManageOpen(false)}>إلغاء</button><button className="primary" type="submit">حفظ ومزامنة مع الموقع</button></div>
     </form></div>:null}
     {resetOpen?<div className="modal-backdrop"><div className="modal">
