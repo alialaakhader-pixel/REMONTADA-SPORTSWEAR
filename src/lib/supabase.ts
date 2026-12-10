@@ -10,6 +10,36 @@ function headers(token) {
   };
 }
 
+// رفع صورة على التخزين وترجيع رابطها — الصور مش بتتحفظ جوه مستند المتجر (كان بيخليه 8.7 ميجا)
+export async function uploadImageToStorage(session, dataUrl, folder = "products") {
+  if (!session?.access_token) throw new Error("سجّل دخول الإدارة لرفع الصور");
+  if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error("إعدادات Supabase غير مكتملة");
+  const match = /^data:([^;]+);base64,([\s\S]*)$/.exec(String(dataUrl || ""));
+  if (!match) throw new Error("صيغة الصورة غير مفهومة");
+  const mime = match[1] || "image/jpeg";
+  const binary = atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/product-images/${path}`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": mime,
+      "x-upsert": "false",
+    },
+    body: bytes,
+  });
+  if (!response.ok) {
+    let reason = "";
+    try { reason = await response.text(); } catch { reason = ""; }
+    throw new Error(reason || "تعذر رفع الصورة على التخزين");
+  }
+  return `${SUPABASE_URL}/storage/v1/object/public/product-images/${path}`;
+}
+
 export function readAdminSession() {
   try {
     return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");

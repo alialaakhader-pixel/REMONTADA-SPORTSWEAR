@@ -11,7 +11,7 @@ import {
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
   RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu, MapPin
 } from 'lucide-react';
-import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock, ensureProductInventoryRows } from './lib/supabase';
+import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock, ensureProductInventoryRows, uploadImageToStorage } from './lib/supabase';
 import { t, pick, getLang, dirAttr, useLang } from './lib/i18n';
 import { IMG } from './lib/img';
 import TodayMatches from './TodayMatches';
@@ -249,6 +249,14 @@ function compressImageFile(file, maxDimension = 960, quality = 0.78) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+// نفس الضغط القديم، بس الصورة بتترفع على التخزين وبنحفظ الرابط بدل base64
+async function compressAndUploadImage(file, maxDimension = 960, quality = 0.78, folder = 'products') {
+  const dataUrl = await compressImageFile(file, maxDimension, quality);
+  const session = readAdminSession();
+  if (!session?.access_token) throw new Error('سجّل دخول الإدارة الأول عشان الصور تترفع');
+  return uploadImageToStorage(session, dataUrl, folder);
 }
 
 function getEffectivePrice(basePrice, productId, sportId, promotions) {
@@ -2171,7 +2179,7 @@ function AdminBannersManager({ store, setStore, isLight, notify }) {
               <input type="file" accept="image/*" onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                try { setDraft((d) => ({ ...d, image: '' })); const url = await compressImageFile(f, 1400, 0.82); setDraft((d) => ({ ...d, image: url })); notify(t("تم رفع صورة البانر")); } catch { notify(t("تعذر قراءة الصورة")); }
+                try { setDraft((d) => ({ ...d, image: '' })); const url = await compressAndUploadImage(f, 1400, 0.82, 'banners'); setDraft((d) => ({ ...d, image: url })); notify(t("تم رفع صورة البانر")); } catch { notify(t("تعذر قراءة الصورة")); }
               }} className="hidden" />
             </label>
             {draft.image && (
@@ -4663,9 +4671,9 @@ function AdminCategoriesManager({ store, setStore, isLight, notify }) {
   const [editIcon, setEditIcon] = useState('');
   const [editImage, setEditImage] = useState('');
   const startEdit = (cat) => { setEditId(cat.id); setEditName(cat.name); setEditNameEn(cat.nameEn || ''); setEditDesc(cat.description || ''); setEditIcon(cat.icon || ''); setEditImage(cat.image || DEFAULT_CATEGORY_IMAGES[cat.id] || ''); };
-  const pickImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setEditImage(await compressImageFile(f, 700, 0.72)); } catch { notify(t("تعذر قراءة الصورة")); } };
+  const pickImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setEditImage(await compressAndUploadImage(f, 700, 0.72, 'categories')); } catch (err) { notify(err?.message || t("تعذر قراءة الصورة")); } };
   const [addImage, setAddImage] = useState('');
-  const pickAddImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setAddImage(await compressImageFile(f, 700, 0.72)); } catch { notify(t("تعذر قراءة الصورة")); } };
+  const pickAddImage = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setAddImage(await compressAndUploadImage(f, 700, 0.72, 'categories')); } catch (err) { notify(err?.message || t("تعذر قراءة الصورة")); } };
   const saveEdit = () => {
     const clean = editName.trim();
     if (!clean) { notify(t("اسم القسم مطلوب")); return; }
@@ -4885,11 +4893,11 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
     if (files.length === 0) return;
 
     try {
-      const compressedList = await Promise.all(
-        files.map((f) => compressImageFile(f, 960, 0.78))
+      const uploadedList = await Promise.all(
+        files.map((f) => compressAndUploadImage(f, 960, 0.78, 'products'))
       );
-      setUploadedImages((prev) => [...prev, ...compressedList]);
-      notify(t("تم ضغط وتحميل {0} صورة بنجاح", compressedList.length));
+      setUploadedImages((prev) => [...prev, ...uploadedList]);
+      notify(t("تم رفع {0} صورة بنجاح", uploadedList.length));
     } catch (err) {
       notify(err.message || t("تعذر تحميل الصور"));
     }
@@ -6061,7 +6069,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, 960, 0.85);
+      const compressed = await compressAndUploadImage(file, 960, 0.85, 'brand');
       setStore((prev) => ({
         ...prev,
         settings: { ...prev.settings, customHeroImage: compressed },
