@@ -222,6 +222,47 @@ export async function changeAdminPassword(session, password) {
 
 // آخر نسخة من صف المتجر اتقرأت — بتُستخدم لمنع إن كتابة قديمة تمسح تعديل أحدث اتحفظ من جهاز تاني.
 let storeRowVersion = null;
+// نسخة آخر قراءة من public_state — بنستخدمها عشان نعرف إنت غيّرت إيه بالظبط لو حد تاني حفظ بعدك
+let storeLoadedSnapshot = null;
+
+// بصمة المنتج من غير الكميات (الكميات مكانها جدول المخزون المركزي، مش المستند)
+function productSignature(product) {
+  try {
+    const clone = JSON.parse(JSON.stringify(product || {}));
+    clone.variants = (clone.variants || []).map((variant) => {
+      const copy = { ...variant };
+      delete copy.stockQty;
+      delete copy.lowStockThreshold;
+      return copy;
+    });
+    return JSON.stringify(clone);
+  } catch {
+    return JSON.stringify(product || {});
+  }
+}
+
+// دمج تعديلات الإدارة فوق أحدث نسخة من السيرفر: المنتجات اللي إنت غيّرتها تاخد نسختك،
+// وأي منتج جديد حد تاني ضافه (زي الكاشير) يفضل موجود
+function mergeProducts(baseState, localState, freshState) {
+  const base = new Map(((baseState && baseState.products) || []).map((p) => [String(p.id), productSignature(p)]));
+  const fresh = new Map(((freshState && freshState.products) || []).map((p) => [String(p.id), p]));
+  const local = (localState && localState.products) || [];
+  const out = [];
+  const used = new Set();
+  for (const product of local) {
+    const id = String(product.id);
+    used.add(id);
+    const before = base.get(id);
+    const changed = before === undefined || before !== productSignature(product);
+    if (changed) out.push(product);
+    else out.push(fresh.get(id) || product);
+  }
+  for (const [id, product] of fresh) {
+    if (used.has(id)) continue;
+    out.push(product); // منتج جديد من مكان تاني (زي الكاشير) — نسيبه، عمرنا ما نمسح شغل حد
+  }
+  return out;
+}
 
 export async function loadStoreState(session = null) {
   // Public visitors must never request the private_state column.
@@ -235,6 +276,7 @@ export async function loadStoreState(session = null) {
   );
   const row = rows?.[0] || null;
   storeRowVersion = row?.updated_at || null;
+  storeLoadedSnapshot = row?.public_state ? JSON.parse(JSON.stringify(row.public_state)) : null;
   if (!row?.public_state) return row;
   try {
     const stockRows = await request(
@@ -261,6 +303,47 @@ export async function loadStoreState(session = null) {
     console.warn("تعذر تحميل المخزون المركزي، سيتم عرض بيانات المتجر المحفوظة مؤقتاً:", error);
   }
   return row;
+}
+
+// لما تضيف مقاس/لون جديد من موقع الإدارة: بيتعمل له صف في المخزون المركزي بالكمية اللي كتبتها،
+// بس لو مفيش صف ليه أصلًا — عمرنا ما بنكتب فوق كمية موجودة
+let lastEnsuredInventory = 0;
+export async function ensureProductInventoryRows(session, product) {
+  if (!session?.access_token || !product?.id) return 0;
+  const now = Date.now();
+  if (now - lastEnsuredInventory < 4000) return 0;
+  lastEnsuredInventory = now;
+  const rows = await request(
+    `/rest/v1/inventory_stock?product_id=eq.${encodeURIComponent(String(product.id))}&select=variant_id,quantity`,
+    { method: "GET" },
+    session.access_token
+  );
+  const have = new Set((rows || []).map((row) => String(row.variant_id)));
+  let created = 0;
+  for (const variant of product.variants || []) {
+    if (have.has(String(variant.id))) continue;
+    const qty = Math.max(0, Math.floor(Number(variant.stockQty) || 0));
+    if (qty <= 0) continue;
+    try {
+      await request("/rest/v1/rpc/inventory_adjust_stock", {
+        method: "POST",
+        body: JSON.stringify({
+          p_product_id: String(product.id),
+          p_variant_id: String(variant.id),
+          p_product_title: String(product.title || ""),
+          p_variant_label: `${variant.size || ""} / ${variant.colorName || ""}`,
+          p_sku: variant.sku || variant.variantCode || null,
+          p_quantity_delta: qty,
+          p_movement_type: "restock",
+          p_note: "رصيد افتتاحي من لوحة إدارة الموقع",
+        }),
+      }, session.access_token);
+      created += 1;
+    } catch (error) {
+      console.warn("تعذر إنشاء صف مخزون للمقاس الجديد:", error);
+    }
+  }
+  return created;
 }
 
 export async function setInventoryVariantStock(session, product, variant, quantity, lowStockThreshold) {
@@ -338,19 +421,42 @@ export async function saveStoreState(store, session) {
     reviews: store.reviews || [],
   };
   // قفل تفاؤلي: التعديل يتحفظ بس لو الصف لسه بنفس النسخة اللي اتقرأت.
-  // لو حد تاني حفظ قبلك، الصف مش هيتطابق ومش هنكتب فوق شغله — بنطلب منه يعيد التحميل.
-  const filter = storeRowVersion
-    ? `/rest/v1/store_state?id=eq.1&updated_at=eq.${encodeURIComponent(storeRowVersion)}`
-    : "/rest/v1/store_state?id=eq.1";
-  const saved = await request(filter, {
-    method: "PATCH",
-    headers: { Prefer: "return=representation" },
-    body: JSON.stringify({ public_state: publicState, private_state: privateState, updated_at: new Date().toISOString() }),
-  }, session.access_token);
+  // لو حد تاني حفظ قبلك، بنقرا أحدث نسخة ونحط تعديلاتك إنت فوقها بدل ما نضيعها.
+  const write = (state, version) => request(
+    version
+      ? `/rest/v1/store_state?id=eq.1&updated_at=eq.${encodeURIComponent(version)}`
+      : "/rest/v1/store_state?id=eq.1",
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ public_state: state, private_state: privateState, updated_at: new Date().toISOString() }),
+    },
+    session.access_token
+  );
+  let saved = await write(publicState, storeRowVersion);
   if (!Array.isArray(saved) || saved.length === 0) {
-    throw new Error("في تعديل أحدث اتحفظ على المتجر بعد ما فتحت الصفحة. اعمل تحديث للصفحة وراجع شغلك قبل الحفظ.");
+    // حد تاني (الكاشير مثلاً) حفظ بعد ما فتحت الصفحة — نقرا أحدث نسخة ونحط تعديلاتك إنت فوقها
+    const freshRows = await request(
+      "/rest/v1/store_state?id=eq.1&select=public_state,updated_at",
+      { method: "GET" },
+      session.access_token
+    );
+    const fresh = freshRows?.[0];
+    if (!fresh?.public_state) {
+      throw new Error("تعذر قراءة أحدث نسخة من المتجر. اعمل تحديث للصفحة وحاول تاني.");
+    }
+    const mergedState = { ...publicState, products: mergeProducts(storeLoadedSnapshot, publicState, fresh.public_state) };
+    saved = await write(mergedState, fresh.updated_at);
+    if (!Array.isArray(saved) || saved.length === 0) {
+      throw new Error("التعديل مااتحفظش: في حفظ تاني حصل في نفس اللحظة. اعمل تحديث للصفحة وحاول تاني.");
+    }
+    storeLoadedSnapshot = JSON.parse(JSON.stringify(mergedState));
+    storeRowVersion = saved[0]?.updated_at || new Date().toISOString();
+    return { merged: true };
   }
+  storeLoadedSnapshot = JSON.parse(JSON.stringify(publicState));
   storeRowVersion = saved[0]?.updated_at || new Date().toISOString();
+  return { merged: false };
 }
 
 export async function releaseOnlineInventory(orderId) {

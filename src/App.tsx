@@ -11,7 +11,7 @@ import {
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
   RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu, MapPin
 } from 'lucide-react';
-import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
+import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock, ensureProductInventoryRows } from './lib/supabase';
 import { t, pick, getLang, dirAttr, useLang } from './lib/i18n';
 import { IMG } from './lib/img';
 import TodayMatches from './TodayMatches';
@@ -437,6 +437,8 @@ export default function App() {
   const [adminUser, setAdminUser] = useState(null);
   const [dbReady, setDbReady] = useState(false);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
+  // حالة الحفظ على الموقع: لو فشل لازم يبان مش يتكتب في الكونسول بس
+  const [saveState, setSaveState] = useState({ state: 'idle', at: '', message: '' });
   // لغة الموقع: عربي (افتراضي) أو إنجليزي — الاختيار محفوظ على جهاز الزائر
   const [lang, applyLang] = useLang();
 
@@ -610,9 +612,15 @@ export default function App() {
 
   useEffect(() => {
     if (!dbReady || !adminSession?.access_token || !adminUnlocked) return;
-    saveStoreState(store, adminSession).catch((e) => {
+    let alive = true;
+    setSaveState((prev) => ({ ...prev, state: 'saving' }));
+    saveStoreState(store, adminSession).then(() => {
+      if (alive) setSaveState({ state: 'saved', at: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), message: '' });
+    }).catch((e) => {
       console.error(t("تعذر حفظ التغييرات في Supabase:"), e);
+      if (alive) setSaveState({ state: 'error', at: '', message: String(e?.message || e || '') });
     });
+    return () => { alive = false; };
   }, [store, adminSession, adminUnlocked, dbReady]);
 
   useEffect(() => {
@@ -1480,6 +1488,21 @@ export default function App() {
         )}
 
 
+        {activePage === 'admin' && adminUnlocked && saveState.state === 'error' && (
+          <div className="mx-auto mt-3 w-full max-w-7xl px-3">
+            <div className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <div className="font-bold">{t("التعديل مااتحفظش على الموقع")}</div>
+                <div className="text-xs">{saveState.message || t("حصل خطأ غير متوقع")}</div>
+                <button type="button" onClick={() => window.location.reload()} className="mt-1.5 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white">{t("حدّث الصفحة وحاول تاني")}</button>
+              </div>
+            </div>
+          </div>
+        )}
+        {activePage === 'admin' && adminUnlocked && saveState.state === 'saved' && (
+          <div className="mx-auto mt-2 w-full max-w-7xl px-3 text-[11px] text-slate-500">{t("اتحفظ على الموقع")} {saveState.at}</div>
+        )}
         {activePage === 'admin' && (ADMIN_MODE || !HIDE_PUBLIC_ADMIN) && (
           <AdminGateAndDashboard
             store={store}
@@ -4924,10 +4947,13 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
       variants: cleanVariants,
     };
 
+    let savedProduct = null;
     if (editingId) {
+      const existing = store.products.find((p) => p.id === editingId) || {};
+      savedProduct = { ...existing, ...payload };
       setStore((prev) => ({
         ...prev,
-        products: prev.products.map((p) => (p.id === editingId ? { ...p, ...payload } : p)),
+        products: prev.products.map((p) => (p.id === editingId ? savedProduct : p)),
       }));
       setEditingId(null);
       notify(t("تم تحديث المنتج وصوره بنجاح"));
@@ -4937,8 +4963,19 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
         createdAt: new Date().toISOString(),
         ...payload,
       };
+      savedProduct = newProd;
       setStore((prev) => ({ ...prev, products: [newProd, ...prev.products] }));
       notify(t('تمت إضافة "{0}" للواجهة الرئيسية والمتجر', newProd.title));
+    }
+
+    // المقاس/اللون الجديد لازم يبقى له صف في المخزون المركزي، وإلا الكاشير والواجهة يشوفوه ناقص
+    const productSession = readAdminSession();
+    if (savedProduct && productSession?.access_token) {
+      ensureProductInventoryRows(productSession, savedProduct)
+        .then((created) => {
+          if (created > 0) notify(t("اتعمل رصيد افتتاحي للمقاسات الجديدة في المخزون"));
+        })
+        .catch((error) => console.warn(t("تعذر مزامنة المخزون بعد حفظ المنتج:"), error));
     }
 
     setTitle('');
