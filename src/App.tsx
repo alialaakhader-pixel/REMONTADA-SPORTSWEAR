@@ -9,7 +9,7 @@ import {
   CheckCircle2, Sun, Moon, User, Eye, Ruler, Star,
   Lock, KeyRound, Camera, CheckSquare, Copy, Download,
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
-  RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu
+  RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu, MapPin
 } from 'lucide-react';
 import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock } from './lib/supabase';
 import { t, pick, getLang, dirAttr, useLang } from './lib/i18n';
@@ -83,6 +83,7 @@ const INITIAL_STATE = {
     announcementConfigured: false,
     freeShippingMin: 1500,
     whatsappNumber: '201221855469',
+    storeAddress: 'جنزور - طريق المحطة، بجوار النادي الملكي',
     facebookUrl: 'https://www.facebook.com/share/1CprhnrTwK/',
     instagramUrl: 'https://www.instagram.com/remontada.store22',
     tiktokUrl: 'https://www.tiktok.com/@remontada.store93',
@@ -956,6 +957,7 @@ export default function App() {
 
 
   const waDigits = getWhatsAppDigits(store.settings);
+  const storeAddress = String(store.settings.storeAddress || INITIAL_STATE.settings.storeAddress || '').trim();
 
   // طلبات عدّى عليها يومين أو أكثر وماتسلمتش - تنبيه للإدارة
   const staleOrders = useMemo(() => store.orders.filter((o) =>
@@ -1539,6 +1541,12 @@ export default function App() {
             ) : (
               <small className={`block text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>{t("خدمة العملاء على واتساب قريبًا")}</small>
             )}
+            {storeAddress ? (
+              <div className={`mx-auto mt-3 flex max-w-[18rem] items-start justify-center gap-1.5 text-[11px] font-bold leading-relaxed sm:text-xs ${isLight ? 'text-slate-500' : 'text-[#9fb0da]'}`}>
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0066FF]" aria-hidden="true" />
+                <span dir="rtl">{storeAddress}</span>
+              </div>
+            ) : null}
           </div>
           <div className="flex flex-col items-center gap-2.5 text-xs font-bold md:items-end">
             <button onClick={() => setActivePage('track')} className="text-[#0066FF] hover:underline">{t("تتبع طلبك")}</button>
