@@ -60,16 +60,79 @@ const dateStr=(off=0)=>{const d=new Date();d.setDate(d.getDate()+Number(off||0))
 const sameDay=(iso,day)=>{if(!iso)return false;const d=new Date(iso),t=new Date(day);return d.getFullYear()===t.getFullYear()&&d.getMonth()===t.getMonth()&&d.getDate()===t.getDate();};
 const calcDiscount=(c,sub)=>!c?0:(c.discountType==='percentage'?Math.round(sub*Number(c.discountValue||0)/100):Math.min(sub,Number(c.discountValue||0)));
 
+// صيغ HEIC/HEIF (صور الآيفون وبعض الموبايلات) — المتصفح على ويندوز مش بيفتحها، فبنحوّلها JPG
+function isHeicFile(file:any){
+  const type=String(file?.type||'').toLowerCase();
+  const name=String(file?.name||'').toLowerCase();
+  return type==='image/heic'||type==='image/heif'||type==='image/heic-sequence'||type==='image/heif-sequence'||/\.(heic|heif)$/.test(name);
+}
+let heicDecoderPromise:any=null;
+function loadHeicDecoder():Promise<any>{
+  if((window as any).heic2any) return Promise.resolve((window as any).heic2any);
+  if(heicDecoderPromise) return heicDecoderPromise;
+  heicDecoderPromise=new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src=new URL('vendor/heic2any.min.js',document.baseURI).href;s.async=true;
+    s.onload=()=>{(window as any).heic2any?resolve((window as any).heic2any):reject(new Error('decoder'));};
+    s.onerror=()=>reject(new Error('decoder'));
+    document.head.appendChild(s);
+  });
+  return heicDecoderPromise;
+}
+async function convertHeicToJpeg(file:any){
+  try{
+    const heic2any=await loadHeicDecoder();
+    const out=await heic2any({blob:file,toType:'image/jpeg',quality:0.85});
+    const blob=Array.isArray(out)?out[0]:out;
+    return new File([blob],String(file?.name||'image').replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'});
+  }catch{
+    throw new Error('صورة HEIC مش مدعومة على الجهاز ده. حوّلها JPG (أو من إعدادات الكاميرا اختار JPG) أو ارفعها من الموبايل.');
+  }
+}
+// أي صيغة تانية المتصفح بيعرف يفتحها (gif/bmp/avif…) بتتحول JPG قبل الرفع
+async function toJpegFile(file:any,maxSide=1600,quality=0.85){
+  const bmp=await createImageBitmap(file);
+  const scale=Math.min(1,maxSide/Math.max(bmp.width||1,bmp.height||1));
+  const w=Math.max(1,Math.round(bmp.width*scale)),h=Math.max(1,Math.round(bmp.height*scale));
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
+  const blob=await new Promise<any>(res=>canvas.toBlob(res,'image/jpeg',quality));
+  if(!blob) throw new Error('تعذر تجهيز الصورة، جرّب صورة تانية.');
+  return new File([blob],String(file?.name||'image').replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'});
+}
+const STORAGE_IMAGE_TYPES=['image/jpeg','image/png','image/webp'];
+
 async function uploadProductImage(file, productId, session) {
   if(!file) return null;
   if(!navigator.onLine) throw new Error('رفع صورة المنتج يحتاج اتصالًا بالإنترنت.');
-  if(!file.type?.startsWith('image/')) throw new Error('اختر ملف صورة صالحًا.');
-  if(file.size>5*1024*1024) throw new Error('حجم الصورة يجب ألا يتجاوز 5 ميجابايت.');
-  const ext=(file.name?.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+  // 1) نوع الصورة: بنرفع JPG/PNG/WebP بس — الباقي بيتحول قبل الرفع
+  let upload:any=file;
+  const type=String(file.type||'').toLowerCase();
+  if(!STORAGE_IMAGE_TYPES.includes(type)){
+    if(isHeicFile(file)) upload=await convertHeicToJpeg(file);
+    else {
+      try{ upload=await toJpegFile(file); }
+      catch{ throw new Error('صيغة الصورة مش مدعومة. حوّلها JPG أو PNG وحاول تاني.'); }
+    }
+  }
+  if(!String(upload.type||'').startsWith('image/')) throw new Error('اختر ملف صورة صالحًا (JPG أو PNG أو WebP).');
+  if(upload.size>5*1024*1024) throw new Error('الصورة أكبر من ٥ ميجابايت حتى بعد الضغط. اختار صورة أصغر.');
+  // 2) الجلسة: بنجدد التوكن قبل الرفع عشان الصور ما تترفضش لو الجلسة قديمة
+  let token=String(session?.access_token||'');
+  try{ const {data}=await supabase.auth.getSession(); token=String(data?.session?.access_token||token); }catch{}
+  if(!token) throw new Error('سجّل دخول الإدارة على الكاشير الأول (زر «تسجيل الدخول للمزامنة»)، وبعدها ارفع الصور.');
+  const ext=(upload.name?.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
   const path=String(productId)+'/'+crypto.randomUUID()+'.'+ext;
-  const token=session?.access_token||SUPABASE_KEY;
-  const r=await fetch(`${SUPABASE_URL}/storage/v1/object/product-images/${path}`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':file.type,'x-upsert':'false'},body:file});
-  if(!r.ok) throw new Error('تعذر رفع الصورة ('+r.status+'). سجّل دخول الإدارة وحاول مجددًا.');
+  const r=await fetch(`${SUPABASE_URL}/storage/v1/object/product-images/${path}`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':upload.type,'x-upsert':'false'},body:upload});
+  if(!r.ok){
+    let code='',msg='';
+    try{const j=await r.json();code=String(j?.code||j?.error||'');msg=String(j?.message||'');}catch{}
+    const both=(code+' '+msg).toLowerCase();
+    if(both.includes('mimetype')||both.includes('mime type')) throw new Error('صيغة الصورة مش مدعومة على المخزن. حوّلها JPG أو PNG وحاول تاني.');
+    if(both.includes('security')||both.includes('accessdenied')||both.includes('unauthorized')||both.includes('jwt')) throw new Error('محتاج تسجيل دخول الإدارة على الكاشير عشان الصور ترفع. سجّل دخول وبعدها احفظ المنتج تاني.');
+    if(r.status===413||both.includes('too large')||both.includes('payload')) throw new Error('حجم الصورة أكبر من المسموح (٥ ميجابايت).');
+    throw new Error('تعذر رفع الصورة ('+r.status+')'+(msg?' — '+msg:'')+'.');
+  }
   return `${SUPABASE_URL}/storage/v1/object/public/product-images/${path}`;
 }
 // أرقام عربية/فارسية تتحول لأرقام إنجليزية — الكيبورد العربي بيكتب ٤٥٠ بدل 450
@@ -77,18 +140,25 @@ const arDigits=(v:any)=>String(v??'').replace(/[\u0660-\u0669]/g,d=>String('\u06
 const num=(v:any)=>{const n=Number(arDigits(v).trim());return Number.isFinite(n)?n:0;};
 // ضغط الصورة قبل الرفع — المتجر يفضل سريع مهما كان عدد الصور
 async function compressImage(file,maxSide=1280,quality=0.8){
-  if(!file||!String(file.type||'').startsWith('image/')) throw new Error('اختر ملف صورة صالحًا.');
+  if(!file||(!String(file.type||'').startsWith('image/')&&!isHeicFile(file))) throw new Error('اختر ملف صورة صالحًا.');
+  let source:any=file;
   try{
-    const bmp=await createImageBitmap(file);
+    let bmp;
+    try{ bmp=await createImageBitmap(source); }
+    catch(err){ if(isHeicFile(source)){ source=await convertHeicToJpeg(source); bmp=await createImageBitmap(source); } else throw err; }
     const scale=Math.min(1,maxSide/Math.max(bmp.width||1,bmp.height||1));
     const w=Math.max(1,Math.round(bmp.width*scale)),h=Math.max(1,Math.round(bmp.height*scale));
     const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
     const blob=await new Promise<any>(res=>canvas.toBlob(res,'image/jpeg',quality));
-    if(!blob) return file;
-    const name=String(file.name||'image').replace(/\.[^.]+$/,'')+'.jpg';
+    if(!blob) return source;
+    const name=String(source.name||'image').replace(/\.[^.]+$/,'')+'.jpg';
     return new File([blob],name,{type:'image/jpeg'});
-  }catch{return file;}
+  }catch(e:any){
+    // لو دي HEIC وفشل تحويلها، لازم نوقف ونقول السبب — مش نرفع الملف زي ما هو
+    if(isHeicFile(file)) throw (e instanceof Error ? e : new Error('تعذر تجهيز صورة HEIC. حوّلها JPG وحاول تاني.'));
+    return source;
+  }
 }
 
 // نص الفاتورة للطابعات الحرارية عبر مشاركة Android (RawBT وغيرها)
@@ -962,7 +1032,9 @@ function App() {
       for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(num(r.qty)));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
       applySnapshot(snap);setManageOpen(false);
       if(failedImages.length){
-        setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+failedImages[0]+'). سجّل دخول الإدارة وحاول ترفعها من تعديل المنتج.');
+        const why=String(failedImages[0]||'');
+        const hint=/دخول الإدارة/.test(why)?' سجّل دخول الإدارة وبعدها احفظ المنتج تاني.':' جرّب صورة بصيغة JPG أو PNG.';
+        setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+why+').'+hint);
         // مهم: نعمل تحديث للمخزون المركزي حتى لو الصور فشلت، عشان مقاسات المنتج الجديد
         // تتسجل في مخزون الموقع فورًا وما تظهرش «نفد» في المتجر
         if(session&&navigator.onLine){const ok=await syncPending(session);if(ok) await refreshData(session);}
@@ -1810,7 +1882,7 @@ function App() {
             </div>))}
         </div>
         <label className="img-add"><span className="img-add-btn">+ إضافة صور من معرض الجهاز (ممكن تختار كذا صورة مرة واحدة)</span>
-          <input type="file" accept="image/*" multiple onChange={async e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(!files.length)return;setMessage('جارٍ تجهيز الصور...');const added:any[]=[];for(const f of files){try{const c=await compressImage(f);added.push({id:id(),url:URL.createObjectURL(c),file:c});}catch(err){}}setProductForm(x=>({...x,imageItems:[...x.imageItems,...added]}));setMessage(added.length?('تمت إضافة '+added.length+' صورة — هتترفع مضغوطة عند الحفظ.'):'تعذر قراءة الصور المختارة.');}}/>
+          <input type="file" accept="image/*" multiple onChange={async e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(!files.length)return;setMessage('جارٍ تجهيز الصور...');const added:any[]=[];const errs:any[]=[];for(const f of files){try{const c=await compressImage(f);added.push({id:id(),url:URL.createObjectURL(c),file:c});}catch(err){errs.push(err);}}setProductForm(x=>({...x,imageItems:[...x.imageItems,...added]}));setMessage(added.length?(errs.length?('تمت إضافة '+added.length+' صورة، و'+errs.length+' ما اتحولتش ('+(errs[0]?.message||'صيغة غير مدعومة')+')'):('تمت إضافة '+added.length+' صورة — هتترفع مضغوطة عند الحفظ.')):(errs[0]?.message||'تعذر قراءة الصور المختارة.'));}}/>
         </label>
       </div>
       <label>النوع<select value={productForm.categoryId} onChange={e=>setProductForm(x=>({...x,categoryId:e.target.value}))}>{TAXO.cats.filter((c:any)=>!c.hidden||c.id===productForm.categoryId).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
