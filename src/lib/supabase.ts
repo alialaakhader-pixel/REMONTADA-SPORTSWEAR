@@ -251,7 +251,9 @@ export async function loadStoreState(session = null) {
         ...product,
         variants: (product.variants || []).map((variant) => ({
           ...variant,
-          stockQty: stock.get(String(product.id) + ":" + String(variant.id)) ?? 0,
+          // لو الصنف لسه مااتسجلش في جدول المخزون المركزي (منتج جديد من الكاشير أو من الإدارة)،
+          // نعرض الكمية المحفوظة في بيانات المنتج نفسه بدل ما يظهر «نفد» بالغلط
+          stockQty: stock.get(String(product.id) + ":" + String(variant.id)) ?? Math.max(0, Math.floor(Number(variant.stockQty) || 0)),
         })),
       })),
     };

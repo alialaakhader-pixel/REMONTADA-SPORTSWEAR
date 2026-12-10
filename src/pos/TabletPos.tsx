@@ -963,7 +963,9 @@ function App() {
       applySnapshot(snap);setManageOpen(false);
       if(failedImages.length){
         setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+failedImages[0]+'). سجّل دخول الإدارة وحاول ترفعها من تعديل المنتج.');
-        if(session&&navigator.onLine) await syncPending(session);
+        // مهم: نعمل تحديث للمخزون المركزي حتى لو الصور فشلت، عشان مقاسات المنتج الجديد
+        // تتسجل في مخزون الموقع فورًا وما تظهرش «نفد» في المتجر
+        if(session&&navigator.onLine){const ok=await syncPending(session);if(ok) await refreshData(session);}
         return;
       }
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا وسيُزامن عند عودة الاتصال.');}
