@@ -661,6 +661,13 @@ export default function App() {
   // الوضع الفاتح مسموح في لوحة الإدارة بس.
   const isLight = store.theme === 'light' && activePage === 'admin';
 
+  // الواجهة العامة بقت بيضا (بطلب صاحب المتجر) — الكلاس ده بيحوّل الكحلي لأبيض في المتجر بس،
+  // ولوحة الإدارة بتفضل على حالها.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('store-light', activePage !== 'admin');
+  }, [activePage]);
+
   // تجديد صامت لجلسة الإدارة طول ما اللوحة مفتوحة (كل 20 دقيقة وعند الرجوع للتاب)،
   // فالـaccess token مبيخلصش واليوزر مش بيتطلب منه باسورد إلا بعد ما الـrefresh token يخلص.
   useEffect(() => {

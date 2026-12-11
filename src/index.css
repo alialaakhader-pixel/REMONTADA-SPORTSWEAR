@@ -349,6 +349,26 @@ body.admin-mode [data-rm-topbar] {
 }
 
 /* ===== لوحة فاتحة للسلة وصفحة المنتج (أزرق على أبيض مريح للعين) ===== */
+/* ===== الواجهة العامة بيضا (بطلب صاحب المتجر) — الأزرق يفضل أكسنت زي ما هو ===== */
+html.store-light { color-scheme: light; }
+html.store-light body { background-color: #FFFFFF !important; }
+html.store-light [class*="bg-[#0A192F]"],
+html.store-light [class*="bg-[#061026]"],
+html.store-light [class*="bg-[#0B1930]"],
+html.store-light [class*="bg-[#10213B]"],
+html.store-light [class*="bg-[#132846]"] { background-color: #FFFFFF !important; }
+html.store-light [class*="text-white"] { color: #0A192F !important; }
+html.store-light [class*="text-[#A0AEC0]"],
+html.store-light [class*="text-slate-300"],
+html.store-light [class*="text-slate-400"] { color: #475569 !important; }
+html.store-light [class*="text-[#0066FF]"] { color: #0B4BD1 !important; }
+html.store-light [class*="border-white/"] { border-color: #DDE7F5 !important; }
+html.store-light [class*="bg-white/5"],
+html.store-light [class*="bg-white/10"] { background-color: #F5F8FF !important; }
+html.store-light [class*="bg-[#0066FF]"] { color: #FFFFFF !important; }
+html.store-light [class*="bg-[#0066FF]"] [class*="text-white"],
+html.store-light [class*="bg-[#0066FF]"] [class*="text-[#0A192F]"] { color: #FFFFFF !important; }
+
 .rm-light-panel [class*="bg-[#0A192F]"],
 .rm-light-panel [class*="bg-[#061026]"],
 .rm-light-panel [class*="bg-[#0B1930]"] { background-color: #F5F8FF !important; }
