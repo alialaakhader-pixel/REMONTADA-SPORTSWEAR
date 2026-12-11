@@ -661,12 +661,20 @@ export default function App() {
   // الوضع الفاتح مسموح في لوحة الإدارة بس.
   const isLight = store.theme === 'light' && activePage === 'admin';
 
-  // الواجهة العامة بقت بيضا (بطلب صاحب المتجر) — الكلاس ده بيحوّل الكحلي لأبيض في المتجر بس،
-  // ولوحة الإدارة بتفضل على حالها.
+  // ثيم المتجر للزائر: أبيض (افتراضي) أو كحلي — بيتحفظ على جهازه، ولوحة الإدارة على حالها.
+  const [storeTheme, setStoreTheme] = useState(() => {
+    try {
+      return localStorage.getItem('remontada_store_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.documentElement.classList.toggle('store-light', activePage !== 'admin');
-  }, [activePage]);
+    const light = activePage !== 'admin' && storeTheme !== 'dark';
+    document.documentElement.classList.toggle('store-light', light);
+    try { localStorage.setItem('remontada_store_theme', storeTheme); } catch { /* مش مشكلة */ }
+  }, [activePage, storeTheme]);
 
   // تجديد صامت لجلسة الإدارة طول ما اللوحة مفتوحة (كل 20 دقيقة وعند الرجوع للتاب)،
   // فالـaccess token مبيخلصش واليوزر مش بيتطلب منه باسورد إلا بعد ما الـrefresh token يخلص.
@@ -1255,6 +1263,15 @@ export default function App() {
             )}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => setStoreTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              aria-label={storeTheme === 'dark' ? t("حوّل المتجر لأبيض") : t("حوّل المتجر لكحلي")}
+              title={storeTheme === 'dark' ? t("حوّل المتجر لأبيض") : t("حوّل المتجر لكحلي")}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#0066FF]/45 text-[#0066FF] transition hover:bg-[#0066FF]/10"
+            >
+              {storeTheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             <button
               onClick={() => applyLang(lang === 'ar' ? 'en' : 'ar')}
               aria-label={lang === 'ar' ? 'Switch the store to English' : t("تحويل المتجر للعربية")}
