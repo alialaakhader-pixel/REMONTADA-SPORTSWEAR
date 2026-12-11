@@ -365,9 +365,10 @@ html.store-light [class*="text-[#0066FF]"] { color: #0B4BD1 !important; }
 html.store-light [class*="border-white/"] { border-color: #DDE7F5 !important; }
 html.store-light [class*="bg-white/5"],
 html.store-light [class*="bg-white/10"] { background-color: #F5F8FF !important; }
-html.store-light [class*="bg-[#0066FF]"] { color: #FFFFFF !important; }
-html.store-light [class*="bg-[#0066FF]"] [class*="text-white"],
-html.store-light [class*="bg-[#0066FF]"] [class*="text-[#0A192F]"] { color: #FFFFFF !important; }
+html.store-light [class~="bg-[#0066FF]"] { color: #FFFFFF !important; }
+html.store-light [class~="bg-[#0066FF]"] [class~="text-white"],
+html.store-light [class~="bg-[#0066FF]"] [class*="text-[#0A192F]"] { color: #FFFFFF !important; }
+html.store-light [class*="hover:text-white"]:hover { color: #FFFFFF !important; }
 
 .rm-light-panel [class*="bg-[#0A192F]"],
 .rm-light-panel [class*="bg-[#061026]"],
