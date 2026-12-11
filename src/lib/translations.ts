@@ -68,6 +68,8 @@ export const EN: Record<string, string> = {
   "اسم القسم *": "Category name *",
   "اسم القسم مطلوب": "Category name is required",
   "اشترِ الآن": "Buy now",
+  "بلّغني لما يرجع متوفر": "Notify me when it's back",
+  "عايز أعرف لما يرجع متوفر:": "Let me know when this is back in stock:",
   "اضغط على الخريطة لتحديد مكان التوصيل بدقة - يساعد المندوب يوصلك أسرع.": "Tap the map to pin your exact delivery spot — it helps the courier reach you faster.",
   "اطلب أو اسأل على واتساب": "Order or ask on WhatsApp",
   "اطلب طباعة اسمك": "Request name printing",

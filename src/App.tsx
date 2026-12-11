@@ -2996,6 +2996,24 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
               >{t("اشترِ الآن")}</button>
             </div>
 
+            {maxStock <= 0 && (() => {
+              const digits = getWhatsAppDigits(store.settings);
+              if (!digits) return null;
+              const productLink = `${window.location.origin}/#/p/${product.id}`;
+              const message = `${t("عايز أعرف لما يرجع متوفر:")} ${product.title}\n${productLink}`;
+              return (
+                <a
+                  href={`https://wa.me/${digits}?text=${encodeURIComponent(message)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-[#25D366] bg-[#EAF9F0] px-4 py-2.5 text-xs font-black text-[#0B6B3A] transition hover:bg-[#d9f4e4]"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  {t("بلّغني لما يرجع متوفر")}
+                </a>
+              );
+            })()}
+
             {/* التقييمات الحقيقية للمنتج */}
             <div className="space-y-2 border-t border-slate-200 pt-4">
               <div className="text-xs font-black text-[#0066FF]">
