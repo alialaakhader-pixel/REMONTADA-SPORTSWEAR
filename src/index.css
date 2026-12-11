@@ -366,8 +366,12 @@ html.store-light [class~="text-emerald-300"] { color: #047857 !important; }
 html.store-light [class~="text-emerald-400"] { color: #047857 !important; }
 html.store-light [class*="text-[#0066FF]"] { color: #0B4BD1 !important; }
 html.store-light [class*="border-white/"] { border-color: #DDE7F5 !important; }
-html.store-light [class~="bg-white/5"],
-html.store-light [class~="bg-white/10"] { background-color: #F5F8FF !important; }
+
+/* نص فوق صورة (هيرو، كروت أقسام، بانرات): يفضل أبيض عشان يبان على الصورة */
+html.store-light :is(div,section,a,button,article):has(> img) [class*="text-white"] { color: #FFFFFF !important; }
+html.store-light :is(div,section,a,button,article):has(> img) [class*="text-[#A0AEC0]"] { color: rgba(255,255,255,0.88) !important; }
+html.store-light :is(div,section,a,button,article):has(> img) [class*="text-[#0066FF]"] { color: #7FB2FF !important; }
+
 html.store-light [class~="bg-[#0066FF]"] { color: #FFFFFF !important; }
 html.store-light [class~="bg-[#0066FF]"] [class~="text-white"],
 html.store-light [class~="bg-[#0066FF]"] [class*="text-[#0A192F]"] { color: #FFFFFF !important; }
