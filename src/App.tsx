@@ -83,7 +83,7 @@ const INITIAL_STATE = {
     announcementConfigured: false,
     freeShippingMin: 1500,
     whatsappNumber: '201221855469',
-    storeAddress: 'جنزور - طريق المحطة بجوار النادي الملكي',
+    storeAddress: 'محافظة المنوفية، جنزور، طريق المحطة، بجوار النادي الملكي',
     facebookUrl: 'https://www.facebook.com/share/1CprhnrTwK/',
     instagramUrl: 'https://www.instagram.com/remontada.store22',
     tiktokUrl: 'https://www.tiktok.com/@remontada.store93',
@@ -992,7 +992,7 @@ export default function App() {
   const waDigits = getWhatsAppDigits(store.settings);
   const storeAddress = String(store.settings.storeAddress || INITIAL_STATE.settings.storeAddress || '').trim();
   const storeMapUrl = storeAddress
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${storeAddress}، طرابلس، ليبيا`)}`
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${storeAddress}، مصر`)}`
     : '';
 
   // طلبات عدّى عليها يومين أو أكثر وماتسلمتش - تنبيه للإدارة
