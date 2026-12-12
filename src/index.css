@@ -370,8 +370,8 @@ html.store-light [class*="text-[#A0AEC0]"],
 html.store-light [class~="text-slate-300"],
 html.store-light [class~="text-slate-400"] { color: #475569 !important; }
 html.store-light [class~="text-sky-300"] { color: #0369A1 !important; }
-html.store-light [class~="text-emerald-300"] { color: #047857 !important; }
-html.store-light [class~="text-emerald-400"] { color: #047857 !important; }
+html.store-light [class~="text-emerald-300"],
+html.store-light [class~="text-emerald-400"] { color: #065F46 !important; }
 html.store-light [class*="text-[#0066FF]"] { color: #0B4BD1 !important; }
 html.store-light [class*="border-white/"] { border-color: #DDE7F5 !important; }
 
