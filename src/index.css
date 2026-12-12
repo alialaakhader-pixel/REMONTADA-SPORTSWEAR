@@ -398,3 +398,7 @@ html.store-light [class*="hover:text-white"]:hover { color: #FFFFFF !important; 
 .rm-light-panel [class*="bg-[#0066FF]"] [class*="text-white"],
 .rm-light-panel [class*="bg-[#0066FF]"] [class*="text-[#0A192F]"] { color: #FFFFFF !important; }
 .rm-light-panel [class*="border-white/"] { border-color: #D7E2F5 !important; }
+
+/* شارة «عرض الصورة كاملة» فوق صورة المنتج — غامقة بنص أبيض في الثيمين */
+.rm-photo-pill { background-color: rgba(10, 25, 47, 0.82) !important; color: #FFFFFF !important; }
+.rm-photo-pill * { color: #FFFFFF !important; }

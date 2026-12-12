@@ -1759,10 +1759,12 @@ function HomeView({
       )}
 
       <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className="relative isolate overflow-hidden md:min-h-[470px] lg:min-h-[520px]">
-        <picture key={activeSlide.image}>
-          {activeSlide.imageMobile && <source media="(max-width: 767px)" srcSet={activeSlide.imageMobile} />}
-          <img src={activeSlide.image} alt={t("واجهة ريمونتادا الرياضية - {0}", activeSlide.title)} className="block h-auto w-full object-contain brightness-110 saturate-110 contrast-110 transition-opacity duration-700 md:absolute md:inset-0 md:-z-20 md:h-full md:w-full md:object-cover" />
-        </picture>
+        <div className="relative aspect-[4/3] w-full md:absolute md:inset-0 md:aspect-auto md:h-full">
+          <picture key={activeSlide.image}>
+            {activeSlide.imageMobile && <source media="(max-width: 767px)" srcSet={activeSlide.imageMobile} />}
+            <img src={activeSlide.image} alt={t("واجهة ريمونتادا الرياضية - {0}", activeSlide.title)} className="absolute inset-0 h-full w-full object-cover brightness-110 saturate-110 contrast-110 transition-opacity duration-700 md:-z-20" />
+          </picture>
+        </div>
         <div className="absolute inset-0 -z-10 hidden bg-gradient-to-l from-[#061026]/80 via-[#061026]/40 to-transparent md:block" />
         <div className="mx-auto flex max-w-7xl items-center px-5 py-7 md:absolute md:inset-0 md:min-h-[470px] md:py-14 lg:min-h-[520px]">
           <div key={heroIndex} className="rm-fade max-w-2xl text-white">
@@ -2012,7 +2014,7 @@ function ProductCard({
               alt={pick(product.title, product.titleEn)}
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+              className="h-full w-full object-contain transition duration-500"
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center text-[#0066FF]/40">
@@ -2020,35 +2022,6 @@ function ProductCard({
               <span className="mt-1 text-[10px]">{t("بدون صورة")}</span>
             </div>
           )}
-
-          <div className="absolute top-3 right-3 flex flex-col gap-1.5">
-            {isNew && (
-              <span className="rounded-lg border border-sky-400/60 bg-[#0A192F]/90 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-sky-300">
-                {t("جديد")}
-              </span>
-            )}
-            {isBestseller && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] md:text-[10px] font-black text-[#0A192F]">
-                <Zap className="h-3 w-3" />{t("الأكثر مبيعًا")}</span>
-            )}
-            {strikePrice > 0 && (
-              <span
-                style={{ fontFamily: "'Chakra Petch', sans-serif" }}
-                className="rounded-lg bg-[#0066FF] px-2.5 py-1 text-[11px] font-black text-[#0A192F] shadow-[0_0_16px_rgba(0,212,255,0.75)]"
-              >
-                {t("خصم {0}%", offPercent)}
-              </span>
-            )}
-            {ratingStats.count > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-lg border border-[#0066FF]/50 bg-[#0A192F]/90 px-2 py-0.5 text-[11px] md:text-[10px] font-extrabold text-[#0066FF]">
-                <Star className="h-3 w-3 fill-[#0066FF]" />
-                <span>{ratingStats.avg} ({ratingStats.count})</span>
-              </span>
-            )}
-            {totalStock === 0 && (
-              <span className="rounded-lg border border-white/30 bg-[#0A192F]/90 px-2.5 py-0.5 text-[11px] md:text-[10px] font-bold text-[#A0AEC0]">{t("نفد المخزون")}</span>
-            )}
-          </div>
 
           <div className="absolute top-3 left-3 flex flex-col gap-1.5">
             <button
@@ -2067,6 +2040,35 @@ function ProductCard({
             </button>
           </div>
         </div>
+
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
+            {isNew && (
+              <span className="rounded-lg border border-sky-400/60 bg-[#0A192F]/90 px-2 py-0.5 text-[10px] font-black text-sky-300">
+                {t("جديد")}
+              </span>
+            )}
+            {isBestseller && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#0A192F]">
+                <Zap className="h-3 w-3" />{t("الأكثر مبيعًا")}</span>
+            )}
+            {strikePrice > 0 && (
+              <span
+                style={{ fontFamily: "'Chakra Petch', sans-serif" }}
+                className="rounded-lg bg-[#0066FF] px-2.5 py-1 text-[11px] font-black text-[#0A192F] shadow-[0_0_16px_rgba(0,212,255,0.75)]"
+              >
+                {t("خصم {0}%", offPercent)}
+              </span>
+            )}
+            {ratingStats.count > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-[#0066FF]/50 bg-[#0A192F]/90 px-2 py-0.5 text-[10px] font-extrabold text-[#0066FF]">
+                <Star className="h-3 w-3 fill-[#0066FF]" />
+                <span>{ratingStats.avg} ({ratingStats.count})</span>
+              </span>
+            )}
+            {totalStock === 0 && (
+              <span className="rounded-lg border border-white/30 bg-[#0A192F]/90 px-2.5 py-0.5 text-[11px] md:text-[10px] font-bold text-[#A0AEC0]">{t("نفد المخزون")}</span>
+            )}
+          </div>
 
         <div className="px-3 pt-3 text-center">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#0066FF]">{product.brand || 'REMONTADA'}</div>
@@ -2849,7 +2851,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                 </div>
               )}
               {product.images?.[activeImg] && (
-                <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-lg bg-[#0A192F]/80 px-2.5 py-1 text-[10px] font-bold text-white">
+                <span className="rm-photo-pill pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold">
                   <Eye className="h-3 w-3" />
                   <span>{t("عرض الصورة كاملة")}</span>
                 </span>
@@ -3144,6 +3146,8 @@ function CartDrawer({
   const [govId, setGovId] = useState(store.customerProfile?.governorateId || activeGovs[0]?.id || '');
   const [customerName, setCustomerName] = useState(store.customerProfile?.name || '');
   const [customerPhone, setCustomerPhone] = useState(store.customerProfile?.phone || '');
+  // رقم تاني للتواصل (اختياري) — بيظهر للمندوب مع الرقم الأساسي
+  const [altPhone, setAltPhone] = useState(store.customerProfile?.altPhone || '');
   const [city, setCity] = useState(store.customerProfile?.city || '');
   const [address, setAddress] = useState(store.customerProfile?.address || '');
   const [pin, setPin] = useState(null);
@@ -3162,6 +3166,25 @@ function CartDrawer({
   const [paymentProof, setPaymentProof] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
   const [printOptions, setPrintOptions] = useState({});
+  // تقييم المتجر/الخدمة من آخر خطوة الطلب
+  const [siteRating, setSiteRating] = useState(5);
+  const [siteReviewText, setSiteReviewText] = useState('');
+  const submitSiteReview = () => {
+    if (!siteRating) { notify(t("اختار عدد النجوم الأول")); return; }
+    const review = {
+      id: `rev-site-${Date.now()}`,
+      productId: 'store',
+      scope: 'store',
+      authorName: store.customerProfile?.name || customerName.trim() || t("زائر"),
+      rating: Number(siteRating),
+      comment: siteReviewText.trim(),
+      isApproved: false,
+      createdAt: new Date().toISOString(),
+    };
+    setStore((prev) => ({ ...prev, reviews: [review, ...prev.reviews] }));
+    setSiteReviewText('');
+    notify(t("شكرًا! تقييمك وصلنا وهيظهر بعد مراجعة المتجر."));
+  };
   const namePrintingFee = Math.max(0, Number(store.settings?.namePrintingFee || 0));
   const getPrintOption = (item) => printOptions[`${item.productId}-${item.variantId}`] || { enabled: false, names: Array.from({ length: item.qty }, () => ''), numbers: Array.from({ length: item.qty }, () => '') };
   const printingTotal = cartDetails.reduce((sum, item) => {
@@ -3228,6 +3251,7 @@ function CartDrawer({
       orderNumber,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
+      altPhone: altPhone.trim(),
       governorate: selectedGov?.name || 'القاهرة',
       city: city.trim(),
       address: address.trim(),
@@ -3421,6 +3445,14 @@ function CartDrawer({
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
               />
+              <input
+                type="tel"
+                dir="ltr"
+                placeholder={t("رقم موبايل تاني (اختياري)")}
+                value={altPhone}
+                onChange={(e) => setAltPhone(e.target.value)}
+                className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
+              />
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={govId}
@@ -3449,38 +3481,6 @@ function CartDrawer({
                 className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3.5 py-2.5 text-xs text-white outline-none"
               />
 
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowMap((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
-                  >
-                    {showMap ? t("إخفاء الخريطة") : t("حدد موقعك على الخريطة (اختياري)")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!navigator.geolocation) { notify(t("المتصفح لا يدعم تحديد الموقع")); return; }
-                      navigator.geolocation.getCurrentPosition(
-                        (pos) => { setPin({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }); setShowMap(true); },
-                        () => notify(t("تعذر تحديد موقعك - اضغط على الخريطة لتحديده يدويًا")),
-                        { timeout: 10000 }
-                      );
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/45 bg-[#0A192F]/70 px-3.5 py-2 text-[11px] font-black text-[#0066FF]"
-                  >{t("استخدم موقعي الحالي")}</button>
-                  {pin && (
-                    <span className="text-[11px] font-bold text-emerald-300">{t("تم تحديد الموقع ✓")}</span>
-                  )}
-                </div>
-                {showMap && (
-                  <>
-                    <LocationMapPicker pin={pin} onPin={setPin} />
-                    <p className="text-[10px] text-[#A0AEC0]">{t("اضغط على الخريطة لتحديد مكان التوصيل بدقة - يساعد المندوب يوصلك أسرع.")}</p>
-                  </>
-                )}
-              </div>
 
               <div className="space-y-2 pt-2 text-xs">
                 <div className="font-bold text-[#0066FF]">{t("طريقة الدفع:")}</div>
@@ -3530,6 +3530,36 @@ function CartDrawer({
                     <p className="text-[10px] text-[#A0AEC0]">{t("الطلب بيتأكد بعد ما الإدارة تتأكد إن التحويل وصل.")}</p>
                   </div>
                 )}
+              </div>
+              {/* تقييم التجربة/الخدمة — في آخر خطوة الطلب */}
+              <div className="rounded-2xl border border-[#0066FF]/25 bg-[#0A192F]/50 p-3">
+                <div className="text-xs font-black text-[#0066FF]">{t("قيّم تجربتك معانا (اختياري)")}</div>
+                <div className="mt-1 text-[10px] text-[#A0AEC0]">{t("رأيك في المتجر والخدمة بيساعدنا نحسّن.")}</div>
+                <div className="mt-2 flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setSiteRating(n)}
+                      aria-label={t("تقييم {0} من 5", n)}
+                      className="rounded-lg p-0.5"
+                    >
+                      <Star className={`h-5 w-5 ${n <= siteRating ? 'fill-amber-400 text-amber-400' : 'text-[#A0AEC0]'}`} />
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={2}
+                  value={siteReviewText}
+                  onChange={(e) => setSiteReviewText(e.target.value)}
+                  placeholder={t("اكتب رأيك (اختياري)")}
+                  className="mt-2 w-full rounded-xl border border-[#0066FF]/30 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={submitSiteReview}
+                  className="mt-2 w-full rounded-xl bg-[#0066FF] py-2 text-xs font-black text-white"
+                >{t("ابعت تقييمك")}</button>
               </div>
             </form>
           )}
