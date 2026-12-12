@@ -3531,10 +3531,10 @@ function CartDrawer({
                   })}
                 {(paymentMethod === 'instapay' || paymentMethod === 'wallet') && (
                   <div className="space-y-2 rounded-xl border border-[#0066FF]/40 bg-[#0A192F]/70 p-3">
-                    <div className="flex items-start gap-2 rounded-xl border border-amber-400/60 bg-amber-400/10 p-3 text-[12px] font-bold leading-relaxed text-amber-200">
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-400/60 bg-amber-400/10 p-3 text-[12px] font-bold leading-relaxed text-white">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                       <div>
-                        <div className="font-black">{t("مهم قبل ما تكمل الطلب:")}</div>
+                        <div className="font-black text-amber-300">{t("مهم قبل ما تكمل الطلب:")}</div>
                         <div>{t("لازم ترفع")}<span className="underline">{t("صورة (سكرين شوت) التحويل")}</span>{t("وتكتب")}<span className="underline">{t("رقم الموبايل اللي حولت منه")}</span>{t("، الاتنين إجباريين. رقم عملية التحويل اختياري.")}</div>
                       </div>
                     </div>
@@ -6676,8 +6676,8 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
         </div>
 
         {(order.paymentMethod === 'instapay' || order.paymentMethod === 'wallet') && (
-          <div className="mb-4 rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 text-[11px] font-bold leading-6 text-amber-100">
-            <div className="font-black">{t("خطوة الدفع:")}</div>
+          <div className="mb-4 rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 text-[12px] font-bold leading-6 text-white">
+            <div className="mb-1 text-[11px] font-black text-amber-300">{t("خطوة الدفع:")}</div>
             <div>
               {order.paymentMethod === 'instapay'
                 ? t("حوّل {0} على إنستاباي للرقم أو العنوان: {1}", formatEGP(order.total), order.transferNumber || '')
