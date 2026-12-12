@@ -83,7 +83,7 @@ const INITIAL_STATE = {
     announcementConfigured: false,
     freeShippingMin: 1500,
     whatsappNumber: '201221855469',
-    storeAddress: 'جنزور - طريق المحطة، بجوار النادي الملكي',
+    storeAddress: 'جنزور - طريق المحطة بجوار النادي الملكي',
     facebookUrl: 'https://www.facebook.com/share/1CprhnrTwK/',
     instagramUrl: 'https://www.instagram.com/remontada.store22',
     tiktokUrl: 'https://www.tiktok.com/@remontada.store93',
@@ -991,6 +991,9 @@ export default function App() {
 
   const waDigits = getWhatsAppDigits(store.settings);
   const storeAddress = String(store.settings.storeAddress || INITIAL_STATE.settings.storeAddress || '').trim();
+  const storeMapUrl = storeAddress
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${storeAddress}، طرابلس، ليبيا`)}`
+    : '';
 
   // طلبات عدّى عليها يومين أو أكثر وماتسلمتش - تنبيه للإدارة
   const staleOrders = useMemo(() => store.orders.filter((o) =>
@@ -1516,6 +1519,8 @@ export default function App() {
         {activePage === 'support' && (
           <SupportView
             isLight={isLight}
+            storeAddress={storeAddress}
+            mapUrl={storeMapUrl}
             onGoTrack={() => setActivePage('track')}
             onGoShop={() => setActivePage('shop')}
           />
@@ -1603,6 +1608,11 @@ export default function App() {
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0066FF]" aria-hidden="true" />
                 <span dir="rtl">{storeAddress}</span>
               </div>
+            ) : null}
+            {storeMapUrl ? (
+              <a href={storeMapUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-[#0066FF]/40 px-3 py-1.5 text-[11px] font-black text-[#0066FF]">
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />{t("زورونا على الخريطة")}
+              </a>
             ) : null}
           </div>
           <div className="flex flex-col items-center gap-2.5 text-xs font-bold md:items-end">
@@ -4148,7 +4158,7 @@ const FAQ_ITEMS = [
   },
 ];
 
-function SupportView({ isLight, onGoTrack, onGoShop }) {
+function SupportView({ isLight, onGoTrack, onGoShop, storeAddress = '', mapUrl = '' }) {
   const [openIdx, setOpenIdx] = useState(0);
   return (
     <div className="mx-auto max-w-3xl space-y-10 px-4 py-10">
@@ -4156,6 +4166,18 @@ function SupportView({ isLight, onGoTrack, onGoShop }) {
         <span className="text-xs font-extrabold text-[#0066FF]">{t("مساعدة ودعم")}</span>
         <h1 style={{ fontFamily: "'Chakra Petch', 'Cairo', sans-serif" }} className="mt-1 text-3xl font-black">{t("الأسئلة الشائعة والسياسات")}</h1>
       </div>
+
+      {mapUrl ? (
+        <section className={`rounded-2xl border border-[#0066FF]/30 p-4 ${isLight ? 'bg-white' : 'bg-[#0A192F]/70'}`}>
+          <div className="flex items-center gap-2 text-sm font-black">
+            <MapPin className="h-4 w-4 text-[#0066FF]" aria-hidden="true" />{t("مكان المحل")}
+          </div>
+          <div className={`mt-1 text-xs font-bold leading-6 ${isLight ? 'text-[#3B5278]' : 'text-[#A0AEC0]'}`}>{storeAddress}</div>
+          <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[#0066FF] px-3 py-2 text-[11px] font-black text-white">
+            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />{t("زورونا على الخريطة")}
+          </a>
+        </section>
+      ) : null}
 
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-lg font-black">
