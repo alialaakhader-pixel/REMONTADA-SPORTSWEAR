@@ -2872,7 +2872,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                       activeImg === i ? 'border-[#0066FF]' : 'border-transparent opacity-60'
                     }`}
                   >
-                    <img loading="lazy" decoding="async" src={img} alt="" className="h-full w-full object-cover" />
+                    <img loading="lazy" decoding="async" src={img} alt="" className="h-full w-full bg-white object-contain" />
                   </button>
                 ))}
               </div>
