@@ -384,6 +384,15 @@ html.store-light [class*="bg-amber-400/"] { background-color: #FFF7E6 !important
 html.store-light [class*="border-amber-400/"] { border-color: #E3B04B !important; }
 html.store-light [class~="text-red-200"] { color: #B42318 !important; }
 html.store-light [class*="text-[#7A8CA6]"] { color: #46566E !important; }
+/* أزرار ملونة غامقة: النص يفضل أبيض عليها في الوضع الفاتح */
+html.store-light [class~="bg-emerald-500"],
+html.store-light [class~="bg-red-600"],
+html.store-light [class~="bg-emerald-600"],
+html.store-light [class~="bg-green-600"] { color: #FFFFFF !important; }
+html.store-light [class~="bg-emerald-500"] [class~="text-white"],
+html.store-light [class~="bg-red-600"] [class~="text-white"],
+html.store-light [class~="bg-emerald-600"] [class~="text-white"],
+html.store-light [class~="bg-green-600"] [class~="text-white"] { color: #FFFFFF !important; }
 
 /* نص فوق صورة (هيرو، كروت أقسام، بانرات): يفضل أبيض عشان يبان على الصورة */
 html.store-light :is(div,section,a,button,article):has(> img) [class*="text-white"] { color: #FFFFFF !important; }
