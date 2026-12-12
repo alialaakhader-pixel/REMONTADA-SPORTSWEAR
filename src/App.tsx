@@ -1766,7 +1766,7 @@ function HomeView({
           </picture>
         </div>
         <div className="absolute inset-0 -z-10 hidden bg-gradient-to-l from-[#061026]/80 via-[#061026]/40 to-transparent md:block" />
-        <div className="mx-auto flex max-w-7xl items-center px-5 py-7 md:absolute md:inset-0 md:min-h-[470px] md:py-14 lg:min-h-[520px]">
+        <div className="mx-auto hidden max-w-7xl items-center px-5 py-7 md:absolute md:inset-0 md:flex md:min-h-[470px] md:py-14 lg:min-h-[520px]">
           <div key={heroIndex} className="rm-fade max-w-2xl text-white">
             <div className={`mb-4 inline-flex items-center gap-2 rounded-full border border-[#1687ff]/50 bg-[#061026]/65 px-4 py-2 text-xs font-black tracking-wider text-sky-300 backdrop-blur ${activeSlide.title ? '' : 'md:hidden'}`}>
               <Sparkles className="h-4 w-4" /> REMONTADA SPORTSWEAR
