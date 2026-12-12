@@ -91,6 +91,8 @@ const INITIAL_STATE = {
     cardEnabled: false,
     walletEnabled: false,
     walletNumber: '01151013904',
+    instapayEnabled: true,
+    instapayHandle: '',
     metaPixelId: '',
     gaMeasurementId: '',
     namePrintingFee: 70,
@@ -160,7 +162,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
     ...INITIAL_STATE,
     ...source,
     theme: source.theme === 'light' ? 'light' : 'dark',
-    settings: { ...INITIAL_STATE.settings, ...sourceSettings, ...(sourceSettings.announcementConfigured ? {} : { announcementText: INITIAL_STATE.settings.announcementText, announcementActive: true }), freeShippingMin: Number.isFinite(Number(sourceSettings.freeShippingMin)) ? Number(sourceSettings.freeShippingMin) : 1500, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber, whatsappNumber: String(sourceSettings.whatsappNumber || '').replace(/[^0-9]/g, '') || INITIAL_STATE.settings.whatsappNumber, namePrintingFee: Number(sourceSettings.namePrintingFee) > 0 ? Number(sourceSettings.namePrintingFee) : INITIAL_STATE.settings.namePrintingFee },
+    settings: { ...INITIAL_STATE.settings, ...sourceSettings, ...(sourceSettings.announcementConfigured ? {} : { announcementText: INITIAL_STATE.settings.announcementText, announcementActive: true }), freeShippingMin: Number.isFinite(Number(sourceSettings.freeShippingMin)) ? Number(sourceSettings.freeShippingMin) : 1500, walletEnabled: sourceSettings.walletConfigured ? !!sourceSettings.walletEnabled : true, walletNumber: sourceSettings.walletNumber || INITIAL_STATE.settings.walletNumber, instapayEnabled: sourceSettings.instapayEnabled !== false, instapayHandle: String(sourceSettings.instapayHandle || ''), whatsappNumber: String(sourceSettings.whatsappNumber || '').replace(/[^0-9]/g, '') || INITIAL_STATE.settings.whatsappNumber, namePrintingFee: Number(sourceSettings.namePrintingFee) > 0 ? Number(sourceSettings.namePrintingFee) : INITIAL_STATE.settings.namePrintingFee },
     sports: objectArray(source.sports).length
       ? objectArray(source.sports).map((item) => ({ ...item, id: String(item.id ?? ''), name: String(item.name ?? '') }))
       : INITIAL_STATE.sports,
@@ -3163,6 +3165,7 @@ function CartDrawer({
   }, []);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [paymentRef, setPaymentRef] = useState('');
+  const [walletProvider, setWalletProvider] = useState('Vodafone Cash');
   const [paymentProof, setPaymentProof] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
   const [printOptions, setPrintOptions] = useState({});
@@ -3231,7 +3234,8 @@ function CartDrawer({
       fail(t("اكتب رقم موبايل صحيح — أرقام إنجليزي فقط، من غير مسافات"));
       return;
     }
-    if (paymentMethod === 'wallet') {
+    const isTransfer = paymentMethod === 'instapay' || paymentMethod === 'wallet';
+    if (isTransfer) {
       if (!/^01[0-9]{9}$/.test(payerPhone.trim())) { fail(t("اكتب رقم الموبايل اللي حولت منه (11 رقم)")); return; }
       if (!paymentProof) { fail(t("ارفع صورة (سكرين شوت) التحويل")); return; }
     }
@@ -3257,10 +3261,13 @@ function CartDrawer({
       address: address.trim(),
       location: pin ? { lat: pin.lat, lng: pin.lng } : null,
       paymentMethod,
-      paymentRef: paymentMethod === 'wallet' ? paymentRef.trim() : '',
-      payerPhone: paymentMethod === 'wallet' ? payerPhone.trim() : '',
-      paymentProof: paymentMethod === 'wallet' ? paymentProof : '',
-      paymentStatus: paymentMethod === 'wallet' ? 'بانتظار التأكيد' : '',
+      paymentMethodLabel: paymentMethod === 'instapay' ? 'إنستاباي (InstaPay)' : paymentMethod === 'wallet' ? `كاش من محفظة ${walletProvider}` : paymentMethod === 'cod' ? 'الدفع عند الاستلام (COD)' : paymentMethod === 'card' ? 'بطاقة بنكية' : paymentMethod,
+      walletProvider: paymentMethod === 'wallet' ? walletProvider : '',
+      transferNumber: paymentMethod === 'instapay' ? String(store.settings.instapayHandle || '').trim() || store.settings.walletNumber : paymentMethod === 'wallet' ? store.settings.walletNumber : '',
+      paymentRef: isTransfer ? paymentRef.trim() : '',
+      payerPhone: isTransfer ? payerPhone.trim() : '',
+      paymentProof: isTransfer ? paymentProof : '',
+      paymentStatus: isTransfer ? 'بانتظار التأكيد' : '',
       assignedAgentId: '',
       assignedAgentName: '',
       cashCollected: false,
@@ -3487,7 +3494,8 @@ function CartDrawer({
                 {[
                   store.settings.codEnabled && { id: 'cod', label: t("الدفع عند الاستلام (COD)"), icon: Banknote },
                   store.settings.cardEnabled && { id: 'card', label: t("بطاقة بنكية (Paymob / Visa / Meeza)"), icon: CreditCard },
-                  store.settings.walletEnabled && { id: 'wallet', label: t("إنستاباي / محفظة اتصالات كاش (تحويل)"), icon: Wallet },
+                  store.settings.instapayEnabled !== false && { id: 'instapay', label: t("إنستاباي (InstaPay)"), icon: Wallet },
+                  store.settings.walletEnabled && { id: 'wallet', label: t("كاش من أي محفظة (فودافون كاش / أورنج كاش / اتصالات كاش / WE Pay)"), icon: Wallet },
                 ]
                   .filter(Boolean)
                   .map((m) => {
@@ -3511,7 +3519,7 @@ function CartDrawer({
                       </label>
                     );
                   })}
-                {paymentMethod === 'wallet' && (
+                {(paymentMethod === 'instapay' || paymentMethod === 'wallet') && (
                   <div className="space-y-2 rounded-xl border border-[#0066FF]/40 bg-[#0A192F]/70 p-3">
                     <div className="flex items-start gap-2 rounded-xl border border-amber-400/60 bg-amber-400/10 p-3 text-[12px] font-bold leading-relaxed text-amber-200">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -3520,8 +3528,25 @@ function CartDrawer({
                         <div>{t("لازم ترفع")}<span className="underline">{t("صورة (سكرين شوت) التحويل")}</span>{t("وتكتب")}<span className="underline">{t("رقم الموبايل اللي حولت منه")}</span>{t("، الاتنين إجباريين. رقم عملية التحويل اختياري.")}</div>
                       </div>
                     </div>
-                    <div className="font-bold">{t("حوّل المبلغ (")}{formatEGP(grandTotal)}{t(") على إنستاباي أو محفظة اتصالات كاش للرقم:")}</div>
-                    <div dir="ltr" className="text-base font-black text-[#0066FF]">{store.settings.walletNumber}</div>
+                    {paymentMethod === 'instapay' ? (
+                      <>
+                        <div className="font-bold">{t("حوّل المبلغ (")}{formatEGP(grandTotal)}{t(") على إنستاباي للرقم أو العنوان:")}</div>
+                        <div dir="ltr" className="text-base font-black text-[#0066FF]">{String(store.settings.instapayHandle || '').trim() || store.settings.walletNumber}</div>
+                        <p className="text-[10px] text-[#A0AEC0]">{t("من تطبيق البنك أو المحفظة اختار «إنستاباي» وحوّل على الرقم أو العنوان اللي فوق.")}</p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-bold">{t("حوّل المبلغ (")}{formatEGP(grandTotal)}{t(") كاش من محفظتك للرقم:")}</div>
+                        <div dir="ltr" className="text-base font-black text-[#0066FF]">{store.settings.walletNumber}</div>
+                        <div className="text-[11px] font-bold">{t("من أي محفظة: اختار محفظتك")}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {['Vodafone Cash', 'Orange Cash', 'Etisalat Cash', 'WE Pay'].map((w) => (
+                            <button key={w} type="button" onClick={() => setWalletProvider(w)} className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${walletProvider === w ? 'border-[#0066FF] bg-[#0066FF]/25 text-white' : 'border-[#0066FF]/30 text-[#A0AEC0]'}`}>{w}</button>
+                          ))}
+                        </div>
+                        <p className="text-[10px] text-[#A0AEC0]">{t("من تطبيق المحفظة: تحويل على الرقم اللي فوق، وبعدها ارفع صورة التأكيد.")}</p>
+                      </>
+                    )}
                     <input type="tel" dir="ltr" required value={payerPhone} onChange={(e) => setPayerPhone(e.target.value)} placeholder={t("رقم الموبايل اللي حولت منه *")} className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
                     <input type="text" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder={t("رقم عملية التحويل (اختياري)")} className="w-full rounded-xl border border-[#0066FF]/35 bg-[#0A192F] px-3 py-2 text-xs text-white outline-none" />
                     <label className="block text-[11px] text-[#A0AEC0]">{t("ارفع صورة (سكرين شوت) التحويل *:")} <input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setPaymentProof(await compressImageFile(f, 800, 0.6)); notify(t("تم رفع صورة التحويل")); } catch { notify(t("تعذر قراءة الصورة")); } }} className="mt-1 block w-full text-[11px]" />
@@ -4071,7 +4096,7 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
               <span>{t("الإجمالي:")}</span>
               <span className="text-[#0066FF]">{formatEGP(result.total)}</span>
             </div>
-            {result.paymentMethod && <div className="text-[11px] text-[#A0AEC0]">{t("طريقة الدفع:")} {result.paymentMethod}</div>}
+            {result.paymentMethod && <div className="text-[11px] text-[#A0AEC0]">{t("طريقة الدفع:")} {result.paymentMethodLabel || result.paymentMethod}</div>}
           </div>
 
           <div className="flex flex-wrap gap-3">
@@ -5983,9 +6008,10 @@ function AdminOrdersList({ store, setStore, isLight, onViewReceipt, notify }) {
                 <div className="text-[11px] text-[#A0AEC0]">
                   {placeLabel(ord.governorate, ord.city)}  {t("| الإجمالي:")} {formatEGP(ord.total)}  {t("(شامل شحن")} {formatEGP(ord.shippingFee)}{t(") | التحصيل:")} {ord.cashCollected ? t("تم أخذ المال ✓") : t("لم يُحصّل بعد")}
                 </div>
-                {ord.paymentMethod === 'wallet' && (
+                {(ord.paymentMethod === 'wallet' || ord.paymentMethod === 'instapay') && (
                   <div className="mt-1 space-y-1 rounded-xl border border-[#0066FF]/30 p-2 text-[11px]">
-                    <div className="font-black">{t("دفع بتحويل — الحالة:")} {ord.paymentStatus === 'تم التأكيد' ? t("تم التأكيد ✓") : 'بانتظار التأكيد'}</div>
+                    <div className="font-black">{ord.paymentMethodLabel || (ord.paymentMethod === 'instapay' ? t("إنستاباي (InstaPay)") : t("كاش من محفظة"))}{ord.walletProvider ? ` — ${ord.walletProvider}` : ''} {t("— الحالة:")} {ord.paymentStatus === 'تم التأكيد' ? t("تم التأكيد ✓") : 'بانتظار التأكيد'}</div>
+                    {ord.transferNumber && <div>{t("اتحوّل على:")} <span dir="ltr" className="font-bold">{ord.transferNumber}</span></div>}
                     {ord.payerPhone && <div>{t("رقم المُحوِّل:")} <span dir="ltr" className="font-bold">{ord.payerPhone}</span></div>}
                     {ord.paymentRef && <div>{t("رقم العملية:")} <span dir="ltr" className="font-bold">{ord.paymentRef}</span></div>}
                     {ord.paymentProof && <a href={ord.paymentProof} target="_blank" rel="noreferrer"><img src={ord.paymentProof} alt={t("صورة التحويل")} className="h-20 rounded-lg border border-[#0066FF]/40" /></a>}
@@ -6477,8 +6503,16 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
             <span>{t("الدفع عند الاستلام (COD)")}</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold">
+            <input type="checkbox" checked={store.settings.instapayEnabled !== false} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, instapayEnabled: e.target.checked } }))} className="accent-[#0066FF]" />
+            <span>{t("إنستاباي (InstaPay)")}</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <span>{t("عنوان/رقم إنستاباي:")}</span>
+            <input type="text" dir="ltr" value={store.settings.instapayHandle || ''} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, instapayHandle: e.target.value } }))} placeholder="name@instapay" className={`w-44 rounded-xl border border-[#0066FF]/35 px-3 py-1.5 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`} />
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold">
             <input type="checkbox" checked={!!store.settings.walletEnabled} onChange={(e) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, walletEnabled: e.target.checked, walletConfigured: true } }))} className="accent-[#0066FF]" />
-            <span>{t("إنستاباي / محفظة اتصالات كاش")}</span>
+            <span>{t("كاش من أي محفظة")}</span>
           </label>
           <label className="flex items-center gap-2 text-xs font-bold">
             <span>{t("رقم التحويل:")}</span>
@@ -6618,6 +6652,18 @@ function OrderReceiptModal({ order, onClose, showTrackHint = false, waDigits = '
             </span>
           </div>
         </div>
+
+        {(order.paymentMethod === 'instapay' || order.paymentMethod === 'wallet') && (
+          <div className="mb-4 rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 text-[11px] font-bold leading-6 text-amber-100">
+            <div className="font-black">{t("خطوة الدفع:")}</div>
+            <div>
+              {order.paymentMethod === 'instapay'
+                ? t("حوّل {0} على إنستاباي للرقم أو العنوان: {1}", formatEGP(order.total), order.transferNumber || '')
+                : t("حوّل {0} كاش من محفظتك ({1}) للرقم: {2}", formatEGP(order.total), order.walletProvider || '', order.transferNumber || '')}
+            </div>
+            <div>{t("لو لسه ما حوّلتش، حوّل وابعت صورة التأكيد على واتساب المتجر.")}</div>
+          </div>
+        )}
 
         <div className="flex justify-end gap-2">
           <button

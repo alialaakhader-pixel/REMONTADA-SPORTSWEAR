@@ -712,3 +712,23 @@ export const EN: Record<string, string> = {
   "بالترتيب (تلقائي)": "By position (automatic)",
   "إلغاء الربط": "Clear assignment",
 };
+
+// Payment methods (InstaPay + cash from any wallet) — added with the checkout update.
+Object.assign(EN, {
+  "إنستاباي (InstaPay)": "InstaPay",
+  "كاش من أي محفظة (فودافون كاش / أورنج كاش / اتصالات كاش / WE Pay)": "Cash from any wallet (Vodafone Cash / Orange Cash / Etisalat Cash / WE Pay)",
+  "على إنستاباي للرقم أو العنوان:": " by InstaPay to this number or address:",
+  "من تطبيق البنك أو المحفظة اختار «إنستاباي» وحوّل على الرقم أو العنوان اللي فوق.": "In your bank or wallet app pick InstaPay and send to the number or address above.",
+  "كاش من محفظتك للرقم:": " cash from your wallet to:",
+  "من أي محفظة: اختار محفظتك": "Any wallet: pick yours",
+  "من تطبيق المحفظة: تحويل على الرقم اللي فوق، وبعدها ارفع صورة التأكيد.": "In your wallet app, transfer to the number above, then upload the confirmation screenshot.",
+  "اتحوّل على:": "Sent to:",
+  "— الحالة:": "— status:",
+  "كاش من محفظة": "Cash from wallet",
+  "عنوان/رقم إنستاباي:": "InstaPay address/number:",
+  "كاش من أي محفظة": "Cash from any wallet",
+  "خطوة الدفع:": "Payment step:",
+  "حوّل {0} على إنستاباي للرقم أو العنوان: {1}": "Send {0} by InstaPay to this number or address: {1}",
+  "حوّل {0} كاش من محفظتك ({1}) للرقم: {2}": "Send {0} cash from your wallet ({1}) to: {2}",
+  "لو لسه ما حوّلتش، حوّل وابعت صورة التأكيد على واتساب المتجر.": "If you have not sent it yet, transfer and send the confirmation screenshot to the store's WhatsApp.",
+});
