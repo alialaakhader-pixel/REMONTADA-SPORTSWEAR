@@ -2868,7 +2868,7 @@ function ProductDetailModal({ product, store, onClose, onAddToCart, onRequestNam
                       if (owner) pickColor(owner.name);
                       else setActiveImg(i);
                     }}
-                    className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${
+                    className={`h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 ${
                       activeImg === i ? 'border-[#0066FF]' : 'border-transparent opacity-60'
                     }`}
                   >
