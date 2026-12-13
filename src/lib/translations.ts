@@ -732,3 +732,9 @@ Object.assign(EN, {
   "حوّل {0} كاش من محفظتك ({1}) للرقم: {2}": "Send {0} cash from your wallet ({1}) to: {2}",
   "لو لسه ما حوّلتش، حوّل وابعت صورة التأكيد على واتساب المتجر.": "If you have not sent it yet, transfer and send the confirmation screenshot to the store's WhatsApp.",
 });
+
+Object.assign(EN, {
+  "حالة الدفع:": "Payment status:",
+  "بانتظار تأكيد التحويل": "Waiting for transfer confirmation",
+  "لو لسه ما حوّلتش، حوّل على:": "If you have not transferred yet, send to:",
+});
