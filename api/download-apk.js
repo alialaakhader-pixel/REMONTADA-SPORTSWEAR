@@ -4,7 +4,7 @@
 const REPO = 'alialaakhader-pixel/REMONTADA-SPORTSWEAR';
 const APK_ASSET = 'REMONTADA-POS-Android.apk';
 // رابط ثابت كخطة بديلة لو GitHub API مش متاح أو عدّى حد الطلبات.
-const FALLBACK_APK_URL = `https://github.com/${REPO}/releases/download/pos-android-v1.0.98/${APK_ASSET}`;
+const FALLBACK_APK_URL = `https://github.com/${REPO}/releases/download/pos-android-v1.0.99/${APK_ASSET}`;
 
 // بنجيب أحدث إصدار pos-android-v* من GitHub، ولو فشل أي حاجة بنرجع للرابط الثابت.
 async function resolveApkUrl() {
