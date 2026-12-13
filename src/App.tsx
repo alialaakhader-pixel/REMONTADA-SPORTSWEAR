@@ -4106,15 +4106,10 @@ function TrackOrderView({ isLight, onBuyAgain, onGoShop }) {
               <span>{t("الإجمالي:")}</span>
               <span className="text-[#0066FF]">{formatEGP(result.total)}</span>
             </div>
-            {result.paymentMethod && <div className="text-[11px] text-[#A0AEC0]">{t("طريقة الدفع:")} {result.paymentMethodLabel || result.paymentMethod}</div>}
-            {result.paymentStatus && (
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-[#A0AEC0]">{t("حالة الدفع:")}</span>
-                <span className={`rounded-lg px-2 py-0.5 font-black ${result.paymentStatus === 'تم التأكيد' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-400/15 text-amber-300'}`}>{result.paymentStatus === 'تم التأكيد' ? t("تم التأكيد ✓") : t("بانتظار تأكيد التحويل")}</span>
+            {result.paymentMethod && (
+              <div className="text-[11px] text-[#A0AEC0]">
+                {t("طريقة الدفع:")} <span className="font-bold">{result.paymentMethodLabel || ({ instapay: t("إنستاباي (InstaPay)"), wallet: t("كاش من أي محفظة"), cod: t("الدفع عند الاستلام (COD)"), card: t("بطاقة بنكية") }[result.paymentMethod] || result.paymentMethod)}</span>
               </div>
-            )}
-            {result.paymentStatus && result.paymentStatus !== 'تم التأكيد' && result.transferNumber && (
-              <div className="text-[11px] text-[#A0AEC0]">{t("لو لسه ما حوّلتش، حوّل على:")} <span dir="ltr" className="font-black text-[#0066FF]">{result.transferNumber}</span></div>
             )}
           </div>
 
