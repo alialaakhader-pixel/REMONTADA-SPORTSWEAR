@@ -900,6 +900,26 @@ function App() {
     }catch(err:any){setMessage(err.message||'تعذر فتح واتساب');}
   }
 
+  // زرار واتساب PDF: بيعمل ملف الفاتورة وبعدين يفتح مشاركة الملف نفسه (واتساب أول القايمة)
+  async function whatsappReceiptPdf(r:any){
+    if(!r)return;
+    if(!isNative()){
+      // ويندوز والمتصفح: مفيش طريقة تربط ملف بمحادثة واتساب من البرنامج، فبنحفظ الـPDF وبنفتح رسالة الواتساب بالنص
+      await saveReceiptPdf(r);
+      await whatsappReceipt(r);
+      return;
+    }
+    try{
+      const c=receiptCanvasJpeg(r);const bytes=jpegToPdfBytes(c.data,c.W,c.H);const name='فاتورة-'+r.receiptNumber+'.pdf';
+      let b64='';for(let i=0;i<bytes.length;i+=0x8000)b64+=String.fromCharCode(...bytes.subarray(i,i+0x8000));b64=btoa(b64);
+      const fs=await import(/* @vite-ignore */ '@capacitor/filesystem');
+      const res=await fs.Filesystem.writeFile({path:name,data:b64,directory:fs.Directory.Cache,recursive:true});
+      const sh=await import(/* @vite-ignore */ '@capacitor/share');
+      await sh.Share.share({title:name,text:'فاتورة '+r.receiptNumber,dialogTitle:'ابعت الفاتورة PDF على واتساب',url:res.uri});
+      setMessage('اختار واتساب من القايمة وهتتبعت الفاتورة PDF.');
+    }catch(err:any){setMessage(err.message||'تعذر إرسال الفاتورة PDF');}
+  }
+
   async function exportTextFile(filename,content,mime) {
     if(isNative()) {
       try {
@@ -1569,7 +1589,7 @@ function App() {
           {(cartDiscount>0||cartItemDisc>0)&&<div className="total-sub"><span>قبل الخصم: {money(cartTotal)}{cartItemDisc>0?' — خصم أصناف: -'+money(cartItemDisc):''}{cartDiscount>0?' — خصم الفاتورة: -'+money(cartDiscount):''}</span></div>}
           <button className="primary wide" disabled={!cart.length||busy} onClick={completeSale}>{busy?'جارٍ الحفظ...':'تأكيد البيع وحفظ الفاتورة'}</button>
           {lastReceipt&&<button className="ghost wide" onClick={()=>printReceiptFlow(lastReceipt)}><Printer size={16}/> طباعة آخر فاتورة ({lastReceipt.receiptNumber})</button>}
-          {lastReceipt&&<div className="inv-actions"><button className="ghost" onClick={()=>saveReceiptPdf(lastReceipt)}>PDF</button><button className="ghost" onClick={()=>whatsappReceipt(lastReceipt)}>واتساب</button></div>}
+          {lastReceipt&&<div className="inv-actions"><button className="ghost" onClick={()=>saveReceiptPdf(lastReceipt)}>PDF</button><button className="ghost" onClick={()=>whatsappReceiptPdf(lastReceipt)}>واتساب PDF</button><button className="ghost" onClick={()=>whatsappReceipt(lastReceipt)}>واتساب نص</button></div>}
         </div>
       </aside>
     </div>:tab==='stock'?<section className="stock-page"><div className="section-head"><div><h2>إدارة المنتجات والجرد</h2><p>إضافة وتعديل المنتجات والأسعار والجرد محليًا</p></div><button className="primary" onClick={()=>openProductEditor()}><Plus size={16}/> إضافة منتج</button></div>
@@ -1807,7 +1827,7 @@ function App() {
       </div>
       {(invFrom||invTo)?<p className="inv-summary">{invFrom&&invTo?(invFrom===invTo?'فواتير يوم '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}):'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})+' إلى '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})):invFrom?'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'}):'فواتير لحد '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})} — {invRows.length} فاتورة — إجمالي {money(invRows.reduce((n,x)=>n+Number(x.total||0),0))}</p>:null}
       {invRows.map(x=><div className="inv-card" key={x.sale_id}><div className="inv-head"><b>{x.receipt_number}</b><span>{new Date(x.created_at).toLocaleString('ar-EG')}</span><span>{x.customer_name||'—'}{x.customer_phone?' · '+x.customer_phone:''}</span><span>{PAYMENT_LABELS[x.payment_method]||x.payment_method}</span><strong>{money(x.total)}</strong></div>
-        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
+        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceiptPdf(saleToReceipt(x))}>واتساب PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب نص</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
         {openInv===x.sale_id&&<div className="inv-items">
           <div className="inv-table">
             <div className="inv-table-head"><span>#</span><span>الصنف</span><span>الكمية</span><span>السعر</span><span>خصم الصنف</span><span>الإجمالي</span><span>تحكم</span></div>
