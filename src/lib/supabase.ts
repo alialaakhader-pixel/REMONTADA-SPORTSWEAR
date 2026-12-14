@@ -439,6 +439,7 @@ export async function saveStoreState(store, session) {
     sports: store.sports,
     categories: store.categories,
     governorates: store.governorates,
+    banners: store.banners || [],
     products: store.products,
     promotions: store.promotions,
     coupons: store.coupons,
@@ -463,9 +464,23 @@ export async function saveStoreState(store, session) {
     },
     session.access_token
   );
-  let saved = await write(publicState, storeRowVersion);
-  if (!Array.isArray(saved) || saved.length === 0) {
-    // حد تاني (الكاشير مثلاً) حفظ بعد ما فتحت الصفحة — نقرا أحدث نسخة ونحط تعديلاتك إنت فوقها
+  // لو مفيش أي تغيير حقيقي عن آخر نسخة محفوظة، مفيش داعي نكتب على قاعدة البيانات.
+  // الكتابة الزايدة كانت بتخلي حفظين يتصادموا من غير سبب وتطلع رسالة خطأ للادمن.
+  try {
+    if (storeLoadedSnapshot && JSON.stringify(storeLoadedSnapshot) === JSON.stringify(publicState)) {
+      return { merged: false, skipped: true };
+    }
+  } catch { /* لو المقارنة فشلت لأي سبب، نكمل ونحفظ عادي */ }
+  let stateToWrite = publicState;
+  let version = storeRowVersion;
+  let saved = [];
+  let merged = false;
+  // قفل تفاؤلي مع إعادة محاولة: لو حد تاني حفظ في نفس اللحظة، بنقرا أحدث نسخة
+  // ونحط تعديلاتك إنت فوقها ونحاول تاني — بدل ما نرمي خطأ من أول تعارض
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    saved = await write(stateToWrite, version);
+    if (Array.isArray(saved) && saved.length > 0) break;
+    // حد تاني (الكاشير مثلاً) حفظ بعد ما فتحت الصفحة
     const freshRows = await request(
       "/rest/v1/store_state?id=eq.1&select=public_state,updated_at",
       { method: "GET" },
@@ -475,18 +490,16 @@ export async function saveStoreState(store, session) {
     if (!fresh?.public_state) {
       throw new Error("تعذر قراءة أحدث نسخة من المتجر. اعمل تحديث للصفحة وحاول تاني.");
     }
-    const mergedState = { ...publicState, products: mergeProducts(storeLoadedSnapshot, publicState, fresh.public_state) };
-    saved = await write(mergedState, fresh.updated_at);
-    if (!Array.isArray(saved) || saved.length === 0) {
-      throw new Error("التعديل مااتحفظش: في حفظ تاني حصل في نفس اللحظة. اعمل تحديث للصفحة وحاول تاني.");
-    }
-    storeLoadedSnapshot = JSON.parse(JSON.stringify(mergedState));
-    storeRowVersion = saved[0]?.updated_at || new Date().toISOString();
-    return { merged: true };
+    stateToWrite = { ...publicState, products: mergeProducts(storeLoadedSnapshot, publicState, fresh.public_state) };
+    version = fresh.updated_at;
+    merged = true;
   }
-  storeLoadedSnapshot = JSON.parse(JSON.stringify(publicState));
+  if (!Array.isArray(saved) || saved.length === 0) {
+    throw new Error("التعديل مااتحفظش: في حفظ تاني حصل في نفس اللحظة. اعمل تحديث للصفحة وحاول تاني.");
+  }
+  storeLoadedSnapshot = JSON.parse(JSON.stringify(stateToWrite));
   storeRowVersion = saved[0]?.updated_at || new Date().toISOString();
-  return { merged: false };
+  return { merged };
 }
 
 export async function releaseOnlineInventory(orderId) {

@@ -181,6 +181,7 @@ function normalizeStoreState(candidate, includePrivate = false) {
       title: String(b.title ?? ''),
       subtitle: String(b.subtitle ?? ''),
       image: String(b.image || ''),
+      imageMobile: String(b.imageMobile || ''),
       cta: String(b.cta || t("تسوق الآن")),
       titleEn: String(b.titleEn ?? ''),
       subtitleEn: String(b.subtitleEn ?? ''),
@@ -2165,7 +2166,7 @@ function ProductCard({
 
 function AdminBannersManager({ store, setStore, isLight, notify }) {
   const banners = Array.isArray(store.banners) ? store.banners : [];
-  const emptyDraft = { id: '', title: '', subtitle: '', titleEn: '', subtitleEn: '', ctaEn: '', image: '', cta: t("تسوق الآن"), category: 'all' };
+  const emptyDraft = { id: '', title: '', subtitle: '', titleEn: '', subtitleEn: '', ctaEn: '', image: '', imageMobile: '', cta: t("تسوق الآن"), category: 'all' };
   const [draft, setDraft] = useState(emptyDraft);
   const setBanners = (next) => setStore((prev) => ({ ...prev, banners: next }));
   const card = `rounded-2xl border p-4 ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0A192F]/60'}`;
@@ -2217,11 +2218,29 @@ function AdminBannersManager({ store, setStore, isLight, notify }) {
               <input type="file" accept="image/*" onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                try { setDraft((d) => ({ ...d, image: '' })); const url = await compressAndUploadImage(f, 1400, 0.82, 'banners'); setDraft((d) => ({ ...d, image: url })); notify(t("تم رفع صورة البانر")); } catch { notify(t("تعذر قراءة الصورة")); }
+                try { setDraft((d) => ({ ...d, image: '', imageMobile: '' })); const url = await compressAndUploadImage(f, 1400, 0.82, 'banners'); setDraft((d) => ({ ...d, image: url, imageMobile: '' })); notify(t("تم رفع صورة البانر")); } catch { notify(t("تعذر قراءة الصورة")); }
               }} className="hidden" />
             </label>
             {draft.image && (
               <button type="button" onClick={() => setDraft((d) => ({ ...d, image: '' }))} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#A0AEC0]">{t("حذف الصورة")}</button>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-white/10 pt-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-black text-[#0066FF]">{t("صورة الموبايل (اختياري)")}</div>
+              <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{draft.imageMobile ? t("الموبايل بيعرض الصورة دي بدل صورة الديسكتوب") : t("سايبها فاضية = الموبايل بيعرض نفس الصورة")}</div>
+            </div>
+            {draft.imageMobile && <img src={draft.imageMobile} alt="" className="h-12 w-20 rounded-lg border border-[#0066FF]/30 object-cover" />}
+            <label className="cursor-pointer rounded-xl border border-[#0066FF]/50 px-3 py-2 text-[11px] font-black text-[#0066FF]">
+              {t("اختر صورة الموبايل")}
+              <input type="file" accept="image/*" onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try { const url = await compressAndUploadImage(f, 900, 0.82, 'banners'); setDraft((d) => ({ ...d, imageMobile: url })); notify(t("تم رفع صورة الموبايل")); } catch { notify(t("تعذر قراءة الصورة")); }
+              }} className="hidden" />
+            </label>
+            {draft.imageMobile && (
+              <button type="button" onClick={() => setDraft((d) => ({ ...d, imageMobile: '' }))} className="rounded-lg border border-[#0066FF]/40 px-3 py-2 text-[11px] font-black text-[#A0AEC0]">{t("حذف صورة الموبايل")}</button>
             )}
           </div>
         </div>
