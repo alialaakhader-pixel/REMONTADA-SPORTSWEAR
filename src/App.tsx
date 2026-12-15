@@ -1707,6 +1707,7 @@ function HomeView({
   const heroSlides = (store.banners && store.banners.length) ? store.banners : DEFAULT_HERO_BANNERS;
   const activeSlide = heroSlides[heroIndex] || heroSlides[0];
   const touchStartX = useRef(null);
+  const swipeMoved = useRef(false);
   useEffect(() => {
     if (heroSlides.length < 2) return;
     if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1721,7 +1722,17 @@ function HomeView({
     const dx = (e.changedTouches?.[0]?.clientX ?? touchStartX.current) - touchStartX.current;
     touchStartX.current = null;
     if (Math.abs(dx) < 45) return;
+    // بعد السحبة بنطنش الضغطة اللي بتيجي وراها، عشان السحب ميوديش على قسم غلط
+    swipeMoved.current = true;
+    window.setTimeout(() => { swipeMoved.current = false; }, 500);
     setHeroIndex((i) => (dx < 0 ? (i + 1) % heroSlides.length : (i + heroSlides.length - 1) % heroSlides.length));
+  };
+  // الضغط على صورة البانر نفسها يودي على القسم بتاعها — الأول كان الصورة الكبيرة مش بتعمل حاجة،
+  // وعلى الموبايل زر البانر بيكون مخفي فمكانش فيه أي طريقة يدخل من البانر
+  const onHeroClick = (e) => {
+    if (swipeMoved.current) return;
+    if (e.target && e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+    goCategory(activeSlide.category || 'all');
   };
   // كل صورة هنا مرتبطة مباشرة بالقسم الذي تصفه، دون صور جيم أو جري عشوائية.
   const categoryTiles = (store.categories || []).map((c) => ({
@@ -1771,7 +1782,7 @@ function HomeView({
       </section>
       )}
 
-      <section onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className="relative isolate overflow-hidden md:min-h-[470px] lg:min-h-[520px]">
+      <section onClick={onHeroClick} onTouchStart={(e) => { touchStartX.current = e.touches?.[0]?.clientX ?? null; }} onTouchEnd={onHeroTouchEnd} className="relative isolate cursor-pointer overflow-hidden md:min-h-[470px] lg:min-h-[520px]">
         <div className="relative aspect-[4/3] w-full md:absolute md:inset-0 md:aspect-auto md:h-full">
           <picture key={activeSlide.image}>
             {activeSlide.imageMobile && <source media="(max-width: 767px)" srcSet={activeSlide.imageMobile} />}
