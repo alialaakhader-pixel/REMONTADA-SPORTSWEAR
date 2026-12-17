@@ -347,7 +347,7 @@ function App() {
   const [manageOpen,setManageOpen]=useState(false), [editingId,setEditingId]=useState('');
   const [productForm,setProductForm]=useState({title:'',modelCode:'',basePrice:'',categoryId:'tshirts',gender:'men',description:'',brand:'REMONTADA',variants:[],imageItems:[],mainIndex:0,supportsNamePrinting:false});
   const [adjust,setAdjust]=useState({productId:'',variantId:'',delta:'',note:'جرد فعلي'});
-  const [retQuery,setRetQuery]=useState(''),[retList,setRetList]=useState<any[]|null>(null);
+  const [retQuery,setRetQuery]=useState(''),[retList,setRetList]=useState<any[]|null>(null),[retListQuery,setRetListQuery]=useState('');
   const [retExtra,setRetExtra]=useState<any[]>([]);
   const [returnForm,setReturnForm]=useState({saleId:'',itemIndex:'0',quantity:'1',refund:'',reason:'استرجاع',restock:true,refund_method:'cash'});
   const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:'',paid_from:'drawer'});
@@ -1386,8 +1386,11 @@ function App() {
   }
   async function saveItemEdit(){
     if(!editItem)return;
-    const price=Number(editItem.price),disc=Number(editItem.discount||0);
+    const price=Number(editItem.price),disc=lineDiscOf(price,Number(editItem.qty||0),editItem.discount);
     if(!Number.isFinite(price)||price<0){setMessage('اكتب سعرًا صحيحًا للقطعة.');return;}
+    const rawDisc=String(editItem.discount??'').trim();
+    const numericDisc=parseFloat(rawDisc.replace('%','').replace(',','.'));
+    if(rawDisc&&!(numericDisc>=0)){setMessage('اكتب خصمًا صحيحًا: مبلغ زي 50 أو نسبة زي 10%.');return;}
     if(!Number.isFinite(disc)||disc<0){setMessage('اكتب خصمًا صحيحًا.');return;}
     if(disc>price*Number(editItem.qty)){setMessage('خصم الصنف أكبر من قيمته.');return;}
     setBusy(true);
@@ -1474,6 +1477,17 @@ function App() {
       return longPhoneTerms.every(t=>pk.includes(t)||ph.includes(t)||pk.endsWith(t));
     }).slice(0,100);
   },[retQuery,retPool]);
+  // بحث فوق جدول المرتجعات المسجلة: رقم الفاتورة، اسم العميل، رقم المرتجع، أو اسم الصنف
+  const retSaleOf=(r:any)=>(retPool as any[]).find((z:any)=>z.sale_id===r?.sale_id);
+  const retListRows=useMemo(()=>{
+    const terms=String(retListQuery||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if(!terms.length)return returns as any[];
+    return (returns as any[]).filter((r:any)=>{
+      const s:any=retSaleOf(r);
+      const hay=[s?.receipt_number,s?.customer_name,s?.customer_phone,r?.return_id,r?.product_title,r?.variant_label,r?.reason].map(v=>String(v||'').toLowerCase()).join(' ');
+      return terms.every(t=>hay.includes(t));
+    });
+  },[returns,retListQuery,retPool]);
   const invRange=useMemo(()=>{const start=invFrom?new Date(invFrom+'T00:00:00').toISOString():'';const end=invTo?new Date(new Date(invTo+'T00:00:00').getTime()+86400000).toISOString():'';return {start,end};},[invFrom,invTo]);
   // الفواتير من أي تاريخ: بتتجاب من قاعدة الجهاز مباشرة (مش بس آخر 400 يوم اللي في الذاكرة)
   useEffect(()=>{
@@ -1625,9 +1639,12 @@ function App() {
         <button className="primary wide" type="submit" disabled={busy}>{busy?'جارٍ تسجيل المرتجع...':'تسجيل المرتجع'}</button>
         </>:null}
       </form>
+      <div className="count-bar"><div className="search"><Search size={17}/><input value={retListQuery} onChange={e=>setRetListQuery(e.target.value)} placeholder="ابحث في المرتجعات: رقم الفاتورة، اسم العميل، أو رقم المرتجع"/></div>
+        <span className="queue-count">{retListQuery.trim()?('نتائج البحث: '+retListRows.length+' من '+(returns as any[]).length):('كل المرتجعات: '+(returns as any[]).length)}</span></div>
       <div className="stock-table"><div className="table-row table-head"><span>المرتجع</span><span>الفاتورة</span><span>الاسترداد</span><span>السبب</span></div>
-        {returns.map(r=><div className="table-row" key={r.return_id}><b>{r.product_title}</b><span>{r.variant_label} × {r.quantity}</span><strong>{money(r.refund_amount)}</strong><span>{r.reason||'بدون سبب'} <button type="button" className="ghost" onClick={()=>whatsappReturn(r)}>واتساب</button></span></div>)}
-        {!returns.length&&<div className="empty compact">لا توجد مرتجعات محفوظة.</div>}
+        {retListRows.map((r:any)=>{const s:any=retSaleOf(r);return <div className="table-row" key={r.return_id}><b>{r.product_title}<small className="model-code">{s?.receipt_number||'—'}</small></b><span>{r.variant_label} × {r.quantity}{s?.customer_name?' · '+s.customer_name:''}</span><strong>{money(r.refund_amount)}</strong><span>{r.reason||'بدون سبب'} <button type="button" className="ghost" onClick={()=>whatsappReturn(r)}>واتساب</button></span></div>;})}
+        {!(returns as any[]).length&&<div className="empty compact">لا توجد مرتجعات محفوظة.</div>}
+        {!!(returns as any[]).length&&!retListRows.length&&<div className="empty compact">مفيش مرتجعات بالبحث ده.</div>}
       </div>
     </section>:tab==='reports'?<section className="stock-page"><div className="section-head"><div><h2>المصروفات اليومية</h2><p>سجل مصروفات المحل اليومية محليًا وتزامنها مع التقارير المركزية</p></div></div>
       <form className="restock-form" onSubmit={recordExpense}>
@@ -1881,8 +1898,8 @@ function App() {
     {editItem?<div className="modal-backdrop"><div className="modal"><h3>تعديل صنف في الفاتورة</h3>
       <p className="muted">{editItem.title} — {editItem.label} · الكمية {editItem.qty}</p>
       <label>سعر القطعة (ج.م)<input type="number" min="0" step="0.01" value={editItem.price} onChange={e=>setEditItem(x=>({...x,price:e.target.value}))}/></label>
-      <label>خصم على الصنف (ج.م)<input type="number" min="0" step="0.01" value={editItem.discount} onChange={e=>setEditItem(x=>({...x,discount:e.target.value}))}/></label>
-      <p className="muted">إجمالي الصنف بعد التعديل: {money(Math.max(0,Number(editItem.price||0)*Number(editItem.qty||0)-Number(editItem.discount||0)))}</p>
+      <label>خصم على الصنف (ج.م أو نسبة %)<input dir="ltr" inputMode="decimal" value={editItem.discount} onChange={e=>setEditItem(x=>({...x,discount:e.target.value}))} placeholder="50 أو 10%"/></label>
+      <p className="muted">إجمالي الصنف بعد التعديل: {money(Math.max(0,Number(editItem.price||0)*Number(editItem.qty||0)-lineDiscOf(Number(editItem.price||0),Number(editItem.qty||0),editItem.discount)))}</p>
       <div className="modal-actions"><button className="ghost" onClick={()=>setEditItem(null)}>إلغاء</button><button className="primary" disabled={busy} onClick={saveItemEdit}>حفظ التعديل</button></div></div></div>:null}
     {editInv?<div className="modal-backdrop"><div className="modal"><h3>تعديل بيانات العميل</h3><label>الاسم<input value={editInv.name} onChange={e=>setEditInv(x=>({...x,name:e.target.value}))}/></label><label>الموبايل<input dir="ltr" value={editInv.phone} onChange={e=>setEditInv(x=>({...x,phone:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر المبالغ.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditInv(null)}>إلغاء</button><button className="primary" onClick={saveInvCustomer}>حفظ</button></div></div></div>:null}
     {editExp?<div className="modal-backdrop"><div className="modal"><h3>تعديل مصروف</h3><label>الاسم<input value={editExp.title} onChange={e=>setEditExp(x=>({...x,title:e.target.value}))}/></label><label>التصنيف<input value={editExp.category} onChange={e=>setEditExp(x=>({...x,category:e.target.value}))}/></label><label>ملاحظة<input value={editExp.note} onChange={e=>setEditExp(x=>({...x,note:e.target.value}))}/></label><p className="muted">التعديل محلي على هذا الجهاز ولا يغيّر القيمة.</p><div className="modal-actions"><button className="ghost" onClick={()=>setEditExp(null)}>إلغاء</button><button className="primary" onClick={saveExpenseEdit}>حفظ</button></div></div></div>:null}
