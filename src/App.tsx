@@ -9,7 +9,7 @@ import {
   CheckCircle2, Sun, Moon, User, Eye, Ruler, Star,
   Lock, KeyRound, Camera, CheckSquare, Copy, Download,
   AlertTriangle, Clock, Footprints, Shirt, UserCheck, FileUp,
-  RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu, MapPin
+  RotateCcw, PackageSearch, HelpCircle, MessageCircle, ZoomIn, BarChart2, Menu, MapPin, Pause, Play
 } from 'lucide-react';
 import { readAdminSession, signInAdmin, signOutAdmin, getCurrentAdmin, ensureFreshAdminSession, readCustomerSession, signInCustomerWithGoogle, signInCustomerWithPassword, signUpCustomerWithPassword, getCurrentCustomer, signOutCustomer, saveCustomerSession, loadStoreState, saveStoreState, changeAdminPassword, reserveOnlineInventory, releaseOnlineInventory, setInventoryVariantStock, ensureProductInventoryRows, uploadImageToStorage } from './lib/supabase';
 import { t, pick, getLang, dirAttr, useLang } from './lib/i18n';
@@ -1703,20 +1703,20 @@ function HomeView({
   bestsellerTitles,
 }) {
   const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   const visibleProducts = (store.products || []).filter((p) => p.isActive);
   const heroSlides = (store.banners && store.banners.length) ? store.banners : DEFAULT_HERO_BANNERS;
   const activeSlide = heroSlides[heroIndex] || heroSlides[0];
   const touchStartX = useRef(null);
   const swipeMoved = useRef(false);
   useEffect(() => {
-    if (heroSlides.length < 2) return;
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (heroPaused || heroSlides.length < 2) return;
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       setHeroIndex((i) => (i + 1) % heroSlides.length);
     }, 7000);
     return () => window.clearInterval(timer);
-  }, [heroSlides.length]);
+  }, [heroPaused, heroSlides.length]);
   const onHeroTouchEnd = (e) => {
     if (touchStartX.current == null) return;
     const dx = (e.changedTouches?.[0]?.clientX ?? touchStartX.current) - touchStartX.current;
@@ -1806,10 +1806,15 @@ function HomeView({
             </button>
           </div>
         </div>
-        <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-[#061026]/55 px-1.5 backdrop-blur-sm sm:bottom-4">
+        <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-slate-950/90 px-1.5 backdrop-blur-sm sm:bottom-4">
+          {heroSlides.length > 1 && (
+            <button type="button" aria-label={heroPaused ? pick('شغّل التبديل التلقائي للبانرات', 'Resume automatic slide rotation') : pick('وقّف التبديل التلقائي للبانرات', 'Pause automatic slide rotation')} onClick={() => setHeroPaused((paused) => !paused)} className="grid size-11 place-items-center rounded-full text-[#F8FAFC] hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white">
+              {heroPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+            </button>
+          )}
           {heroSlides.map((slide, index) => (
-            <button key={slide.title} aria-label={t("الشريحة {0}", index + 1)} onClick={() => setHeroIndex(index)} className="flex h-11 items-center px-1.5 md:h-9">
-              <span className={`block h-3 rounded-full transition-all md:h-2.5 ${heroIndex === index ? 'w-10 bg-sky-400 md:w-9' : 'w-3 bg-white/60 md:w-2.5'}`} />
+            <button key={slide.id} aria-label={t("الشريحة {0}", index + 1)} aria-current={heroIndex === index ? 'true' : undefined} onClick={() => setHeroIndex(index)} className="flex h-11 items-center px-1.5 md:h-9">
+              <span className={`block h-3 rounded-full transition-all md:h-2.5 ${heroIndex === index ? 'w-10 bg-[#0066FF] md:w-9' : 'w-3 bg-white/60 md:w-2.5'}`} />
             </button>
           ))}
         </div>
