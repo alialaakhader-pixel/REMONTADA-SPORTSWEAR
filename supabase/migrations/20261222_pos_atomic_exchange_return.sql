@@ -32,6 +32,11 @@ create policy "admin pos exchanges access" on public.pos_exchanges
 grant select, insert, update, delete on public.pos_exchanges to authenticated;
 create index if not exists pos_exchanges_date_idx on public.pos_exchanges(business_date desc);
 
+-- طرق الفرق المسموحة: نفس قيم الدفع في المتجر، و NULL معناها «غير محددة» مش «كاش»
+alter table public.pos_exchanges drop constraint if exists pos_exchanges_method_check;
+alter table public.pos_exchanges add constraint pos_exchanges_method_check
+  check (method is null or method in ('cash','card','wallet','other'));
+
 -- عمود ربط المرتجع بدفعته (إضافي: الجدول في الإنتاج مفيهوش العمود ده)
 alter table public.pos_returns add column if not exists batch_id uuid;
 
@@ -146,10 +151,12 @@ begin
    where sale_id = v_sale and product_id = v_old_product and variant_id = v_old_variant;
 
   -- 2) البند الجديد: نضيفه أو نزوّد لو موجود
-  if exists (select 1 from public.pos_sale_items where sale_id = v_sale and product_id = v_new_product and variant_id = v_new_variant) then
+  -- ندمج مع سطر موجود بنفس السعر بس؛ لو السعر مختلف بنكتب سطر جديد
+  -- (عشان إجمالي الفاتورة يتغير بمقدار الفرق بالظبط، وما نغيّرش سعر قطع اتباعت قبل كده)
+  if exists (select 1 from public.pos_sale_items where sale_id = v_sale and product_id = v_new_product and variant_id = v_new_variant and unit_price = v_new_price) then
     update public.pos_sale_items
        set quantity = quantity + v_qty, line_total = unit_price * (quantity + v_qty)
-     where sale_id = v_sale and product_id = v_new_product and variant_id = v_new_variant;
+     where sale_id = v_sale and product_id = v_new_product and variant_id = v_new_variant and unit_price = v_new_price;
   else
     insert into public.pos_sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount)
     values (v_sale, v_new_product, v_new_variant, coalesce(v_in->>'product_title',''), coalesce(v_in->>'variant_label',''), v_qty, v_new_price, v_new_price * v_qty, 0);
@@ -345,9 +352,18 @@ from days d
 left join s using (business_day) left join r using (business_day) left join e using (business_day)
 left join xr using (business_day) left join c using (business_day);
 
+-- التقرير يقرأ بصلاحيات اللي بيستدعيه، فـ RLS بيطبّق على الجداول الأساسية
+alter view public.pos_daily_ledger set (security_invoker = true);
+revoke all on public.pos_daily_ledger from public, anon;
+grant select on public.pos_daily_ledger to authenticated;
+
 create or replace view public.pos_monthly_ledger as
 select date_trunc('month', business_day)::date as month,
        sum(sales_total) sales_total, sum(final_sales_total) final_sales_total,
        sum(returns_total) returns_total, sum(expenses_total) expenses_total,
        sum(exchange_total) exchange_total, sum(net_total) net_total, sum(cash_net) cash_net
 from public.pos_daily_ledger group by 1;
+
+alter view public.pos_monthly_ledger set (security_invoker = true);
+revoke all on public.pos_monthly_ledger from public, anon;
+grant select on public.pos_monthly_ledger to authenticated;

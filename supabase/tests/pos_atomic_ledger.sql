@@ -103,3 +103,30 @@ select public.t_ok('الشهر: صافي 1350، مبيعات أصلية 1500، �
  (select net_total from public.pos_monthly_ledger)=1350
  and (select sales_total from public.pos_monthly_ledger)=1500
  and (select final_sales_total from public.pos_monthly_ledger)=1600);
+
+-- ===== طرق الدفع: بطاقة/محفظة مش بتدخل الدرج، وطريقة غير مسموحة تترفض =====
+do $$
+declare d text := current_date::text;
+begin
+  perform public.pos_apply_exchange('aaaaaaaa-0000-4000-8000-0000000000b1', jsonb_build_object(
+    'exchange_id','bbbbbbbb-0000-4000-8000-0000000000b1','sale_id','33333333-3333-4333-8333-00000000000c',
+    'business_date',d,'difference',50,'cash_action','collect','method','card',
+    'out',jsonb_build_object('product_id','p-tee','variant_id','v-tee-m','quantity',1,'unit_price',200),
+    'in',jsonb_build_object('product_id','p-hood','variant_id','v-hood-l','quantity',1,'unit_price',250)));
+  begin
+    perform public.pos_apply_exchange('aaaaaaaa-0000-4000-8000-0000000000b2', jsonb_build_object(
+      'exchange_id','bbbbbbbb-0000-4000-8000-0000000000b2','sale_id','33333333-3333-4333-8333-00000000000c',
+      'business_date',d,'difference',10,'method','transfer',
+      'out',jsonb_build_object('product_id','p-tee','variant_id','v-tee-m','quantity',1,'unit_price',200),
+      'in',jsonb_build_object('product_id','p-hood','variant_id','v-hood-l','quantity',1,'unit_price',210)));
+    perform public.t_ok('طريقة دفع غير مسموحة تترفض', false, 'اتقبلت غلط');
+  exception when others then perform public.t_ok('طريقة دفع غير مسموحة تترفض', true, sqlerrm);
+  end;
+end $$;
+select public.t_ok('بطاقة: الفرق +50 اتسجل ومش في الدرج',
+  (select exchange_total from public.pos_daily_ledger where business_day=current_date)=150
+  and (select cash_net from public.pos_daily_ledger where business_day=current_date)=650,
+  (select exchange_total::text||' / '||cash_net::text from public.pos_daily_ledger where business_day=current_date));
+select public.t_ok('بطاقة: صافي اليوم 800 والكاش لسه 650',
+  (select net_total from public.pos_daily_ledger where business_day=current_date)=800,
+  (select net_total::text from public.pos_daily_ledger where business_day=current_date));

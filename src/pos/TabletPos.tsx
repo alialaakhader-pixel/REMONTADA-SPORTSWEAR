@@ -239,7 +239,7 @@ function receiptHtml(r,paperWidthMm){
     +(r.customerName?'<div class="meta">العميل: '+r.customerName+(r.customerPhone?' — '+r.customerPhone:'')+'</div>':'')
     +'<hr/>'+rows+'<hr/>'
     +(r.discount>0?'<div class="line"><span>الإجمالي قبل الخصم</span><span>'+money(r.subtotal)+'</span></div><div class="line"><span>خصم'+(r.couponCode?' ('+r.couponCode+')':'')+'</span><span>-'+money(r.discount)+'</span></div>':'')
-    +'<div class="tot">'+(r.kind==='return'?'المبلغ المرتجع: ':'الإجمالي: ')+money(r.total)+'</div>'
+    +'<div class="tot">'+(r.kind==='return'?'المبلغ المرتجع: ':(((Array.isArray(r.exchanges)&&r.exchanges.length)||(Array.isArray(r.edits)&&r.edits.length))?'إجمالي الفاتورة بعد التعديل: ':'الإجمالي: '))+money(r.total)+'</div>'
     +'<div class="meta">'+(r.kind==='return'?'طريقة رد الفلوس: '+(RET_METHOD_LABELS[r.returnMethod]||r.returnMethod||'كاش من الدرج'):'طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي'))+'</div>'
     +((r.kind==='return'&&r.reason)?'<div class="meta">السبب: '+r.reason+'</div>':'')
     +((Array.isArray(r.exchanges)&&r.exchanges.length)?('<hr/><div class="meta" style="font-weight:700">الاستبدال في الفاتورة</div>'+r.exchanges.map(ex=>{const df=Number(ex.difference||0);return '<div class="item"><div class="sub">رجع: '+((ex.out&&ex.out.product_title)||'')+' '+((ex.out&&ex.out.variant_label)||'')+' × '+Number((ex.out&&ex.out.quantity)||0)+'</div><div class="sub">خد: '+((ex.in&&ex.in.product_title)||'')+' '+((ex.in&&ex.in.variant_label)||'')+' × '+Number((ex.in&&ex.in.quantity)||0)+'</div><div class="line"><span>الفرق</span><b>'+(df>0?'دفع العميل '+money(df):(df<0?'رد للعميل '+money(-df):'مفيش'))+'</b></div></div>';}).join('')):'')
@@ -276,10 +276,10 @@ function receiptCanvasJpeg(r:any){
   for(const it of r.items){add(String(it.title||''),'',{b:1});add(String(it.label||''),'',{sz:20});add(it.qty+' × '+money(it.price),money(it.qty*it.price));if(it.disc>0)add('خصم الصنف: -'+money(it.disc),money(it.qty*it.price-it.disc),{b:1});}
   add('------------------------------','',{c:1});
   if(r.discount>0){add('الإجمالي قبل الخصم',money(r.subtotal));add('خصم'+(r.couponCode?' ('+r.couponCode+')':''),'-'+money(r.discount));}
-  add((r.kind==='return'?'المبلغ المرتجع: ':'الإجمالي: ')+money(r.total),'',{c:1,b:1,sz:30});
+  add((r.kind==='return'?'المبلغ المرتجع: ':((Array.isArray(r.exchanges)&&r.exchanges.length)||(Array.isArray(r.edits)&&r.edits.length))?'إجمالي الفاتورة بعد التعديل: ':'الإجمالي: ')+money(r.total),'',{c:1,b:1,sz:30});
   add((r.kind==='return'?'طريقة رد الفلوس: '+(RET_METHOD_LABELS[r.returnMethod]||r.returnMethod||'كاش من الدرج'):'طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي')));
   if(r.kind==='return'&&r.reason)add('السبب: '+r.reason);
-  if(Array.isArray(r.exchanges)&&r.exchanges.length){add('------------------------------','',{c:1});add('الاستبدال في الفاتورة','',{b:1});for(const ex of r.exchanges){const df=Number(ex.difference||0);add('رجع: '+((ex.out&&ex.out.product_title)||'')+' × '+Number((ex.out&&ex.out.quantity)||0));add('خد: '+((ex.in&&ex.in.product_title)||'')+' × '+Number((ex.in&&ex.in.quantity)||0));add('الفرق',df>0?'دفع العميل '+money(df):(df<0?'رد للعميل '+money(-df):'مفيش'),{b:1});}}
+  if(Array.isArray(r.exchanges)&&r.exchanges.length){add('------------------------------','',{c:1});add('الاستبدال في الفاتورة','',{b:1});for(const ex of r.exchanges){const df=Number(ex.difference||0);add('رجع: '+((ex.out&&ex.out.product_title)||'')+' × '+Number((ex.out&&ex.out.quantity)||0));add('خد: '+((ex.in&&ex.in.product_title)||'')+' × '+Number((ex.in&&ex.in.quantity)||0));add(df>0?'تحصيل من العميل':(df<0?'رد للعميل':'مفيش فرق فلوس'),df!==0?money(Math.abs(df)):'—',{b:1});}}
   if(Array.isArray(r.edits)&&r.edits.length){add('------------------------------','',{c:1});add('الفاتورة اتعدلت','',{b:1});for(const e of r.edits.slice(-6)){add(String(e.detail||''));if(e.after!==null&&e.after!==undefined)add('قبل '+money(e.before)+' ← بعد '+money(e.after),(e.diff>0?'+'+money(e.diff):(e.diff<0?'-'+money(-e.diff):'بدون فرق')),{b:1});}}
   add('شكراً لزيارتكم','',{c:1});
   const H=rows.length*LH+pad*2;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d') as any;
@@ -2148,7 +2148,7 @@ function App() {
       {lastReceipt.items.map(x=><div className="line" key={x.key}><span>{x.title} {x.label} × {x.qty}</span><span>{money(x.price*x.qty-(x.disc||0))}</span></div>)}
       <div className="line"><span>الإجمالي</span><span>{money(lastReceipt.subtotal)}</span></div>
       {lastReceipt.discount>0&&<div className="line"><span>الخصم{lastReceipt.couponCode?' ('+lastReceipt.couponCode+')':''}</span><span>-{money(lastReceipt.discount)}</span></div>}
-      <div className="line total-line"><span>المطلوب</span><span>{money(lastReceipt.total)}</span></div>
+      <div className="line total-line"><span>{((Array.isArray(lastReceipt.exchanges)&&lastReceipt.exchanges.length)||(Array.isArray(lastReceipt.edits)&&lastReceipt.edits.length))?'إجمالي الفاتورة بعد التعديل':'المطلوب'}</span><span>{money(lastReceipt.total)}</span></div>
       <div className="line"><span>الدفع</span><span>{PAYMENT_LABELS[lastReceipt.paymentMethod]||lastReceipt.paymentMethod}</span></div>
       {(Array.isArray(lastReceipt.exchanges)&&lastReceipt.exchanges.length)?(<>
         <div className="sep-line"/>
@@ -2158,7 +2158,7 @@ function App() {
           return <div key={'ex'+i}>
             <div className="note-line">رجع: {(ex.out&&ex.out.product_title)||''} {(ex.out&&ex.out.variant_label)||''} × {Number((ex.out&&ex.out.quantity)||0)}</div>
             <div className="note-line">خد: {(ex.in&&ex.in.product_title)||''} {(ex.in&&ex.in.variant_label)||''} × {Number((ex.in&&ex.in.quantity)||0)}</div>
-            <div className="line"><span>الفرق</span><b>{df>0?'دفع العميل '+money(df):(df<0?'رد للعميل '+money(-df):'مفيش فرق')}</b></div>
+            <div className="line"><span>{df>0?'تحصيل من العميل':(df<0?'رد للعميل':'مفيش فرق فلوس')}</span><b>{df!==0?money(Math.abs(df)):'—'}</b></div>
           </div>;
         })}
       </>):null}
