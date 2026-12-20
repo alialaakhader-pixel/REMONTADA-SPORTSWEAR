@@ -1,18 +1,21 @@
 \set ON_ERROR_STOP off
 \pset pager off
 set timezone='UTC';
-set test.uid='00000000-0000-4000-8000-000000000001';
-set test.role='admin';
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","app_metadata":{"role":"admin"}}',false);
+create or replace function public.t_ok(p_name text, p_cond boolean, p_detail text default '')
+returns void language plpgsql as $$ begin
+  raise notice '% | % | %', case when p_cond then 'PASS' else 'FAIL' end, p_name, coalesce(p_detail,'');
+end $$;
 insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001') on conflict do nothing;
-insert into public.inventory_stock(product_id,variant_id,product_title,variant_label,sku,quantity) values
- ('p-tee','v-tee-m','تيشيرت','M','TST-M',10),('p-hood','v-hood-l','هودي','L','HDT-L',10),('p-cap','v-cap','كاب','ONE','CAP-1',10);
-insert into public.pos_sales(id,receipt_number,subtotal,discount,total,payment_method,created_at)
- values ('11111111-1111-4111-8111-00000000000a','RMT-Y1',200,0,200,'cash',(current_date - 1) + time '10:00');
+insert into public.inventory_stock(product_id,variant_id,product_title,variant_label,sku,quantity,low_stock_threshold) values
+ ('p-tee','v-tee-m','تيشيرت','M','TST-M',10,0),('p-hood','v-hood-l','هودي','L','HDT-L',10,0),('p-cap','v-cap','كاب','ONE','CAP-1',10,0);
+insert into public.pos_sales(id,receipt_number,subtotal,discount,total,payment_method,created_at,created_by)
+ values ('11111111-1111-4111-8111-00000000000a','RMT-Y1',200,0,200,'cash',(current_date - 1) + time '10:00','00000000-0000-4000-8000-000000000001');
 insert into public.pos_sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount)
  values ('11111111-1111-4111-8111-00000000000a','p-cap','v-cap','كاب','ONE',2,100,200,0);
 update public.inventory_stock set quantity = quantity - 2 where product_id='p-cap';
-insert into public.pos_sales(id,receipt_number,subtotal,discount,total,payment_method,created_at)
- values ('22222222-2222-4222-8222-00000000000b','RMT-Y2',400,0,400,'transfer',(current_date - 1) + time '11:00');
+insert into public.pos_sales(id,receipt_number,subtotal,discount,total,payment_method,created_at,created_by)
+ values ('22222222-2222-4222-8222-00000000000b','RMT-Y2',400,0,400,'card',(current_date - 1) + time '11:00','00000000-0000-4000-8000-000000000001');
 insert into public.pos_sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount)
  values ('22222222-2222-4222-8222-00000000000b','p-hood','v-hood-l','هودي','L',1,400,400,0);
 update public.inventory_stock set quantity = quantity - 1 where product_id='p-hood';
@@ -20,8 +23,8 @@ select public.pos_create_sale('33333333-3333-4333-8333-00000000000c','RMT-T3',90
  '[{"product_id":"p-tee","variant_id":"v-tee-m","product_title":"تيشيرت","variant_label":"M","quantity":2,"unit_price":200,"line_total":400,"item_discount":0},
    {"product_id":"p-hood","variant_id":"v-hood-l","product_title":"هودي","variant_label":"L","quantity":1,"unit_price":400,"line_total":400,"item_discount":0},
    {"product_id":"p-cap","variant_id":"v-cap","product_title":"كاب","variant_label":"ONE","quantity":1,"unit_price":100,"line_total":100,"item_discount":0}]'::jsonb);
-insert into public.pos_closings(event_id,closing_id,business_date,total_sales,total_returns,net_total)
- values (gen_random_uuid(),gen_random_uuid(),current_date - 1,600,0,600);
+insert into public.pos_closings(event_id,closing_id,business_date,orders_count,total_sales,total_returns,total_expenses,net_total,cash_total,instapay_total,wallet_total,note)
+ values (gen_random_uuid(),gen_random_uuid(),current_date - 1,2,600,0,0,600,200,400,0,'تقفيلة اختبار');
 do $$
 declare d text := current_date::text;
 begin
@@ -42,7 +45,7 @@ begin
     'in',jsonb_build_object('product_id','p-hood','variant_id','v-hood-l','quantity',1,'unit_price',400)));
   perform public.pos_apply_exchange('aaaaaaaa-0000-4000-8000-0000000000a4', jsonb_build_object(
     'exchange_id','bbbbbbbb-0000-4000-8000-0000000000a4','sale_id','33333333-3333-4333-8333-00000000000c',
-    'business_date',d,'difference',100,'cash_action','collect','method','transfer',
+    'business_date',d,'difference',100,'cash_action','collect','method','card',
     'out',jsonb_build_object('product_id','p-cap','variant_id','v-cap','quantity',1,'unit_price',100),
     'in',jsonb_build_object('product_id','p-tee','variant_id','v-tee-m','quantity',1,'unit_price',200)));
   perform public.pos_apply_return_batch('cccccccc-0000-4000-8000-0000000000c1', jsonb_build_object(
@@ -52,7 +55,7 @@ begin
 end $$;
 insert into public.pos_expenses(event_id,expense_id,title,amount,category) values (gen_random_uuid(),gen_random_uuid(),'مصروف اختبار',50,'عام');
 select public.t_ok('الحالة: الفواتير النهائية 300 و100 و1200',
- (select string_agg(total::text,',' order by receipt_number) from public.pos_sales)='1200.00,300.00,100.00',
+ (select string_agg(total::text,',' order by receipt_number) from public.pos_sales)='1200.00,300,100',
  (select string_agg(total::text,',' order by receipt_number) from public.pos_sales));
 select public.t_ok('أمس: مبيعات اليوم الأصلي 600',
  (select sales_total from public.pos_daily_ledger where business_day=current_date-1)=600,

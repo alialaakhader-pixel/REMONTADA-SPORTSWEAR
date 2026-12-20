@@ -2150,6 +2150,28 @@ function App() {
       {lastReceipt.discount>0&&<div className="line"><span>الخصم{lastReceipt.couponCode?' ('+lastReceipt.couponCode+')':''}</span><span>-{money(lastReceipt.discount)}</span></div>}
       <div className="line total-line"><span>المطلوب</span><span>{money(lastReceipt.total)}</span></div>
       <div className="line"><span>الدفع</span><span>{PAYMENT_LABELS[lastReceipt.paymentMethod]||lastReceipt.paymentMethod}</span></div>
+      {(Array.isArray(lastReceipt.exchanges)&&lastReceipt.exchanges.length)?(<>
+        <div className="sep-line"/>
+        <div className="note-line"><b>الاستبدال في الفاتورة</b></div>
+        {lastReceipt.exchanges.map((ex:any,i:number)=>{
+          const df=Number(ex.difference||0);
+          return <div key={'ex'+i}>
+            <div className="note-line">رجع: {(ex.out&&ex.out.product_title)||''} {(ex.out&&ex.out.variant_label)||''} × {Number((ex.out&&ex.out.quantity)||0)}</div>
+            <div className="note-line">خد: {(ex.in&&ex.in.product_title)||''} {(ex.in&&ex.in.variant_label)||''} × {Number((ex.in&&ex.in.quantity)||0)}</div>
+            <div className="line"><span>الفرق</span><b>{df>0?'دفع العميل '+money(df):(df<0?'رد للعميل '+money(-df):'مفيش فرق')}</b></div>
+          </div>;
+        })}
+      </>):null}
+      {(Array.isArray(lastReceipt.edits)&&lastReceipt.edits.length)?(<>
+        <div className="sep-line"/>
+        <div className="note-line"><b>الفاتورة اتعدلت</b></div>
+        {lastReceipt.edits.slice(-6).map((e:any,i:number)=>(
+          <div key={'ed'+i}>
+            <div className="note-line">{String(e.detail||'')}</div>
+            {(e.after!==null&&e.after!==undefined)&&<div className="line"><span>قبل {money(e.before)} ← بعد {money(e.after)}</span><b>{e.diff>0?'+'+money(e.diff):(e.diff<0?'-'+money(-e.diff):'بدون فرق')}</b></div>}
+          </div>
+        ))}
+      </>):null}
     </>}</div>
     <footer className="footer-note">المزامنة الحرة التلقائية كل 20 ثانية وتعمل حتى بدون إنترنت.</footer>
   </div>;

@@ -7,13 +7,12 @@ returns void language plpgsql as $$ begin
 end $$;
 
 -- ===== seed =====
-set test.uid = '00000000-0000-4000-8000-000000000001';
-set test.role = 'admin';
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","app_metadata":{"role":"admin"}}',false);
 insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001') on conflict do nothing;
-insert into public.inventory_stock(product_id,variant_id,product_title,variant_label,sku,quantity) values
- ('p-tee','v-tee-m','تيشيرت','M','TST-M',10),
- ('p-hood','v-hood-l','هودي','L','HDT-L',5),
- ('p-cap','v-cap','كاب','ONE','CAP-1',8);
+insert into public.inventory_stock(product_id,variant_id,product_title,variant_label,sku,quantity,low_stock_threshold) values
+ ('p-tee','v-tee-m','تيشيرت','M','TST-M',10,0),
+ ('p-hood','v-hood-l','هودي','L','HDT-L',5,0),
+ ('p-cap','v-cap','كاب','ONE','CAP-1',8,0);
 
 -- sale 1: عبر دالة البيع (اليوم)
 select public.pos_create_sale('11111111-1111-4111-8111-111111111111','RMT-T1',900,0,900,'cash',null,
@@ -22,8 +21,8 @@ select public.pos_create_sale('11111111-1111-4111-8111-111111111111','RMT-T1',90
    {"product_id":"p-cap","variant_id":"v-cap","product_title":"كاب","variant_label":"ONE","quantity":1,"unit_price":100,"line_total":100,"item_discount":0}]'::jsonb);
 
 -- sale 2: صفوف مكتوبة مباشرة (فاتورة يوم 2026-12-18)
-insert into public.pos_sales(id,receipt_number,subtotal,discount,total,payment_method,created_at)
- values ('22222222-2222-4222-8222-222222222222','RMT-T2',200,0,200,'cash','2026-12-18T10:00:00Z');
+insert into public.pos_sales(id,receipt_number,subtotal,discount,total,payment_method,created_at,created_by)
+ values ('22222222-2222-4222-8222-222222222222','RMT-T2',200,0,200,'cash','2026-12-18T10:00:00Z','00000000-0000-4000-8000-000000000001');
 insert into public.pos_sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount)
  values ('22222222-2222-4222-8222-222222222222','p-cap','v-cap','كاب','ONE',2,100,200,0);
 select public.t_ok('seed: فاتورة اليوم 900 وفاتورة قديمة 200',
@@ -134,14 +133,13 @@ select public.t_ok('A10 الفاتورة بقت 1000', (select total from public
 -- ===== A11 صلاحيات =====
 do $$ begin
   begin
-    perform set_config('test.role','','true'); perform set_config('test.uid','','true');
+    perform set_config('request.jwt.claims','','true');
     perform public.pos_apply_exchange('aaaaaaaa-0000-4000-8000-000000000011','{"sale_id":"11111111-1111-4111-8111-111111111111","business_date":"2026-12-20"}'::jsonb);
     perform public.t_ok('A11 من غير حساب إدارة يترفض', false, 'اتقبلت غلط');
   exception when others then perform public.t_ok('A11 من غير حساب إدارة يترفض', true, sqlerrm);
   end;
 end $$;
-select set_config('test.uid','00000000-0000-4000-8000-000000000001','false');
-select set_config('test.role','admin','false');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","app_metadata":{"role":"admin"}}',false);
 select public.t_ok('A11 مفيش كتابة من الحساب المرفوض', (select count(*) from public.pos_offline_events where event_id='aaaaaaaa-0000-4000-8000-000000000011')=0);
 
 -- ===== L1 استبدال على فاتورة قديمة (2026-12-18) والفلوس النهاردة =====

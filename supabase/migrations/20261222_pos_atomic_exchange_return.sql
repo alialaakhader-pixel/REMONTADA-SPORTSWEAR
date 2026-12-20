@@ -32,6 +32,28 @@ create policy "admin pos exchanges access" on public.pos_exchanges
 grant select, insert, update, delete on public.pos_exchanges to authenticated;
 create index if not exists pos_exchanges_date_idx on public.pos_exchanges(business_date desc);
 
+-- عمود ربط المرتجع بدفعته (إضافي: الجدول في الإنتاج مفيهوش العمود ده)
+alter table public.pos_returns add column if not exists batch_id uuid;
+
+-- سجل تعديلات الفاتورة على السيرفر (إضافي: مش موجود في الإنتاج، والعميل عنده نسخة محلية بنفس الشكل)
+create table if not exists public.pos_sale_edits (
+  edit_id uuid primary key default gen_random_uuid(),
+  sale_id uuid not null,
+  at timestamptz not null default now(),
+  actor text not null default '',
+  kind text not null,
+  detail text not null default '',
+  before_total numeric,
+  after_total numeric
+);
+create index if not exists pos_sale_edits_sale_idx on public.pos_sale_edits(sale_id, at desc);
+alter table public.pos_sale_edits enable row level security;
+drop policy if exists pos_sale_edits_admin_all on public.pos_sale_edits;
+create policy pos_sale_edits_admin_all on public.pos_sale_edits for all to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+grant select, insert on public.pos_sale_edits to authenticated;
+
 -- step: دفعة مرتجع متعدد البنود
 create table if not exists public.pos_return_batches (
   event_id uuid primary key,
@@ -113,13 +135,15 @@ begin
     raise exception 'الكمية المتبقية من الصنف أقل من كمية الاستبدال';
   end if;
 
-  -- 1) البند القديم: نقلل كميته (أو نشيله لو خلص)
+  -- 1) البند القديم: لو الكمية هتخلص نشيل السطر الأول (الجدول عنده CHECK quantity > 0)،
+  --    وبعدين نقلل الكمية في باقي الحالات
+  delete from public.pos_sale_items
+   where sale_id = v_sale and product_id = v_old_product and variant_id = v_old_variant
+     and quantity <= v_qty;
   update public.pos_sale_items
      set quantity = quantity - v_qty,
          line_total = unit_price * (quantity - v_qty)
    where sale_id = v_sale and product_id = v_old_product and variant_id = v_old_variant;
-  delete from public.pos_sale_items
-   where sale_id = v_sale and product_id = v_old_product and variant_id = v_old_variant and quantity <= 0;
 
   -- 2) البند الجديد: نضيفه أو نزوّد لو موجود
   if exists (select 1 from public.pos_sale_items where sale_id = v_sale and product_id = v_new_product and variant_id = v_new_variant) then
@@ -292,7 +316,7 @@ s as (
 ),
 ret as (
   select coalesce(b.business_date, r.created_at::date) as business_day, r.refund_amount, r.refund_method
-  from public.pos_returns r left join public.pos_return_batches b on b.batch_id::text = r.batch_id
+  from public.pos_returns r left join public.pos_return_batches b on b.batch_id::text = r.batch_id::text
 ),
 r as (select business_day, sum(refund_amount) returns_total,
              sum(case when refund_method='cash' then refund_amount else 0 end) cash_refunds
