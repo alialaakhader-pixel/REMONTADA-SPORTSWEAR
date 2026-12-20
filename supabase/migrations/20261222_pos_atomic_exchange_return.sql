@@ -57,6 +57,7 @@ grant select, insert, update, delete on public.pos_return_batches to authenticat
 create or replace function public.pos_apply_exchange(p_event_id uuid, p_payload jsonb)
 returns jsonb
 language plpgsql
+security definer
 set search_path = ''
 as $function$
 declare
@@ -89,6 +90,9 @@ begin
   if v_business_date is null then
     raise exception 'تاريخ الحركة مطلوب — مفيش تخمين لتاريخ الفلوس';
   end if;
+
+  -- نقفل صف الفاتورة الأول: أي حركة تانية على نفس الفاتورة تستنى، فمفيش ضياع تحديث على الإجمالي
+  perform 1 from public.pos_sales where id = v_sale for update;
 
   insert into public.pos_offline_events(event_id,event_type,payload)
   values (p_event_id,'exchange',p_payload)
@@ -153,12 +157,14 @@ begin
   return jsonb_build_object('exchange_saved', true, 'sale_id', v_sale, 'total', v_total);
 end;
 $function$;
+revoke all on function public.pos_apply_exchange(uuid,jsonb) from public;
 grant execute on function public.pos_apply_exchange(uuid,jsonb) to authenticated;
 
 -- step: مرتجع متعدد البنود في معاملة واحدة
 create or replace function public.pos_apply_return_batch(p_event_id uuid, p_payload jsonb)
 returns jsonb
 language plpgsql
+security definer
 set search_path = ''
 as $function$
 declare
@@ -180,6 +186,9 @@ begin
   if v_sale is null or v_batch is null or v_business_date is null then
     raise exception 'بيانات المرتجع ناقصة';
   end if;
+
+  -- نقفل صف الفاتورة الأول (نفس سبب الاستبدال)
+  perform 1 from public.pos_sales where id = v_sale for update;
   if jsonb_typeof(coalesce(p_payload->'lines','[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_payload->'lines','[]'::jsonb)) = 0 then
     raise exception 'مفيش بنود في المرتجع';
   end if;
@@ -231,6 +240,7 @@ begin
   return jsonb_build_object('batch_saved', true, 'lines', v_count, 'total_refund', v_total);
 end;
 $function$;
+revoke all on function public.pos_apply_return_batch(uuid,jsonb) from public;
 grant execute on function public.pos_apply_return_batch(uuid,jsonb) to authenticated;
 
 -- ===== استعلام التقرير المركزي (بدل ما الفرق يتنسب لتاريخ الفاتورة) =====
@@ -260,3 +270,40 @@ grant execute on function public.pos_apply_return_batch(uuid,jsonb) to authentic
 -- A8 مرتجع جماعي نفس الحدث مرتين → already_applied، ومفيش تكرار.
 -- A9 عميل قديم (بيع/مرتجع/تعديل فاتورة) بعد تطبيق الهجرة → نفس السلوك بالحرف.
 -- A10 عميل جديد على سيرفر غير مُهاجَر → الحدث يفضل في طابور الجهاز برسالة «غير مدعوم»، والبيع شغال.
+
+-- التقرير المركزي: صف لكل يوم عمل، والمبيعات بالتاريخ النهائي المعدّل،
+-- والفلوس (فروق الاستبدال والمرتجعات) بتاريخ الحركة نفسها.
+create or replace view public.pos_daily_ledger as
+with ret as (
+  select coalesce(b.business_date, r.created_at::date) as business_day,
+         r.refund_amount, r.refund_method
+  from public.pos_returns r
+  left join public.pos_return_batches b on b.batch_id::text = r.batch_id
+),
+s as (select created_at::date as business_day, sum(total) as sales_total,
+             sum(case when payment_method='cash' then total else 0 end) as cash_sales
+      from public.pos_sales group by 1),
+r as (select business_day, sum(refund_amount) as returns_total,
+             sum(case when refund_method='cash' then refund_amount else 0 end) as cash_refunds
+      from ret group by 1),
+e as (select created_at::date as business_day, sum(amount) as expenses_total
+      from public.pos_expenses group by 1),
+x as (select business_date as business_day, sum(difference) as exchange_total,
+             sum(case when method='cash' then difference else 0 end) as cash_exchange,
+             count(*) filter (where method is null) as exchange_unknown_method
+      from public.pos_exchanges group by 1),
+days as (select business_day from s union select business_day from r
+         union select business_day from e union select business_day from x)
+select d.business_day,
+  coalesce(s.sales_total,0)   as sales_total,
+  coalesce(r.returns_total,0) as returns_total,
+  coalesce(e.expenses_total,0) as expenses_total,
+  coalesce(x.exchange_total,0) as exchange_total,
+  coalesce(s.sales_total,0) - coalesce(r.returns_total,0) - coalesce(e.expenses_total,0) + coalesce(x.exchange_total,0) as net_total,
+  coalesce(s.cash_sales,0) - coalesce(r.cash_refunds,0) + coalesce(x.cash_exchange,0) as cash_net,
+  coalesce(x.exchange_unknown_method,0) as exchange_unknown_method
+from days d
+left join s using (business_day)
+left join r using (business_day)
+left join e using (business_day)
+left join x using (business_day);
