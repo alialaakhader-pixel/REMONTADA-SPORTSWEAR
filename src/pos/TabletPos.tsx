@@ -674,12 +674,14 @@ function App() {
       try {
         const {error}=ev.event_type==='invoice_edit'
           ? await supabase.rpc('pos_apply_invoice_edit',{p_event_id:ev.event_id,p_payload:ev.payload})
-          : await supabase.rpc('pos_apply_offline_event',{p_event_id:ev.event_id,p_event_type:ev.event_type,p_payload:ev.payload});
+          : (ev.event_type==='exchange'
+            ? await supabase.rpc('pos_apply_exchange',{p_event_id:ev.event_id,p_payload:ev.payload})
+            : await supabase.rpc('pos_apply_offline_event',{p_event_id:ev.event_id,p_event_type:ev.event_type,p_payload:ev.payload}));
         if(error) throw error;
         await desktop.markSynced(ev.event_id);
       } catch(err) {
         const rawMsg=String(err?.message||'');
-        const extra=['customer_payment','closing','purchase','expense_edit'].includes(String(ev.event_type));
+        const extra=['customer_payment','closing','purchase','expense_edit','exchange'].includes(String(ev.event_type));
         if(extra && /نوع الحركة غير مدعوم|event_type_check|Could not find the function|schema cache|does not exist/i.test(rawMsg)) {
           await desktop?.syncError({eventId:ev.event_id,error:'غير مدعوم على السيرفر بعد: '+rawMsg});
           skipped.push(ev.event_type);

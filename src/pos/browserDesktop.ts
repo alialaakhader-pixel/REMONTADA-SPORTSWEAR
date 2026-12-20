@@ -97,6 +97,7 @@ exchangeSaleItem:(p)=>update(s=>{
     s.exchanges=[{exchange_id:String(p.exchange_id||crypto.randomUUID()),sale_id:String(sale.sale_id),receipt_number:sale.receipt_number,at:now(),sale_date:String(sale.created_at||''),method:String(p.method||'cash'),actor:String(p.actor||''),out:outRec,in:inRec,difference,cash_action:difference>0?'collect':(difference<0?'refund':'none'),amount:Math.abs(difference)},...(s.exchanges||[])].slice(0,2000);
     s.edits=[{sale_id:String(sale.sale_id),at:now(),actor:String(p.actor||''),kind:'exchange',before_total:beforeTotal,after_total:Number(sale.total||0),detail:'استبدال: رجع '+(outRec.product_title||'')+' ('+qty+') ← خد '+(inRec.product_title||'')+(difference>0?' — تحصيل '+difference+' ج.م':(difference<0?' — رد '+Math.abs(difference)+' ج.م':' — مفيش فرق'))},...(s.edits||[])].slice(0,500);
     queueInvoiceEditFor(s,sale);
+    s.queue.push({event_id:String(p.exchange_id||crypto.randomUUID())+'-x',event_type:'exchange',payload:{event_id:String(p.exchange_id||crypto.randomUUID())+'-x',exchange_id:String(p.exchange_id||''),sale_id:String(sale.sale_id),business_date:now(),difference,cash_action:(difference>0?'collect':(difference<0?'refund':'none')),method:String(p.method||'cash'),out:outRec,in:inRec},created_at:now(),synced:false});
     return s;
   }),
   batchReturnItems:(p)=>update(s=>{

@@ -95,9 +95,6 @@ function initDb() {
   try { db.exec("ALTER TABLE returns ADD COLUMN batch_id TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE exchanges ADD COLUMN sale_date TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE exchanges ADD COLUMN method TEXT NOT NULL DEFAULT 'cash'"); } catch {}
-  try { db.exec('ALTER TABLE sale_edits ADD COLUMN before_total REAL'); } catch {}
-  try { db.exec('ALTER TABLE sale_edits ADD COLUMN after_total REAL'); } catch {}
-  try { db.exec('ALTER TABLE sales ADD COLUMN total_at_sale REAL'); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN opening_cash REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN cash_refunds REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN drawer_expenses REAL NOT NULL DEFAULT 0"); } catch {}
@@ -137,6 +134,10 @@ function initDb() {
       updated_at TEXT NOT NULL, PRIMARY KEY(product_id,variant_id)
     );
   `);
+  // أعمدة إضافية بعد إنشاء كل الجداول (النسخ القديمة من البرنامج ما عندهاش الأعمدة دي)
+  try { db.exec('ALTER TABLE sale_edits ADD COLUMN before_total REAL'); } catch {}
+  try { db.exec('ALTER TABLE sale_edits ADD COLUMN after_total REAL'); } catch {}
+  try { db.exec('ALTER TABLE sales ADD COLUMN total_at_sale REAL'); } catch {}
 }
 function withItems(rows) {
   if (!rows.length) return rows;
@@ -503,7 +504,10 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     const cashAction = difference > 0 ? 'collect' : (difference < 0 ? 'refund' : 'none');
     db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(String(p.exchange_id || randomUUID()), saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference), String(sale.created_at || ''), String(p.method || 'cash'));
-    logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')));
+    const exchangeEventId = String(p.exchange_id || randomUUID()) + '-x';
+    db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+      .run(exchangeEventId, 'exchange', JSON.stringify({ event_id: exchangeEventId, exchange_id: String(p.exchange_id || ''), sale_id: saleId, business_date: new Date().toISOString(), difference, cash_action: cashAction, method: String(p.method || 'cash'), out: outRec, in: inRec }), new Date().toISOString());
+    logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')), Number(sale.total || 0), saleTotalNow(saleId));
     const r = recalcSaleTotals(saleId);
     patchQueuedSale(saleId, r.subtotal, r.total, r.items);
     queueInvoiceEdit(saleId);
@@ -967,8 +971,11 @@ ipcMain.handle('pos:backup-restore', async () => {
   // بنمسح وبنرجّع الجداول اللي الملف فيه بس — عشان ملف ناقص ما يمسحش بيانات مش موجودة فيه
   // طابور المزامنة مش بيترجع: الحركات القديمة اترفعت خلاص، ورجوعها ممكن يزوّد مبيعات مرتين
   const present = ALL_TABLES.filter(t => t !== 'sync_queue' && Array.isArray(raw[t]));
+  // نسخة قديمة مفيهاش جدول الاستبدال: لو الفواتير نفسها بتترجع، سجل الاستبدال القديم بيتشال كمان عشان ما يفضلش صفوف يتيمة
+  const clearOrphanExchanges = Array.isArray(raw.sales) && !present.includes('exchanges');
   const tx = db.transaction(() => {
     for (const t of DELETE_ORDER) if (present.includes(t)) db.prepare('DELETE FROM ' + t).run();
+    if (clearOrphanExchanges) { try { db.prepare('DELETE FROM exchanges').run(); } catch {} }
     for (const t of present) {
       const rows = raw[t];
       counts[t] = 0;
