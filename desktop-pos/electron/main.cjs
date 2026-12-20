@@ -37,7 +37,7 @@ function initDb() {
     CREATE TABLE IF NOT EXISTS sales (
       sale_id TEXT PRIMARY KEY, receipt_number TEXT NOT NULL UNIQUE, subtotal REAL NOT NULL,
       discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL, payment_method TEXT NOT NULL,
-      created_at TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0
+      created_at TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0, total_at_sale REAL
     );
     CREATE TABLE IF NOT EXISTS sale_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id TEXT NOT NULL, product_id TEXT NOT NULL,
@@ -68,7 +68,8 @@ function initDb() {
       exchange_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, receipt_number TEXT NOT NULL DEFAULT '',
       at TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', out_json TEXT NOT NULL DEFAULT '{}',
       in_json TEXT NOT NULL DEFAULT '{}', difference REAL NOT NULL DEFAULT 0,
-      cash_action TEXT NOT NULL DEFAULT 'none', amount REAL NOT NULL DEFAULT 0
+      cash_action TEXT NOT NULL DEFAULT 'none', amount REAL NOT NULL DEFAULT 0,
+      sale_date TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT 'cash'
     );
   `);
   // ترقيات إضافية آمنة على القاعدة المحلية فقط
@@ -92,6 +93,11 @@ function initDb() {
   try { db.exec("ALTER TABLE expenses ADD COLUMN paid_from TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
   try { db.exec("ALTER TABLE returns ADD COLUMN refund_method TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
   try { db.exec("ALTER TABLE returns ADD COLUMN batch_id TEXT NOT NULL DEFAULT ''"); } catch {}
+  try { db.exec("ALTER TABLE exchanges ADD COLUMN sale_date TEXT NOT NULL DEFAULT ''"); } catch {}
+  try { db.exec("ALTER TABLE exchanges ADD COLUMN method TEXT NOT NULL DEFAULT 'cash'"); } catch {}
+  try { db.exec('ALTER TABLE sale_edits ADD COLUMN before_total REAL'); } catch {}
+  try { db.exec('ALTER TABLE sale_edits ADD COLUMN after_total REAL'); } catch {}
+  try { db.exec('ALTER TABLE sales ADD COLUMN total_at_sale REAL'); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN opening_cash REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN cash_refunds REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN drawer_expenses REAL NOT NULL DEFAULT 0"); } catch {}
@@ -162,13 +168,15 @@ function snapshot() {
   const expenses = db.prepare('SELECT * FROM expenses WHERE created_at >= ? ORDER BY created_at DESC').all(since);
   const movements = db.prepare('SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 200').all();
   const payments = db.prepare('SELECT * FROM customer_payments WHERE created_at >= ? ORDER BY created_at DESC').all(since);
+  const editsLog = db.prepare('SELECT * FROM sale_edits ORDER BY at DESC LIMIT 600').all();
   const exchanges = db.prepare('SELECT * FROM exchanges ORDER BY at DESC LIMIT 800').all().map(r => ({
     exchange_id: r.exchange_id, sale_id: r.sale_id, receipt_number: r.receipt_number, at: r.at, actor: r.actor,
     out: (() => { try { return JSON.parse(r.out_json || '{}'); } catch { return {}; } })(),
     in: (() => { try { return JSON.parse(r.in_json || '{}'); } catch { return {}; } })(),
-    difference: r.difference, cash_action: r.cash_action, amount: r.amount
+    difference: r.difference, cash_action: r.cash_action, amount: r.amount,
+    sale_date: r.sale_date || '', method: r.method || 'cash'
   }));
-  return { products, stock, pending, sales, returns, exchanges, expenses, movements, payments, costs, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
+  return { products, stock, pending, sales, returns, exchanges, edits: editsLog, expenses, movements, payments, costs, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
 }
 ipcMain.handle('pos:init', () => snapshot());
 ipcMain.handle('pos:month-history', (_e, { start, end }) => {
@@ -357,8 +365,8 @@ ipcMain.handle('pos:create-sale', (_e, payload) => {
       db.prepare('UPDATE variants SET quantity=quantity-? WHERE product_id=? AND variant_id=?')
         .run(Number(item.quantity),String(item.product_id),String(item.variant_id));
     }
-    db.prepare('INSERT INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at,synced) VALUES(?,?,?,?,?,?,?,?,?,0)')
-      .run(payload.sale_id,payload.receipt_number,payload.subtotal,payload.discount,payload.total,payload.payment_method,String(payload.customer_name||'').trim(),String(payload.customer_phone||'').trim(),new Date().toISOString());
+    db.prepare('INSERT INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at,synced,total_at_sale) VALUES(?,?,?,?,?,?,?,?,?,0,?)')
+      .run(payload.sale_id,payload.receipt_number,payload.subtotal,payload.discount,payload.total,payload.payment_method,String(payload.customer_name||'').trim(),String(payload.customer_phone||'').trim(),new Date().toISOString(),Number(payload.total||0));
     const insertItem = db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount) VALUES(?,?,?,?,?,?,?,?,?)');
     for (const item of payload.items) insertItem.run(payload.sale_id,String(item.product_id),String(item.variant_id),item.product_title,item.variant_label,Number(item.quantity),Number(item.unit_price),Number(item.quantity)*Number(item.unit_price),Math.max(0,Number(item.item_discount||0)));
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
@@ -493,8 +501,8 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     const outRec = { product_id: oldItem.product_id, variant_id: oldItem.variant_id, product_title: oldItem.product_title || '', variant_label: oldItem.variant_label || '', quantity: qty, unit_price: Number(oldItem.unit_price || 0), value: outValue };
     const inRec = { product_id: String(p.new_product_id), variant_id: String(p.new_variant_id), product_title: newProduct?.title || '', variant_label: newVariant.label || '', quantity: qty, unit_price: newPrice, value: inValue };
     const cashAction = difference > 0 ? 'collect' : (difference < 0 ? 'refund' : 'none');
-    db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(String(p.exchange_id || randomUUID()), saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference));
+    db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(String(p.exchange_id || randomUUID()), saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference), String(sale.created_at || ''), String(p.method || 'cash'));
     logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')));
     const r = recalcSaleTotals(saleId);
     patchQueuedSale(saleId, r.subtotal, r.total, r.items);
@@ -566,9 +574,19 @@ function patchQueuedSale(saleId, subtotal, total, items) {
   }
   return false;
 }
-function logSaleEdit(saleId, actor, kind, detail) {
-  db.prepare('INSERT INTO sale_edits(edit_id,sale_id,at,actor,kind,detail) VALUES(?,?,?,?,?,?)')
-    .run(randomUUID(), String(saleId), new Date().toISOString(), String(actor || ''), String(kind), String(detail || ''));
+function saleTotalNow(saleId) {
+  const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(saleId);
+  const subtotal = items.reduce((n, it) => n + Number(it.unit_price) * Number(it.quantity), 0);
+  const itemDisc = items.reduce((n, it) => n + Number(it.item_discount || 0), 0);
+  const sale = db.prepare('SELECT discount FROM sales WHERE sale_id=?').get(saleId);
+  return Math.max(0, Math.round((subtotal - Number(sale?.discount || 0) - itemDisc) * 100) / 100);
+}
+function logSaleEdit(saleId, actor, kind, detail, beforeTotal, afterTotal) {
+  if (!Number.isFinite(Number(afterTotal))) { try { afterTotal = saleTotalNow(saleId); } catch { afterTotal = null; } }
+  db.prepare('INSERT INTO sale_edits(edit_id,sale_id,at,actor,kind,detail,before_total,after_total) VALUES(?,?,?,?,?,?,?,?)')
+    .run(randomUUID(), String(saleId), new Date().toISOString(), String(actor || ''), String(kind), String(detail || ''),
+      Number.isFinite(Number(beforeTotal)) ? Number(beforeTotal) : null,
+      Number.isFinite(Number(afterTotal)) ? Number(afterTotal) : null);
 }
 function queueStockAdjustment(productId, variantId, delta, note) {
   const product = db.prepare('SELECT title FROM products WHERE product_id=?').get(String(productId));

@@ -350,3 +350,4 @@ html.light .ret-batch-row b{color:#12805a}
 html.light .ret-single summary{border-color:#cfdbe8;color:#42596e}
 @media (max-width:900px){.inv-exchange-row{grid-template-columns:1fr 1fr}.ret-batch-row{grid-template-columns:30px minmax(0,1.6fr) 44px 44px 44px 90px 90px;font-size:11.5px}.ret-batch-foot{grid-template-columns:1fr 1fr}}
 @media (max-width:680px){.ret-batch-row{grid-template-columns:26px minmax(0,1.4fr) 40px 40px 40px 76px 76px;padding:8px}.ret-batch-foot{grid-template-columns:1fr}}
+.inv-diff{display:block;margin-top:3px;font-style:normal;color:#9bb0c8}.inv-diff.up{color:#6fe0b3}.inv-diff.down{color:#ffb56b}html.light .inv-diff{color:#42596e}html.light .inv-diff.up{color:#12805a}html.light .inv-diff.down{color:#b4630f}
