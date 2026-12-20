@@ -714,12 +714,11 @@ function App() {
   async function hydrateFromServer(activeSession:any){
     if(!activeSession||!navigator.onLine) return false;
     try{
-      const since=new Date(Date.now()-60*86400000).toISOString();
       const [salesRes,itemsRes,retRes,exRes]=await Promise.all([
-        supabase.from('pos_sales').select('id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at').gte('created_at',since).order('created_at',{ascending:true}).limit(2000),
-        supabase.from('pos_sale_items').select('sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount').limit(8000),
-        supabase.from('pos_returns').select('return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method').gte('created_at',since).limit(2000),
-        supabase.from('pos_exchanges').select('exchange_id,sale_id,business_date,difference,cash_action,method,out_json,in_json,created_at').gte('created_at',since).limit(2000),
+        supabase.from('pos_sales').select('id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at'),
+        supabase.from('pos_sale_items').select('sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount'),
+        supabase.from('pos_returns').select('return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method'),
+        supabase.from('pos_exchanges').select('exchange_id,sale_id,business_date,difference,cash_action,method,out_json,in_json,created_at'),
       ]);
       if(salesRes.error||itemsRes.error||retRes.error) return false;
       const payload:any={
