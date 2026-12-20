@@ -872,7 +872,9 @@ function App() {
         }
         return;
       }
-      window.print();
+      // على المتصفح: نجهّز بلوك الطباعة من نفس الإيصال الأول، وبعدين نطبع
+      setLastReceipt(receipt);
+      setTimeout(()=>{ try { window.print(); } catch{} }, 150);
     } catch(err){ setMessage(err.message||'تعذرت الطباعة'); }
   }
 

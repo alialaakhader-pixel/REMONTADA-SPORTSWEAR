@@ -271,39 +271,59 @@ grant execute on function public.pos_apply_return_batch(uuid,jsonb) to authentic
 -- A9 عميل قديم (بيع/مرتجع/تعديل فاتورة) بعد تطبيق الهجرة → نفس السلوك بالحرف.
 -- A10 عميل جديد على سيرفر غير مُهاجَر → الحدث يفضل في طابور الجهاز برسالة «غير مدعوم»، والبيع شغال.
 
--- التقرير المركزي: صف لكل يوم عمل، والمبيعات بالتاريخ النهائي المعدّل،
--- والفلوس (فروق الاستبدال والمرتجعات) بتاريخ الحركة نفسها.
+-- التقرير المركزي (نسخة سياسة الكاش): يوم الفاتورة الأصلية يفضل زي ما هو، وفرق الاستبدال على يوم الحركة مرة واحدة.
+-- عمود منفصل للإجمالي النهائي للفاتورة.
+drop view if exists public.pos_monthly_ledger;
+drop view if exists public.pos_daily_ledger;
 create or replace view public.pos_daily_ledger as
-with ret as (
-  select coalesce(b.business_date, r.created_at::date) as business_day,
-         r.refund_amount, r.refund_method
-  from public.pos_returns r
-  left join public.pos_return_batches b on b.batch_id::text = r.batch_id
+with x as (
+  select e.sale_id, e.business_date, e.difference, e.method from public.pos_exchanges e
 ),
-s as (select created_at::date as business_day, sum(total) as sales_total,
-             sum(case when payment_method='cash' then total else 0 end) as cash_sales
-      from public.pos_sales group by 1),
-r as (select business_day, sum(refund_amount) as returns_total,
-             sum(case when refund_method='cash' then refund_amount else 0 end) as cash_refunds
+amend as (   -- كل فروق الاستبدال على الفاتورة بتتشال من يومها الأصلي وتتحسب على يوم الحركة
+  select sale_id, sum(difference) as d from x group by 1
+),
+s as (
+  select ps.created_at::date as business_day,
+         sum(ps.total - coalesce(l.d,0)) as sales_total,
+         sum(ps.total) as final_sales_total,
+         sum(case when ps.payment_method='cash' then ps.total - coalesce(l.d,0) else 0 end) as cash_sales
+  from public.pos_sales ps left join amend l on l.sale_id = ps.id
+  group by 1
+),
+ret as (
+  select coalesce(b.business_date, r.created_at::date) as business_day, r.refund_amount, r.refund_method
+  from public.pos_returns r left join public.pos_return_batches b on b.batch_id::text = r.batch_id
+),
+r as (select business_day, sum(refund_amount) returns_total,
+             sum(case when refund_method='cash' then refund_amount else 0 end) cash_refunds
       from ret group by 1),
-e as (select created_at::date as business_day, sum(amount) as expenses_total
-      from public.pos_expenses group by 1),
-x as (select business_date as business_day, sum(difference) as exchange_total,
-             sum(case when method='cash' then difference else 0 end) as cash_exchange,
-             count(*) filter (where method is null) as exchange_unknown_method
-      from public.pos_exchanges group by 1),
-days as (select business_day from s union select business_day from r
-         union select business_day from e union select business_day from x)
+e as (select created_at::date business_day, sum(amount) expenses_total from public.pos_expenses group by 1),
+xr as (select business_date business_day, sum(difference) exchange_total,
+              sum(case when method='cash' then difference else 0 end) cash_exchange,
+              count(*) filter (where method is null) exchange_unknown_method
+       from x group by 1),
+c as (select business_date business_day, sum(net_total) close_net from public.pos_closings group by 1),
+days as (select business_day from s union select business_day from r union select business_day from e
+         union select business_day from xr union select business_day from c)
 select d.business_day,
-  coalesce(s.sales_total,0)   as sales_total,
-  coalesce(r.returns_total,0) as returns_total,
-  coalesce(e.expenses_total,0) as expenses_total,
-  coalesce(x.exchange_total,0) as exchange_total,
-  coalesce(s.sales_total,0) - coalesce(r.returns_total,0) - coalesce(e.expenses_total,0) + coalesce(x.exchange_total,0) as net_total,
-  coalesce(s.cash_sales,0) - coalesce(r.cash_refunds,0) + coalesce(x.cash_exchange,0) as cash_net,
-  coalesce(x.exchange_unknown_method,0) as exchange_unknown_method
+  coalesce(s.sales_total,0) sales_total,
+  coalesce(s.final_sales_total,0) final_sales_total,
+  coalesce(s.final_sales_total,0) - coalesce(s.sales_total,0) invoice_amendments,
+  coalesce(r.returns_total,0) returns_total,
+  coalesce(e.expenses_total,0) expenses_total,
+  coalesce(xr.exchange_total,0) exchange_total,
+  coalesce(s.sales_total,0) - coalesce(r.returns_total,0) - coalesce(e.expenses_total,0) + coalesce(xr.exchange_total,0) net_total,
+  coalesce(s.cash_sales,0) - coalesce(r.cash_refunds,0) - coalesce(e.expenses_total,0) + coalesce(xr.cash_exchange,0) cash_net,
+  coalesce(xr.exchange_unknown_method,0) exchange_unknown_method,
+  c.close_net,
+  case when c.close_net is null then null else coalesce(s.sales_total,0) - coalesce(r.returns_total,0) - c.close_net end close_diff
 from days d
-left join s using (business_day)
-left join r using (business_day)
-left join e using (business_day)
-left join x using (business_day);
+left join s using (business_day) left join r using (business_day) left join e using (business_day)
+left join xr using (business_day) left join c using (business_day);
+
+create or replace view public.pos_monthly_ledger as
+select date_trunc('month', business_day)::date as month,
+       sum(sales_total) sales_total, sum(final_sales_total) final_sales_total,
+       sum(returns_total) returns_total, sum(expenses_total) expenses_total,
+       sum(exchange_total) exchange_total, sum(net_total) net_total, sum(cash_net) cash_net
+from public.pos_daily_ledger group by 1;

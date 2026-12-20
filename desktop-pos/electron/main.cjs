@@ -461,6 +461,8 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
   const tx = db.transaction(() => {
     const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
     if (!sale) throw new Error('الفاتورة غير موجودة');
+    const exId = String(p.exchange_id || randomUUID());
+    if (db.prepare('SELECT 1 FROM exchanges WHERE exchange_id=?').get(exId)) return; // نفس الحركة اتطبت قبل كده
     const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
     const oldItem = items[index];
     if (!oldItem) throw new Error('الصنف غير موجود في الفاتورة');
@@ -502,12 +504,12 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     const inRec = { product_id: String(p.new_product_id), variant_id: String(p.new_variant_id), product_title: newProduct?.title || '', variant_label: newVariant.label || '', quantity: qty, unit_price: newPrice, value: inValue };
     const cashAction = difference > 0 ? 'collect' : (difference < 0 ? 'refund' : 'none');
     db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(String(p.exchange_id || randomUUID()), saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference), String(sale.created_at || ''), String(p.method || 'cash'));
-    const exchangeEventId = String(p.exchange_id || randomUUID()) + '-x';
+      .run(exId, saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference), String(sale.created_at || ''), String(p.method || 'cash'));
+    const exchangeEventId = exId + '-x';
     const outSku = db.prepare('SELECT sku FROM variants WHERE product_id=? AND variant_id=?').get(oldItem.product_id, oldItem.variant_id)?.sku || '';
     const inSku = newVariant?.sku || '';
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
-      .run(exchangeEventId, 'exchange', JSON.stringify({ event_id: exchangeEventId, exchange_id: String(p.exchange_id || ''), sale_id: saleId, receipt_number: sale.receipt_number || '', business_date: new Date().toISOString(), difference, cash_action: cashAction, method: String(p.method || 'cash'), before_total: Number(sale.total || 0), actor: String(p.actor || ''), out: { ...outRec, sku: outSku }, in: { ...inRec, sku: inSku } }), new Date().toISOString());
+      .run(exchangeEventId, 'exchange', JSON.stringify({ event_id: exchangeEventId, exchange_id: exId, sale_id: saleId, receipt_number: sale.receipt_number || '', business_date: new Date().toISOString(), difference, cash_action: cashAction, method: String(p.method || 'cash'), before_total: Number(sale.total || 0), actor: String(p.actor || ''), out: { ...outRec, sku: outSku }, in: { ...inRec, sku: inSku } }), new Date().toISOString());
     logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')), Number(sale.total || 0), saleTotalNow(saleId));
     const r = recalcSaleTotals(saleId);
     patchQueuedSale(saleId, r.subtotal, r.total, r.items);
@@ -529,6 +531,7 @@ ipcMain.handle('pos:batch-return-items', (_e,p) => {
   const tx = db.transaction(() => {
     const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
     if (!sale) throw new Error('الفاتورة غير موجودة');
+    if (db.prepare('SELECT 1 FROM returns WHERE batch_id=? LIMIT 1').get(batchId)) return; // نفس الدفعة اتطبت قبل كده
     for (const l of lines) {
       const sold = db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(l.product_id), String(l.variant_id)).n;
       const returned = db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM returns WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(l.product_id), String(l.variant_id)).n;
@@ -713,7 +716,7 @@ ipcMain.handle('pos:set-sale-discount', (_e,p) => {
 });
 ipcMain.handle('pos:sale-edits', (_e, saleId) => {
   initDb();
-  return db.prepare('SELECT at, actor, kind, detail FROM sale_edits WHERE sale_id=? ORDER BY at DESC LIMIT 20').all(String(saleId));
+  return db.prepare('SELECT at, actor, kind, detail, before_total, after_total FROM sale_edits WHERE sale_id=? ORDER BY at DESC LIMIT 20').all(String(saleId));
 });
 ipcMain.handle('pos:update-sale-item', (_e,p) => {
   initDb();
