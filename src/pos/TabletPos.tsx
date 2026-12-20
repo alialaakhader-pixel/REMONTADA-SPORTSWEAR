@@ -710,6 +710,30 @@ function App() {
     try{ return await job; }
     finally{ if(refreshingRef.current===job) refreshingRef.current=null; }
   }
+  // سحب بيانات السيرفر لجهاز تاني: فواتير + مرتجعات + استبدالات
+  async function hydrateFromServer(activeSession:any){
+    if(!activeSession||!navigator.onLine) return false;
+    try{
+      const since=new Date(Date.now()-60*86400000).toISOString();
+      const [salesRes,itemsRes,retRes,exRes]=await Promise.all([
+        supabase.from('pos_sales').select('id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at').gte('created_at',since).order('created_at',{ascending:true}).limit(2000),
+        supabase.from('pos_sale_items').select('sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount').limit(8000),
+        supabase.from('pos_returns').select('return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method').gte('created_at',since).limit(2000),
+        supabase.from('pos_exchanges').select('exchange_id,sale_id,business_date,difference,cash_action,method,out_json,in_json,created_at').gte('created_at',since).limit(2000),
+      ]);
+      if(salesRes.error||itemsRes.error||retRes.error) return false;
+      const payload:any={
+        sales:(salesRes.data||[]).map((r:any)=>({sale_id:r.id,receipt_number:r.receipt_number,subtotal:r.subtotal,discount:r.discount,total:r.total,payment_method:r.payment_method,customer_name:r.customer_name,customer_phone:r.customer_phone,created_at:r.created_at})),
+        items:itemsRes.data||[],
+        returns:retRes.data||[],
+        exchanges:(exRes.error?[]:(exRes.data||[])).map((r:any)=>({exchange_id:r.exchange_id,sale_id:r.sale_id,at:r.created_at,sale_date:r.business_date,difference:r.difference,cash_action:r.cash_action,method:r.method,out:r.out_json||{},in:r.in_json||{}})),
+      };
+      const merged=await (desktop as any)?.mergeRemote?.(payload);
+      if(merged) applySnapshot(merged);
+      return true;
+    }catch{ return false; }
+  }
+
   async function refreshDataInner(activeSession:any,silent:boolean) {
     if(!activeSession && navigator.onLine) {
       const local=await desktop?.init(); applySnapshot(local);
@@ -725,6 +749,7 @@ function App() {
     try {
       const allSynced=await syncPending(activeSession);
       if(!allSynced) throw new Error('توجد حركة محلية لم تُزامن؛ أوقفنا البيع الإلكتروني مؤقتًا لحماية المخزون.');
+      await hydrateFromServer(activeSession);
       const {data:stateRow,error:stateError}=await supabase.from('store_state').select('public_state').eq('id',1).single();
       if(stateError) throw stateError;
       const list=Array.isArray(stateRow?.public_state?.products)?stateRow.public_state.products:[];

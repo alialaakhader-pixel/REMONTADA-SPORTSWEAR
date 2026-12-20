@@ -493,7 +493,7 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     } else {
       db.prepare('DELETE FROM sale_items WHERE id=?').run(oldItem.id);
     }
-    const merge = db.prepare('SELECT * FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(p.new_product_id), String(p.new_variant_id));
+    const merge = db.prepare('SELECT * FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=? AND unit_price=?').get(saleId, String(p.new_product_id), String(p.new_variant_id), newPrice);
     if (merge) {
       db.prepare('UPDATE sale_items SET quantity=quantity+?, line_total=unit_price*(quantity+?) WHERE id=?').run(qty, qty, merge.id);
     } else {
@@ -714,6 +714,51 @@ ipcMain.handle('pos:set-sale-discount', (_e,p) => {
   tx();
   return { ...snapshot(), editSynced: pendingSynced };
 });
+// دمج بيانات السيرفر في قاعدة الجهاز (قراءة فقط من السيرفر): بيضيف الناقص بس، ما بيمسحش ولا بيعدّل حاجة محلية
+ipcMain.handle('pos:merge-remote', (_e, p = {}) => {
+  initDb();
+  let added = { sales: 0, items: 0, returns: 0, exchanges: 0 };
+  const tx = db.transaction(() => {
+    const hasCol = (t, c) => db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name=?").get(t, c);
+    for (const s of p.sales || []) {
+      if (!s || !s.sale_id) continue;
+      const r = db.prepare('INSERT OR IGNORE INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at,synced,total_at_sale) VALUES(?,?,?,?,?,?,?,?,?,1,?)')
+        .run(String(s.sale_id), String(s.receipt_number || ''), Number(s.subtotal || 0), Number(s.discount || 0), Number(s.total || 0),
+             String(s.payment_method || 'cash'), String(s.customer_name || ''), String(s.customer_phone || ''), String(s.created_at || new Date().toISOString()), Number(s.total || 0));
+      if (r.changes) added.sales++;
+      else db.prepare('UPDATE sales SET subtotal=?, discount=?, total=?, total_at_sale=COALESCE(total_at_sale,?) WHERE sale_id=? AND synced=1')
+        .run(Number(s.subtotal || 0), Number(s.discount || 0), Number(s.total || 0), Number(s.total || 0), String(s.sale_id));
+    }
+    for (const it of p.items || []) {
+      if (!it || !it.sale_id) continue;
+      const dup = db.prepare('SELECT 1 FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=? LIMIT 1').get(String(it.sale_id), String(it.product_id), String(it.variant_id));
+      if (dup) continue;
+      db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?,?,?)')
+        .run(String(it.sale_id), String(it.product_id), String(it.variant_id), String(it.product_title || ''), String(it.variant_label || ''), Number(it.quantity || 0), Number(it.unit_price || 0), Number(it.line_total || 0));
+      added.items++;
+    }
+    for (const r of p.returns || []) {
+      if (!r || !r.return_id) continue;
+      const cols = ['return_id','sale_id','product_id','variant_id','product_title','variant_label','quantity','refund_amount','restock','reason','created_at'];
+      const vals = [String(r.return_id), r.sale_id ? String(r.sale_id) : null, String(r.product_id || ''), String(r.variant_id || ''), String(r.product_title || ''), String(r.variant_label || ''), Number(r.quantity || 0), Number(r.refund_amount || 0), r.restock === false ? 0 : 1, String(r.reason || ''), String(r.created_at || new Date().toISOString())];
+      if (hasCol('returns','refund_method')) { cols.push('refund_method'); vals.push(String(r.refund_method || 'cash')); }
+      if (hasCol('returns','batch_id')) { cols.push('batch_id'); vals.push(r.batch_id ? String(r.batch_id) : ''); }
+      const res = db.prepare('INSERT OR IGNORE INTO returns(' + cols.join(',') + ') VALUES(' + cols.map(() => '?').join(',') + ')').run(...vals);
+      if (res.changes) added.returns++;
+    }
+    for (const ex of p.exchanges || []) {
+      if (!ex || !ex.exchange_id) continue;
+      const res = db.prepare('INSERT OR IGNORE INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(String(ex.exchange_id), String(ex.sale_id || ''), String(ex.receipt_number || ''), String(ex.at || ex.created_at || new Date().toISOString()), String(ex.actor || ''),
+             JSON.stringify(ex.out || {}), JSON.stringify(ex.in || {}), Number(ex.difference || 0), String(ex.cash_action || 'none'), Math.abs(Number(ex.difference || 0)),
+             String(ex.sale_date || ex.business_date || ''), String(ex.method || 'cash'));
+      if (res.changes) added.exchanges++;
+    }
+  });
+  tx();
+  return { ...snapshot(), merged: added };
+});
+
 ipcMain.handle('pos:sale-edits', (_e, saleId) => {
   initDb();
   return db.prepare('SELECT at, actor, kind, detail, before_total, after_total FROM sale_edits WHERE sale_id=? ORDER BY at DESC LIMIT 20').all(String(saleId));
