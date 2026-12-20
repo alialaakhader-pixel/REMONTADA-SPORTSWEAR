@@ -64,6 +64,12 @@ function initDb() {
       event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, payload TEXT NOT NULL,
       created_at TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0, last_error TEXT
     );
+    CREATE TABLE IF NOT EXISTS exchanges (
+      exchange_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, receipt_number TEXT NOT NULL DEFAULT '',
+      at TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', out_json TEXT NOT NULL DEFAULT '{}',
+      in_json TEXT NOT NULL DEFAULT '{}', difference REAL NOT NULL DEFAULT 0,
+      cash_action TEXT NOT NULL DEFAULT 'none', amount REAL NOT NULL DEFAULT 0
+    );
   `);
   // ترقيات إضافية آمنة على القاعدة المحلية فقط
   try { db.exec('CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id); CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at); CREATE INDEX IF NOT EXISTS idx_returns_created ON returns(created_at); CREATE INDEX IF NOT EXISTS idx_expenses_created ON expenses(created_at);'); } catch {}
@@ -85,6 +91,7 @@ function initDb() {
   // تقفيل الدرج: من فين اتدفع المصروف، وهل المرتجع اترد كاش، ورصيد أول اليوم
   try { db.exec("ALTER TABLE expenses ADD COLUMN paid_from TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
   try { db.exec("ALTER TABLE returns ADD COLUMN refund_method TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
+  try { db.exec("ALTER TABLE returns ADD COLUMN batch_id TEXT NOT NULL DEFAULT ''"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN opening_cash REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN cash_refunds REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN drawer_expenses REAL NOT NULL DEFAULT 0"); } catch {}
@@ -155,7 +162,13 @@ function snapshot() {
   const expenses = db.prepare('SELECT * FROM expenses WHERE created_at >= ? ORDER BY created_at DESC').all(since);
   const movements = db.prepare('SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 200').all();
   const payments = db.prepare('SELECT * FROM customer_payments WHERE created_at >= ? ORDER BY created_at DESC').all(since);
-  return { products, stock, pending, sales, returns, expenses, movements, payments, costs, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
+  const exchanges = db.prepare('SELECT * FROM exchanges ORDER BY at DESC LIMIT 800').all().map(r => ({
+    exchange_id: r.exchange_id, sale_id: r.sale_id, receipt_number: r.receipt_number, at: r.at, actor: r.actor,
+    out: (() => { try { return JSON.parse(r.out_json || '{}'); } catch { return {}; } })(),
+    in: (() => { try { return JSON.parse(r.in_json || '{}'); } catch { return {}; } })(),
+    difference: r.difference, cash_action: r.cash_action, amount: r.amount
+  }));
+  return { products, stock, pending, sales, returns, exchanges, expenses, movements, payments, costs, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
 }
 ipcMain.handle('pos:init', () => snapshot());
 ipcMain.handle('pos:month-history', (_e, { start, end }) => {
@@ -426,6 +439,105 @@ ipcMain.handle('pos:return-sale-item', (_e,p) => {
       .run(String(p.event_id),'return',JSON.stringify(payload),new Date().toISOString());
   });
   tx(); return snapshot();
+});
+// استبدال منتج بمنتج داخل الفاتورة: حركة واحدة محليًا (مخزون + بنود الفاتورة + الطابور)
+ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
+  initDb();
+  const saleId = String(p.sale_id);
+  const index = Math.max(0, Math.trunc(Number(p.index) || 0));
+  const qty = Math.floor(Number(p.quantity) || 0);
+  const newPrice = Number(p.new_unit_price);
+  if (qty < 1) throw new Error('اكتب كمية استبدال صحيحة');
+  if (!Number.isFinite(newPrice) || newPrice < 0) throw new Error('سعر البديل غير صحيح');
+  const tx = db.transaction(() => {
+    const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
+    if (!sale) throw new Error('الفاتورة غير موجودة');
+    const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
+    const oldItem = items[index];
+    if (!oldItem) throw new Error('الصنف غير موجود في الفاتورة');
+    const returnedAlready = db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM returns WHERE sale_id=? AND product_id=? AND variant_id=?')
+      .get(saleId, oldItem.product_id, oldItem.variant_id).n;
+    const left = Number(oldItem.quantity) - Number(returnedAlready);
+    if (qty > left) throw new Error('المتبقي من الصنف ده ' + Math.max(0, left) + ' قطعة بس');
+    const newVariant = db.prepare('SELECT * FROM variants WHERE product_id=? AND variant_id=?').get(String(p.new_product_id), String(p.new_variant_id));
+    if (!newVariant) throw new Error('البديل غير موجود في قاعدة البيانات المحلية');
+    if (Number(newVariant.quantity) < qty) throw new Error('الكمية المتاحة من البديل لا تكفي (متاح ' + newVariant.quantity + ')');
+    const newProduct = db.prepare('SELECT title FROM products WHERE product_id=?').get(String(p.new_product_id));
+    const outUnit = Math.max(0, Number(oldItem.unit_price || 0) - Number(oldItem.item_discount || 0) / Math.max(1, Number(oldItem.quantity || 1)));
+    const outValue = Math.round(outUnit * qty * 100) / 100;
+    const inValue = Math.round(newPrice * qty * 100) / 100;
+    const difference = Math.round((inValue - outValue) * 100) / 100;
+    // المخزون: القديم يرجع والبديل يخرج
+    db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(qty, oldItem.product_id, oldItem.variant_id);
+    db.prepare('UPDATE variants SET quantity=quantity-? WHERE product_id=? AND variant_id=?').run(qty, String(p.new_product_id), String(p.new_variant_id));
+    const note = 'استبدال في فاتورة ' + sale.receipt_number;
+    db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(), oldItem.product_id, oldItem.variant_id, qty, 'adjustment', note + ' — رجوع ' + (oldItem.product_title || ''), new Date().toISOString());
+    db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(), String(p.new_product_id), String(p.new_variant_id), -qty, 'adjustment', note + ' — صرف ' + (newProduct?.title || ''), new Date().toISOString());
+    queueStockAdjustment(oldItem.product_id, oldItem.variant_id, qty, note + ' — رجوع ' + (oldItem.product_title || ''));
+    queueStockAdjustment(p.new_product_id, p.new_variant_id, -qty, note + ' — صرف ' + (newProduct?.title || ''));
+    // بنود الفاتورة: نقلل القديم (ونوزع خصمه لو جزئي) ونضيف البديل
+    const qtyBefore = Number(oldItem.quantity);
+    const newDiscount = Math.round(Number(oldItem.item_discount || 0) * (qtyBefore - qty) / Math.max(1, qtyBefore) * 100) / 100;
+    if (qtyBefore - qty > 0) {
+      db.prepare('UPDATE sale_items SET quantity=?, line_total=?, item_discount=? WHERE id=?').run(qtyBefore - qty, Number(oldItem.unit_price) * (qtyBefore - qty), newDiscount, oldItem.id);
+    } else {
+      db.prepare('DELETE FROM sale_items WHERE id=?').run(oldItem.id);
+    }
+    const merge = db.prepare('SELECT * FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(p.new_product_id), String(p.new_variant_id));
+    if (merge) {
+      db.prepare('UPDATE sale_items SET quantity=quantity+?, line_total=unit_price*(quantity+?) WHERE id=?').run(qty, qty, merge.id);
+    } else {
+      db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount) VALUES(?,?,?,?,?,?,?,?,0)')
+        .run(saleId, String(p.new_product_id), String(p.new_variant_id), newProduct?.title || '', newVariant.label || '', qty, newPrice, inValue);
+    }
+    const outRec = { product_id: oldItem.product_id, variant_id: oldItem.variant_id, product_title: oldItem.product_title || '', variant_label: oldItem.variant_label || '', quantity: qty, unit_price: Number(oldItem.unit_price || 0), value: outValue };
+    const inRec = { product_id: String(p.new_product_id), variant_id: String(p.new_variant_id), product_title: newProduct?.title || '', variant_label: newVariant.label || '', quantity: qty, unit_price: newPrice, value: inValue };
+    const cashAction = difference > 0 ? 'collect' : (difference < 0 ? 'refund' : 'none');
+    db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(String(p.exchange_id || randomUUID()), saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference));
+    logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')));
+    const r = recalcSaleTotals(saleId);
+    patchQueuedSale(saleId, r.subtotal, r.total, r.items);
+    queueInvoiceEdit(saleId);
+  });
+  tx();
+  return snapshot();
+});
+// مرتجع لأكتر من صنف في حركة واحدة — كل بند بيتسجل مرتجع عادي بنفس رقم الدفعة
+ipcMain.handle('pos:batch-return-items', (_e,p) => {
+  initDb();
+  const saleId = String(p.sale_id);
+  const batchId = String(p.batch_id || randomUUID());
+  const restock = p.restock !== false;
+  const reason = String(p.reason || 'استرجاع');
+  const method = String(p.refund_method || 'cash');
+  const lines = (Array.isArray(p.lines) ? p.lines : []).map(l => ({ ...l, quantity: Math.floor(Number(l.quantity) || 0) })).filter(l => l.quantity > 0);
+  if (!lines.length) throw new Error('اختار قطعة واحدة على الأقل');
+  const tx = db.transaction(() => {
+    const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
+    if (!sale) throw new Error('الفاتورة غير موجودة');
+    for (const l of lines) {
+      const sold = db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(l.product_id), String(l.variant_id)).n;
+      const returned = db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM returns WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(l.product_id), String(l.variant_id)).n;
+      if (l.quantity > sold - returned) throw new Error('كمية المرتجع أكبر من المتبقي في «' + (l.product_title || '') + '» — متبقي ' + Math.max(0, sold - returned));
+      if (!(Number(l.refund_amount || 0) >= 0)) throw new Error('قيمة الاسترداد غير صحيحة');
+    }
+    for (const l of lines) {
+      const refund = Math.round(Number(l.refund_amount || 0) * 100) / 100;
+      const variant = db.prepare('SELECT label,sku FROM variants WHERE product_id=? AND variant_id=?').get(String(l.product_id), String(l.variant_id));
+      if (restock) db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(l.quantity, String(l.product_id), String(l.variant_id));
+      const returnId = String(l.return_id || randomUUID());
+      const eventId = String(l.event_id || randomUUID());
+      db.prepare('INSERT INTO returns(return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(returnId, saleId, String(l.product_id), String(l.variant_id), String(l.product_title || ''), String(l.variant_label || ''), l.quantity, refund, restock ? 1 : 0, reason, new Date().toISOString(), method, batchId);
+      db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(returnId, String(l.product_id), String(l.variant_id), restock ? l.quantity : 0, 'return', reason, new Date().toISOString());
+      const payload = { event_id: eventId, return_id: returnId, sale_id: saleId, product_id: String(l.product_id), variant_id: String(l.variant_id), product_title: String(l.product_title || ''), variant_label: String(l.variant_label || ''), quantity: l.quantity, refund_amount: refund, restock, reason, refund_method: method, batch_id: batchId, sku: variant?.sku || '' };
+      db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+        .run(eventId, 'return', JSON.stringify(payload), new Date().toISOString());
+    }
+  });
+  tx();
+  return snapshot();
 });
 // تعديلات محلية على بيانات وصفية فقط (لا تغيّر مبالغ ولا مخزونًا ولا طابور المزامنة)
 ipcMain.handle('pos:update-sale-customer', (_e,p) => {
@@ -705,11 +817,11 @@ ipcMain.handle('pos:print-receipt', async (_e, { html, printerName, paperWidthMm
 });
 
 // كل جداول التشغيل في مكان واحد — التصدير والاسترجاع والنسخة اللي قبل التصفير كلهم بيستخدموها
-const SCHEMA_VERSION = 2;
-const ALL_TABLES = ['products','variants','sales','sale_items','returns','expenses','stock_movements','customer_payments','sync_queue','purchases','purchase_items','variant_costs','closings','sale_edits'];
+const SCHEMA_VERSION = 3;
+const ALL_TABLES = ['products','variants','sales','sale_items','returns','exchanges','expenses','stock_movements','customer_payments','sync_queue','purchases','purchase_items','variant_costs','closings','sale_edits'];
 const CORE_TABLES = ['products','variants','sales','sale_items'];
 // ترتيب الحذف: الجداول اللي بتشاور على غيرها الأول
-const DELETE_ORDER = ['sale_items','purchase_items','purchases','variant_costs','variants','products','sales','returns','expenses','stock_movements','customer_payments','closings','sale_edits'];
+const DELETE_ORDER = ['sale_items','purchase_items','purchases','variant_costs','variants','products','sales','returns','exchanges','expenses','stock_movements','customer_payments','closings','sale_edits'];
 function dumpAllTables() {
   const out = { schema_version: SCHEMA_VERSION, exported_at: new Date().toISOString(), app: 'REMONTADA POS' };
   for (const t of ALL_TABLES) { try { out[t] = db.prepare('SELECT * FROM ' + t).all(); } catch { out[t] = []; } }
@@ -772,6 +884,7 @@ ipcMain.handle('pos:reset-data', async (_e, scope = {}) => {
       db.prepare('DELETE FROM sale_items').run();
       db.prepare('DELETE FROM sales').run();
       db.prepare('DELETE FROM sale_edits').run();
+      db.prepare('DELETE FROM exchanges').run();
       db.prepare('DELETE FROM customer_payments').run();
       db.prepare("DELETE FROM sync_queue WHERE synced=1 AND event_type IN ('sale','invoice_edit')").run();
     }
@@ -807,11 +920,11 @@ ipcMain.handle('pos:reset-data', async (_e, scope = {}) => {
   return { path: filePath, cleared, scope: sc, snapshot: snapshot() };
 });
 // استرجاع نسخة احتياطية: بتاخد نسخة أمان من الوضع الحالي الأول، وبعدين ترجّع البيانات
-const BACKUP_TABLES = ['products','variants','sales','sale_items','returns','expenses','stock_movements','customer_payments','sync_queue','purchases','purchase_items','variant_costs','closings','sale_edits'];
+const BACKUP_TABLES = ['products','variants','sales','sale_items','returns','exchanges','expenses','stock_movements','customer_payments','sync_queue','purchases','purchase_items','variant_costs','closings','sale_edits'];
 // طابور المزامنة مش بنرجعه: الحركات القديمة اترفعت خلاص للسيرفر، ورجوعها كان ممكن يزوّد المبيعات مرتين
-const RESTORE_INSERT = ['products','variants','sales','sale_items','returns','expenses','stock_movements','customer_payments','purchases','purchase_items','variant_costs','closings','sale_edits'];
+const RESTORE_INSERT = ['products','variants','sales','sale_items','returns','exchanges','expenses','stock_movements','customer_payments','purchases','purchase_items','variant_costs','closings','sale_edits'];
 // الحذف لازم يبدأ من الجداول اللي بتشاور على غيرها، وإلا قيد المفتاح الأجنبي هيرفض
-const RESTORE_DELETE = ['sale_items','purchase_items','purchases','variant_costs','variants','products','sales','returns','expenses','stock_movements','customer_payments','closings','sale_edits'];
+const RESTORE_DELETE = ['sale_items','purchase_items','purchases','variant_costs','variants','products','sales','returns','exchanges','expenses','stock_movements','customer_payments','closings','sale_edits'];
 ipcMain.handle('pos:backup-restore', async () => {
   initDb();
   const win = BrowserWindow.getAllWindows()[0];

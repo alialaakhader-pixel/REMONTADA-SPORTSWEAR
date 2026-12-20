@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('remontadaDesktop', {
   saveProduct: (payload) => ipcRenderer.invoke('pos:save-product', payload),
   adjustStock: (payload) => ipcRenderer.invoke('pos:adjust-stock', payload),
   returnSaleItem: (payload) => ipcRenderer.invoke('pos:return-sale-item', payload),
+  exchangeSaleItem: (payload) => ipcRenderer.invoke('pos:exchange-sale-item', payload),
+  batchReturnItems: (payload) => ipcRenderer.invoke('pos:batch-return-items', payload),
   updateSaleCustomer: (payload) => ipcRenderer.invoke('pos:update-sale-customer', payload),
   updateSaleItem: (payload) => ipcRenderer.invoke('pos:update-sale-item', payload),
   addSaleItem: (payload) => ipcRenderer.invoke('pos:add-sale-item', payload),

@@ -304,3 +304,49 @@ html.light .palette{background:#f4f8fc;border-color:#d5e0ec}html.light .swatch{b
 .upd-log{margin-top:12px;border-top:1px solid #eef0e7;padding-top:10px;font-size:13px}
 .upd-log b{display:block;margin-bottom:4px}
 .upd-wrap{max-width:760px;margin:0 auto}
+
+/* ===== استبدال منتج بمنتج + مرتجع لأكتر من صنف ===== */
+.inv-exchange{margin-top:10px;padding:12px;border:1px solid #1f4a6b;border-radius:12px;background:#081a28}
+.inv-exchange-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:13px;color:#cfe0f2}
+.inv-exchange-head span{color:#8fb0ca;font-size:12px}
+.inv-exchange-row{display:grid;grid-template-columns:2fr 2fr 90px 120px;gap:10px;align-items:end}
+.inv-exchange-row label{display:grid;gap:6px;font-size:12px;font-weight:800;color:#a9bdd3}
+.inv-exchange-row input,.inv-exchange-row select{width:100%;padding:10px 11px;border:1px solid #28415e;border-radius:10px;background:#081321;color:#f2f7ff;outline:none}
+.inv-exchange-sum{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:12px 0;font-size:12.5px;color:#9bb0c8}
+.inv-exchange-sum b{color:#00d4ff;font-size:14px}
+.inv-exchange-actions{display:flex;gap:10px;flex-wrap:wrap}
+.ret-batch{margin-top:16px;padding:16px;border:1px solid #203751;border-radius:15px;background:#091625}
+.ret-batch-head{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.ret-batch-head b{font-size:14px;color:#cfe0f2}
+.ret-batch-head span{font-size:12px;color:#8499b3}
+.ret-batch-table{border:1px solid #1f3550;border-radius:12px;overflow:hidden}
+.ret-batch-row{display:grid;grid-template-columns:34px minmax(0,2fr) 60px 60px 60px 110px 120px;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid #1b3047;font-size:12.5px;color:#cfe0f2}
+.ret-batch-title{background:#0c2136;color:#8fb0ca;font-weight:800;border-top:0}
+.ret-batch-row.off{opacity:.45}
+.ret-batch-row input[type=number]{width:100%;padding:8px 10px;border:1px solid #28415e;border-radius:9px;background:#081321;color:#f2f7ff}
+.ret-batch-row input[type=checkbox]{width:20px;height:20px;accent-color:#00b7ff}
+.ret-batch-name b{display:block}
+.ret-batch-name small{color:#7d95b1}
+.ret-batch-row b{color:#6fe0b3;white-space:nowrap}
+.ret-batch-foot{display:grid;grid-template-columns:2fr 1.2fr auto;gap:12px;align-items:end;margin-top:12px}
+.ret-batch-foot label{display:grid;gap:6px;font-size:12px;font-weight:800;color:#a9bdd3}
+.ret-batch-foot input,.ret-batch-foot select{width:100%;padding:10px 11px;border:1px solid #28415e;border-radius:10px;background:#081321;color:#f2f7ff}
+.ret-batch-total{display:flex;align-items:center;gap:14px;margin:12px 0;font-size:13px;color:#9bb0c8}
+.ret-batch-total b{font:800 20px 'Chakra Petch';color:#00d4ff}
+.ret-batch .wide{margin-top:10px}
+.ret-invoice{grid-column:1/-1}
+.ret-single{margin-top:14px}
+.ret-single summary{cursor:pointer;padding:10px 12px;border:1px dashed #28415e;border-radius:10px;color:#8fb0ca;font-size:12.5px;font-weight:800}
+.ret-single[open] summary{margin-bottom:10px}
+html.light .inv-exchange{background:#f7fafd;border-color:#dde6f0}
+html.light .inv-exchange-head{color:#22384d}
+html.light .inv-exchange-row input,html.light .inv-exchange-row select,html.light .ret-batch-foot input,html.light .ret-batch-foot select,html.light .ret-batch-row input[type=number]{background:#fff;border-color:#cfdbe8;color:#12202f}
+html.light .inv-exchange-row label,html.light .ret-batch-foot label{color:#3a5065}
+html.light .ret-batch{background:#f7fafd;border-color:#dde6f0}
+html.light .ret-batch-head b{color:#22384d}
+html.light .ret-batch-row{color:#22384d;border-color:#e6edf5}
+html.light .ret-batch-title{background:#eaf1f8;color:#42596e}
+html.light .ret-batch-row b{color:#12805a}
+html.light .ret-single summary{border-color:#cfdbe8;color:#42596e}
+@media (max-width:900px){.inv-exchange-row{grid-template-columns:1fr 1fr}.ret-batch-row{grid-template-columns:30px minmax(0,1.6fr) 44px 44px 44px 90px 90px;font-size:11.5px}.ret-batch-foot{grid-template-columns:1fr 1fr}}
+@media (max-width:680px){.ret-batch-row{grid-template-columns:26px minmax(0,1.4fr) 40px 40px 40px 76px 76px;padding:8px}.ret-batch-foot{grid-template-columns:1fr}}
