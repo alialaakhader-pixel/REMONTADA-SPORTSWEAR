@@ -91,13 +91,12 @@ exchangeSaleItem:(p)=>update(s=>{
     if(merge){merge.quantity=Number(merge.quantity)+qty;merge.line_total=Number(merge.unit_price)*Number(merge.quantity);}
     else sale.items=[...(sale.items||[]),{sale_id:sale.sale_id,product_id:String(p.new_product_id),variant_id:String(p.new_variant_id),product_title:inRec.product_title,variant_label:inRec.variant_label,quantity:qty,unit_price:newPrice,line_total:inValue,item_discount:0}];
     recalcSaleTotals(sale);
-    const note='استبدال في فاتورة '+sale.receipt_number;
-    pushStockMove(s,{productId:oldItem.product_id,variantId:oldItem.variant_id,delta:qty,note:note+' — رجوع '+(outRec.product_title||'')});
-    pushStockMove(s,{productId:p.new_product_id,variantId:p.new_variant_id,delta:-qty,note:note+' — صرف '+(inRec.product_title||'')});
+
     s.exchanges=[{exchange_id:String(p.exchange_id||crypto.randomUUID()),sale_id:String(sale.sale_id),receipt_number:sale.receipt_number,at:now(),sale_date:String(sale.created_at||''),method:String(p.method||'cash'),actor:String(p.actor||''),out:outRec,in:inRec,difference,cash_action:difference>0?'collect':(difference<0?'refund':'none'),amount:Math.abs(difference)},...(s.exchanges||[])].slice(0,2000);
     s.edits=[{sale_id:String(sale.sale_id),at:now(),actor:String(p.actor||''),kind:'exchange',before_total:beforeTotal,after_total:Number(sale.total||0),detail:'استبدال: رجع '+(outRec.product_title||'')+' ('+qty+') ← خد '+(inRec.product_title||'')+(difference>0?' — تحصيل '+difference+' ج.م':(difference<0?' — رد '+Math.abs(difference)+' ج.م':' — مفيش فرق'))},...(s.edits||[])].slice(0,500);
-    queueInvoiceEditFor(s,sale);
-    s.queue.push({event_id:String(p.exchange_id||crypto.randomUUID())+'-x',event_type:'exchange',payload:{event_id:String(p.exchange_id||crypto.randomUUID())+'-x',exchange_id:String(p.exchange_id||''),sale_id:String(sale.sale_id),business_date:now(),difference,cash_action:(difference>0?'collect':(difference<0?'refund':'none')),method:String(p.method||'cash'),out:outRec,in:inRec},created_at:now(),synced:false});
+    // استبدال = حركة واحدة على السيرفر (فاتورة + مخزون + مراجعة + فلوس بتاريخ الحركة) — مفيش كتابة مجزّأة
+    const exchEventId=String(p.exchange_id||crypto.randomUUID())+'-x';
+    s.queue.push({event_id:exchEventId,event_type:'exchange',payload:{event_id:exchEventId,exchange_id:String(p.exchange_id||''),sale_id:String(sale.sale_id),receipt_number:sale.receipt_number,business_date:now(),difference,cash_action:(difference>0?'collect':(difference<0?'refund':'none')),method:String(p.method||'cash'),before_total:Number(beforeTotal||0),actor:String(p.actor||''),out:{...outRec,sku:s.stock[oldKey]?.sku||''},in:{...inRec,sku:s.stock[newKey]?.sku||''}},created_at:now(),synced:false});
     return s;
   }),
   batchReturnItems:(p)=>update(s=>{
@@ -122,9 +121,11 @@ exchangeSaleItem:(p)=>update(s=>{
       if(restock&&s.stock[key])s.stock[key].quantity+=l.quantity;
       const rec:any={return_id:String(l.return_id||crypto.randomUUID()),event_id:String(l.event_id||crypto.randomUUID()),sale_id:String(sale.sale_id),product_id:String(l.product_id),variant_id:String(l.variant_id),product_title:l.product_title||'',variant_label:l.variant_label||'',quantity:l.quantity,refund_amount:refund,reason,restock,refund_method:method,batch_id:batchId,created_at:now()};
       s.returns.unshift(rec);
-      s.queue.push({event_id:rec.event_id,event_type:'return',payload:{...rec,event_id:rec.event_id,sku:s.stock[key]?.sku||''},created_at:now(),synced:false});
-      created.push(rec);
+      created.push({...rec,sku:s.stock[key]?.sku||''});
     }
+    // مرتجع جماعي = حركة واحدة على السيرفر: كل البنود أو ولا بند
+    const batchEventId=batchId+'-b';
+    s.queue.push({event_id:batchEventId,event_type:'return_batch',payload:{event_id:batchEventId,batch_id:batchId,sale_id:String(sale.sale_id),business_date:now(),restock,refund_method:method,reason,actor:String(p.actor||''),lines:created.map((r:any)=>({return_id:r.return_id,product_id:r.product_id,variant_id:r.variant_id,product_title:r.product_title,variant_label:r.variant_label,quantity:r.quantity,refund_amount:r.refund_amount,sku:r.sku||''}))},created_at:now(),synced:false});
     return s;
   }),
    updateSaleItem:(p)=>update(s=>{const sale=s.sales.find(x=>x.sale_id===p.sale_id);if(!sale)throw Error('الفاتورة غير موجودة على هذا الجهاز');const prevTotal=Number(sale.total||0);const idx=Math.max(0,Math.trunc(Number(p.index)||0));const item=(sale.items||[])[idx];if(!item)throw Error('الصنف غير موجود في الفاتورة');const price=Number(p.unit_price);if(!Number.isFinite(price)||price<0)throw Error('السعر غير صحيح');const disc=Math.max(0,Number(p.item_discount||0));const lineTotal=price*Number(item.quantity);if(disc>lineTotal)throw Error('خصم الصنف أكبر من قيمته');item.unit_price=price;item.line_total=lineTotal;item.item_discount=disc;sale.subtotal=(sale.items||[]).reduce((n,it)=>n+Number(it.unit_price)*Number(it.quantity),0);const itemDisc=(sale.items||[]).reduce((n,it)=>n+Number(it.item_discount||0),0);sale.total=Math.max(0,sale.subtotal-Number(sale.discount||0)-itemDisc);s.edits=[{sale_id:String(p.sale_id),at:now(),actor:String(p.actor||''),kind:'item',before_total:Number(prevTotal||0),after_total:Number(sale.total||0),detail:(item.product_title||'')+': السعر بقى '+price+(disc?' — خصم '+disc:'')},...(s.edits||[])].slice(0,500);const q=(s.queue||[]).find(x=>x.event_type==='sale'&&!x.synced&&String(x.payload&&x.payload.sale_id)===String(p.sale_id));if(q){q.payload.items=(q.payload.items||[]).map((it,i)=>i===idx?{...it,unit_price:price,line_total:lineTotal,item_discount:disc}:it);q.payload.subtotal=sale.subtotal;q.payload.total=sale.total;}return s;}),

@@ -482,8 +482,7 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     const note = 'استبدال في فاتورة ' + sale.receipt_number;
     db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(), oldItem.product_id, oldItem.variant_id, qty, 'adjustment', note + ' — رجوع ' + (oldItem.product_title || ''), new Date().toISOString());
     db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(), String(p.new_product_id), String(p.new_variant_id), -qty, 'adjustment', note + ' — صرف ' + (newProduct?.title || ''), new Date().toISOString());
-    queueStockAdjustment(oldItem.product_id, oldItem.variant_id, qty, note + ' — رجوع ' + (oldItem.product_title || ''));
-    queueStockAdjustment(p.new_product_id, p.new_variant_id, -qty, note + ' — صرف ' + (newProduct?.title || ''));
+
     // بنود الفاتورة: نقلل القديم (ونوزع خصمه لو جزئي) ونضيف البديل
     const qtyBefore = Number(oldItem.quantity);
     const newDiscount = Math.round(Number(oldItem.item_discount || 0) * (qtyBefore - qty) / Math.max(1, qtyBefore) * 100) / 100;
@@ -505,12 +504,13 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(String(p.exchange_id || randomUUID()), saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference), String(sale.created_at || ''), String(p.method || 'cash'));
     const exchangeEventId = String(p.exchange_id || randomUUID()) + '-x';
+    const outSku = db.prepare('SELECT sku FROM variants WHERE product_id=? AND variant_id=?').get(oldItem.product_id, oldItem.variant_id)?.sku || '';
+    const inSku = newVariant?.sku || '';
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
-      .run(exchangeEventId, 'exchange', JSON.stringify({ event_id: exchangeEventId, exchange_id: String(p.exchange_id || ''), sale_id: saleId, business_date: new Date().toISOString(), difference, cash_action: cashAction, method: String(p.method || 'cash'), out: outRec, in: inRec }), new Date().toISOString());
+      .run(exchangeEventId, 'exchange', JSON.stringify({ event_id: exchangeEventId, exchange_id: String(p.exchange_id || ''), sale_id: saleId, receipt_number: sale.receipt_number || '', business_date: new Date().toISOString(), difference, cash_action: cashAction, method: String(p.method || 'cash'), before_total: Number(sale.total || 0), actor: String(p.actor || ''), out: { ...outRec, sku: outSku }, in: { ...inRec, sku: inSku } }), new Date().toISOString());
     logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')), Number(sale.total || 0), saleTotalNow(saleId));
     const r = recalcSaleTotals(saleId);
     patchQueuedSale(saleId, r.subtotal, r.total, r.items);
-    queueInvoiceEdit(saleId);
   });
   tx();
   return snapshot();
@@ -525,6 +525,7 @@ ipcMain.handle('pos:batch-return-items', (_e,p) => {
   const method = String(p.refund_method || 'cash');
   const lines = (Array.isArray(p.lines) ? p.lines : []).map(l => ({ ...l, quantity: Math.floor(Number(l.quantity) || 0) })).filter(l => l.quantity > 0);
   if (!lines.length) throw new Error('اختار قطعة واحدة على الأقل');
+  const batchLines = [];
   const tx = db.transaction(() => {
     const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
     if (!sale) throw new Error('الفاتورة غير موجودة');
@@ -543,10 +544,12 @@ ipcMain.handle('pos:batch-return-items', (_e,p) => {
       db.prepare('INSERT INTO returns(return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(returnId, saleId, String(l.product_id), String(l.variant_id), String(l.product_title || ''), String(l.variant_label || ''), l.quantity, refund, restock ? 1 : 0, reason, new Date().toISOString(), method, batchId);
       db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(returnId, String(l.product_id), String(l.variant_id), restock ? l.quantity : 0, 'return', reason, new Date().toISOString());
-      const payload = { event_id: eventId, return_id: returnId, sale_id: saleId, product_id: String(l.product_id), variant_id: String(l.variant_id), product_title: String(l.product_title || ''), variant_label: String(l.variant_label || ''), quantity: l.quantity, refund_amount: refund, restock, reason, refund_method: method, batch_id: batchId, sku: variant?.sku || '' };
-      db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
-        .run(eventId, 'return', JSON.stringify(payload), new Date().toISOString());
+      batchLines.push({ return_id: returnId, product_id: String(l.product_id), variant_id: String(l.variant_id), product_title: String(l.product_title || ''), variant_label: String(l.variant_label || ''), quantity: l.quantity, refund_amount: refund, sku: variant?.sku || '' });
     }
+    // مرتجع جماعي = حركة واحدة على السيرفر: كل البنود أو ولا بند
+    const batchEventId = batchId + '-b';
+    db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+      .run(batchEventId, 'return_batch', JSON.stringify({ event_id: batchEventId, batch_id: batchId, sale_id: saleId, business_date: new Date().toISOString(), restock, refund_method: method, reason, actor: String(p.actor || ''), lines: batchLines }), new Date().toISOString());
   });
   tx();
   return snapshot();
