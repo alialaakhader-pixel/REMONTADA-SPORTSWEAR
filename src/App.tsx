@@ -1773,7 +1773,8 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
       <div ref={trackRef} className="relative h-[292px] select-none"
         style={{ touchAction: 'pan-y', cursor: dragging ? 'grabbing' : 'grab' }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-        <div className={`absolute left-5 right-5 top-[18px] h-[3px] rounded-full ${isLight ? 'bg-slate-300' : 'bg-white/25'}`} />
+        <div className={`absolute left-4 right-4 top-[14px] h-[5px] rounded-full ${isLight ? 'bg-slate-400' : 'bg-white/40'}`} />
+        <div className={`absolute left-4 right-4 top-[19px] h-[3px] rounded-full ${isLight ? 'bg-slate-200' : 'bg-white/10'}`} />
         <div className="absolute left-0 top-0 will-change-transform"
           style={{ transform: `translate3d(${offset}px,0,0)`, transition: dragging ? 'none' : 'transform 340ms cubic-bezier(.22,.61,.36,1)' }}>
           {items.map((p, i) => {
@@ -1783,7 +1784,10 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
             const scale = 1 + 0.16 * closeness;
             return (
               <div key={p.id} className="absolute top-0" style={{ width: CARD_W, left: i * STEP }}>
-                <div className={`mx-auto w-px ${isLight ? 'bg-slate-400' : 'bg-white/30'}`} style={{ height: 24 }} />
+                <div className="mx-auto flex flex-col items-center" style={{ height: 30 }}>
+                  <span className={`h-[7px] w-[7px] rounded-full border-2 ${isLight ? 'border-slate-400 bg-white' : 'border-white/50 bg-[#0B1930]'}`} />
+                  <span className={`w-[2px] flex-1 ${isLight ? 'bg-slate-400' : 'bg-white/40'}`} />
+                </div>
                 <button type="button"
                   onClick={() => { if (drag.current.moved < 8) { if (i === active) onOpenProduct(p); else goTo(i); } }}
                   className="block w-full overflow-hidden rounded-2xl border transition-transform duration-200"
