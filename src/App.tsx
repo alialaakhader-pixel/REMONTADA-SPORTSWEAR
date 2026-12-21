@@ -824,6 +824,17 @@ export default function App() {
   useEffect(() => {
     fetch('/api/bestsellers').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.top)) setBestsellerTitles(d.top); }).catch(() => {});
   }, []);
+  // الخزانة: ترتيب المنتجات بالأكثر مبيعًا من فواتير الكاشير الحقيقية (أرقام مبيعات مجمّعة، بدون أي بيانات عملاء)
+  const [wardrobeIds, setWardrobeIds] = useState([]);
+  useEffect(() => {
+    const url = import.meta.env.VITE_SUPABASE_URL;
+    const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) return;
+    fetch(`${url}/rest/v1/rpc/public_bestsellers`, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_days: 120, p_limit: 12 }) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (Array.isArray(d)) setWardrobeIds(d.map((x) => String(x.product_id))); })
+      .catch(() => {});
+  }, []);
   // SEO: عنوان الصفحة وبيانات منتج منظمة (JSON-LD) عند فتح منتج
   useEffect(() => {
     const base = t("REMONTADA SPORTSWEAR — عش الشغف");
@@ -1443,6 +1454,7 @@ export default function App() {
             onToggleWishlist={toggleWishlist}
             recentIds={recentIds}
             bestsellerTitles={bestsellerTitles}
+            wardrobeIds={wardrobeIds}
           />
         )}
 
@@ -1485,6 +1497,7 @@ export default function App() {
               setActivePage('admin');
             }}
                       bestsellerTitles={bestsellerTitles}
+            wardrobeIds={wardrobeIds}
             filtersActive={Boolean(searchQuery.trim()) || filterSport !== 'all' || filterGender !== 'all' || filterSize !== 'all' || Boolean(minPrice) || Boolean(maxPrice) || (filterDiscountOnly && filterCategory !== 'all')}
             onClearFilters={() => {
               setSearchQuery(''); setFilterSport('all'); setFilterGender('all'); setFilterSize('all'); setMinPrice(''); setMaxPrice('');
@@ -1701,6 +1714,7 @@ function HomeView({
   onToggleWishlist,
   recentIds,
   bestsellerTitles,
+  wardrobeIds,
 }) {
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
@@ -1743,7 +1757,7 @@ function HomeView({
   }));
   const sectionClass = isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0B1930] text-white';
   // ترتيب وإظهار أقسام الرئيسية بيتحكموا من إعدادات الإدارة (الافتراضي = الترتيب الحالي)
-  const HOME_SECTION_KEYS = ['categories', 'promotions', 'recent', 'bestsellers', 'latest', 'howto', 'matches', 'league'];
+  const HOME_SECTION_KEYS = ['categories', 'promotions', 'recent', 'bestsellers', 'wardrobe', 'latest', 'howto', 'matches', 'league'];
   const homeOrder = (store.settings?.homeOrder && store.settings.homeOrder.length ? store.settings.homeOrder : HOME_SECTION_KEYS);
   const sectionOn = (key) => (store.settings?.homeSections?.[key] ?? true) !== false;
   const sectionOrder = (key) => {
@@ -1902,6 +1916,91 @@ function HomeView({
                   isWishlisted={wishlist.includes(product.id)} onToggleWishlist={() => onToggleWishlist(product.id)}
                   isBestseller={true} /></div>
               ))}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* الخزانة — تنسيقات جاهزة من المنتجات الأكثر مبيعًا فعليًا، وكل قطعة بتفتح صفحتها */}
+      {(() => {
+        if (!sectionOn('wardrobe')) return null;
+        const ranked = (wardrobeIds || []).map((id) => visibleProducts.find((p) => String(p.id) === String(id))).filter(Boolean);
+        const pool = ranked.length >= 3 ? ranked : [...ranked, ...visibleProducts.filter((p) => !ranked.some((r) => r.id === p.id))];
+        const used = new Set();
+        const looks = [];
+        for (const hero of pool) {
+          if (looks.length >= 3) break;
+          if (used.has(hero.id)) continue;
+          const items = [hero];
+          used.add(hero.id);
+          for (const cand of pool) {
+            if (items.length >= 3) break;
+            if (used.has(cand.id)) continue;
+            if ((cand.categoryId || '') === (hero.categoryId || '')) continue;
+            items.push(cand);
+            used.add(cand.id);
+          }
+          looks.push({ key: String(hero.id), items });
+        }
+        if (!looks.length) return null;
+        const catName = (id) => (store.categories || []).find((c) => c.id === id)?.name || '';
+        const priceOf = (p) => getEffectivePrice(p.basePrice, p.id, p.sportId, store.promotions);
+        return (
+          <section style={sectionOrder('wardrobe')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
+            <div className="mb-6 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-black text-sky-500">{t("تنسيق كامل")}</p>
+                <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.wardrobe || t("الخزانة")}</h2>
+                <p className={`mt-2 text-xs ${mutedClass}`}>{t("أطقم جاهزة من الأكثر مبيعًا في المحل — اضغط أي قطعة تفتح صفحتها وتضيفها للسلة.")}</p>
+                <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
+              </div>
+              <button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {looks.map((look) => {
+                const total = look.items.reduce((n, p) => n + Number(priceOf(p) || 0), 0);
+                const hero = look.items[0];
+                return (
+                  <div key={look.key} className={`overflow-hidden rounded-3xl border ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0B1930]'}`}>
+                    <div className="relative px-4 pt-5">
+                      <div className={`h-[3px] w-full rounded-full ${isLight ? 'bg-slate-300' : 'bg-white/20'}`} />
+                      <div className="flex items-start justify-center gap-2 pt-3">
+                        {look.items.map((p, i) => (
+                          <button key={p.id} type="button" onClick={() => onOpenProduct(p)} title={p.title}
+                            className={`group relative flex-1 ${i === 0 ? 'max-w-[46%]' : 'max-w-[27%]'} transition-transform duration-300 hover:-translate-y-1`}>
+                            <span className={`absolute -top-2 left-1/2 h-4 w-px -translate-x-1/2 ${isLight ? 'bg-slate-400' : 'bg-white/30'}`} />
+                            <div className={`overflow-hidden rounded-2xl border ${isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/5'}`} style={{ aspectRatio: '3 / 4' }}>
+                              {p.images?.[0] ? (
+                                <img src={p.images[0]} alt={p.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                              ) : (
+                                <div className={`flex h-full w-full items-center justify-center text-[10px] font-black ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{p.title}</div>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="px-4 pb-4 pt-3">
+                      <p className="text-[11px] font-black text-sky-500">{catName(hero.categoryId) ? t("تنسيق {0}", catName(hero.categoryId)) : t("تنسيق كامل")}</p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {look.items.map((p) => (
+                          <button key={p.id} type="button" onClick={() => onOpenProduct(p)}
+                            className={`max-w-full truncate rounded-full px-2 py-1 text-[10px] font-bold ${isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}>
+                            {p.title}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <span className="text-sm font-black">{t("الطقم")}: {money(total)}</span>
+                        <button type="button" onClick={() => look.items.forEach((p) => onAddToCart(p.id))}
+                          className="rounded-xl bg-[#0066FF] px-3 py-2 text-[11px] font-black text-white shadow-[0_0_18px_rgba(0,111,255,0.35)]">
+                          {t("أضف الطقم للسلة")}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
         );
@@ -6412,6 +6511,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
                 { key: 'promotions', label: t("العروض الحالية") },
                 { key: 'recent', label: t("شفتها مؤخرًا") },
                 { key: 'bestsellers', label: t("الأكثر مبيعاً") },
+                { key: 'wardrobe', label: t("الخزانة (تنسيقات)") },
                 { key: 'latest', label: t("أحدث المنتجات") },
                 { key: 'howto', label: t("اطلب في 3 خطوات") },
                 { key: 'matches', label: t("مباريات اليوم") },
