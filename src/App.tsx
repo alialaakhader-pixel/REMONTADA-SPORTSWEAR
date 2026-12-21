@@ -1727,9 +1727,9 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
     return () => window.removeEventListener('resize', measure);
   }, [active]);
 
-  const goTo = (index) => {
+  const goTo = (index, keepFlip = false) => {
     const next = Math.max(0, Math.min(items.length - 1, index));
-    if (next !== active) setFlipped(false);
+    if (!keepFlip) setFlipped(false);
     setActive(next);
     setOffset(centerFor(next));
   };
@@ -1765,7 +1765,7 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
     setDragging(false);
     setTilt(0);
     const idx = Math.round(((vw / 2) - CARD_W / 2 - offset) / STEP);
-    goTo(idx);
+    goTo(idx, Math.abs(drag.current.moved) > 50);
   };
   const activeProduct = items[active] || items[0];
   const activePrice = getEffectivePrice(activeProduct.basePrice, activeProduct.id, activeProduct.sportId, promotions);
