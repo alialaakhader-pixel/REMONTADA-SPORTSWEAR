@@ -1248,6 +1248,14 @@ function App() {
     setExch({sale_id:sale.sale_id,index,item,left,qty:'1',productId:'',variantId:'',price:'',method:'cash'});
     setMessage('اختار البديل والمقاس، وبعدها أكّد الاستبدال.');
   }
+  // مدخل واضح للاستبدال من كارت الفاتورة نفسه: يفتح الفاتورة ويبدأ استبدال أول صنف لسه فيه قطع متبقية
+  function startExchange(sale:any){
+    const items=sale.items||[];
+    const idx=items.findIndex((it:any)=>retLeft(sale.sale_id,it)>0);
+    if(idx<0){setMessage('كل أصناف الفاتورة دي اترجعت — مفيش قطع متبقية للاستبدال.');return;}
+    setOpenInv(String(sale.sale_id));
+    openExchange(sale,idx,items[idx]);
+  }
   function exchValues(){
     if(!exch)return {qty:0,outValue:0,inValue:0,diff:0,price:0,ok:false};
     const qty=Math.max(0,Math.min(Number(exch.left)||0,Math.floor(Number(exch.qty)||0)));
@@ -2082,7 +2090,7 @@ function App() {
       </div>
       {(invFrom||invTo)?<p className="inv-summary">{invFrom&&invTo?(invFrom===invTo?'فواتير يوم '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}):'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})+' إلى '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})):invFrom?'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'}):'فواتير لحد '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})} — {invRows.length} فاتورة — إجمالي {money(invRows.reduce((n,x)=>n+Number(x.total||0),0))}</p>:null}
       {invRows.map(x=><div className="inv-card" key={x.sale_id}><div className="inv-head"><b>{x.receipt_number}</b><span>{new Date(x.created_at).toLocaleString('ar-EG')}</span><span>{x.customer_name||'—'}{x.customer_phone?' · '+x.customer_phone:''}</span><span>{PAYMENT_LABELS[x.payment_method]||x.payment_method}</span><strong>{money(x.total)}</strong></div>
-        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceiptPdf(saleToReceipt(x))}>واتساب PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب نص</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
+        <div className="inv-actions"><button className="ghost" disabled={busy} onClick={()=>startExchange(x)}>استبدال صنف</button><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceiptPdf(saleToReceipt(x))}>واتساب PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب نص</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
         {openInv===x.sale_id&&<div className="inv-items">
           <div className="inv-table">
             <div className="inv-table-head"><span>#</span><span>الصنف</span><span>الكمية</span><span>السعر</span><span>خصم الصنف</span><span>الإجمالي</span><span>تحكم</span></div>
