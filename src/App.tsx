@@ -2071,13 +2071,13 @@ function HomeView({
         return (
           <section style={sectionOrder('wardrobe')} className="rm-reveal mx-auto w-full max-w-7xl px-4 pb-14">
             <div className="mb-2 flex items-end justify-between gap-4">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-black text-sky-500">{t("تنسيق كامل")}</p>
                 <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.wardrobe || t("الخزانة")}</h2>
                 <p className={`mt-2 text-xs ${mutedClass}`}>{t("اسحب العلاقة يمين وشمال — القطعة اللي في النص بتكبر، ولو سحبت كفاية بتلف وتوريك ضهرها.")}</p>
                 <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
               </div>
-              <button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button>
+              <button onClick={() => onNavigate('shop')} className="shrink-0 whitespace-nowrap text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button>
             </div>
             <WardrobeRail items={items} isLight={isLight} promotions={store.promotions}
               onOpenProduct={onOpenProduct} onAddToCart={onAddToCart} />
