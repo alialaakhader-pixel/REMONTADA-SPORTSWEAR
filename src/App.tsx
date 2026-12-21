@@ -1702,6 +1702,126 @@ export default function App() {
 // 5. الواجهة الرئيسية (HomeView) — عروض خاصة + أفضل المنتجات تقييماً + حاسبة المقاس
 // ============================================================================
 
+function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }) {
+  const CARD_W = 148, GAP = 16, STEP = CARD_W + GAP;
+  const trackRef = useRef(null);
+  const [vw, setVw] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [active, setActive] = useState(0);
+  const [tilt, setTilt] = useState(0);
+  const drag = useRef({ startX: 0, startOffset: 0, moved: 0, lastX: 0, lastT: 0, vel: 0 });
+  const centerFor = (index, width = vw) => Math.round(width / 2 - CARD_W / 2 - index * STEP);
+
+  useEffect(() => {
+    const measure = () => {
+      const el = trackRef.current;
+      if (!el) return;
+      const width = el.clientWidth;
+      setVw(width);
+      setOffset(centerFor(active, width));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [active]);
+
+  const goTo = (index) => {
+    const next = Math.max(0, Math.min(items.length - 1, index));
+    setActive(next);
+    setOffset(centerFor(next));
+  };
+
+  const onPointerDown = (e) => {
+    drag.current = { startX: e.clientX, startOffset: offset, moved: 0, lastX: e.clientX, lastT: performance.now(), vel: 0 };
+    setDragging(true);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+  };
+  const onPointerMove = (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - drag.current.startX;
+    drag.current.moved = Math.max(drag.current.moved, Math.abs(dx));
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.current.lastT);
+    drag.current.vel = (e.clientX - drag.current.lastX) / dt * 16;
+    drag.current.lastX = e.clientX;
+    drag.current.lastT = now;
+    const min = centerFor(items.length - 1), max = centerFor(0);
+    const next = Math.min(max, Math.max(min, drag.current.startOffset + dx));
+    setOffset(next);
+    setTilt(Math.max(-14, Math.min(14, drag.current.vel * 0.9)));
+    if (drag.current.moved > 4) {
+      const rect = trackRef.current?.getBoundingClientRect();
+      const fingerX = rect ? e.clientX - rect.left : vw / 2;
+      const near = Math.round((fingerX - CARD_W / 2 - next) / STEP);
+      if (near >= 0 && near < items.length && near !== active) setActive(near);
+    }
+  };
+  const onPointerUp = () => {
+    if (!dragging) return;
+    setDragging(false);
+    setTilt(0);
+    const idx = Math.round(((vw / 2) - CARD_W / 2 - offset) / STEP);
+    goTo(idx);
+  };
+  const activeProduct = items[active] || items[0];
+  const activePrice = getEffectivePrice(activeProduct.basePrice, activeProduct.id, activeProduct.sportId, promotions);
+  const activeOld = Number(activeProduct.oldPrice || 0) > Number(activePrice) ? Number(activeProduct.oldPrice) : 0;
+
+  return (
+    <div className={`mt-4 overflow-hidden rounded-3xl border ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0B1930]'}`}>
+      <div ref={trackRef} className="relative h-[300px] select-none"
+        style={{ touchAction: 'pan-y', cursor: dragging ? 'grabbing' : 'grab' }}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+        <div className={`absolute left-6 right-6 top-[42px] h-[3px] rounded-full ${isLight ? 'bg-slate-300' : 'bg-white/25'}`} />
+        <div className="absolute left-0 top-0 will-change-transform"
+          style={{ transform: `translate3d(${offset}px,0,0)`, transition: dragging ? 'none' : 'transform 340ms cubic-bezier(.22,.61,.36,1)' }}>
+          {items.map((p, i) => {
+            const cardCenter = offset + i * STEP + CARD_W / 2;
+            const distance = Math.abs(vw / 2 - cardCenter);
+            const closeness = Math.max(0, 1 - distance / (STEP * 1.2));
+            const scale = 1 + 0.16 * closeness;
+            return (
+              <div key={p.id} className="absolute top-0" style={{ width: CARD_W, left: i * STEP }}>
+                <div className={`mx-auto w-px ${isLight ? 'bg-slate-400' : 'bg-white/30'}`} style={{ height: 26 }} />
+                <button type="button"
+                  onClick={() => { if (drag.current.moved < 8) { if (i === active) onOpenProduct(p); else goTo(i); } }}
+                  className="block w-full overflow-hidden rounded-2xl border transition-transform duration-200"
+                  style={{ transform: `scale(${scale}) rotate(${dragging ? tilt * (0.4 + closeness * 0.6) : 0}deg)`, transformOrigin: 'top center', transition: dragging ? 'transform 60ms linear' : 'transform 260ms cubic-bezier(.22,.61,.36,1)', borderColor: isLight ? '#e2e8f0' : 'rgba(255,255,255,.14)' }}>
+                  <div style={{ aspectRatio: '3 / 4' }} className={isLight ? 'bg-slate-50' : 'bg-white/5'}>
+                    {p.images?.[0]
+                      ? <img src={p.images[0]} alt={p.title} loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                      : <div className={`flex h-full w-full items-center justify-center px-2 text-center text-[10px] font-black ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{p.title}</div>}
+                  </div>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className={`flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-black">{activeProduct.title}</p>
+          <p className="mt-1 flex items-center gap-2 text-xs">
+            <span className="font-black text-sky-500">{formatEGP(activePrice)}</span>
+            {activeOld ? <span className={`line-through ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{formatEGP(activeOld)}</span> : null}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => goTo(active - 1)} disabled={active === 0}
+            className={`rounded-xl border px-3 py-2 text-xs font-black disabled:opacity-40 ${isLight ? 'border-slate-300' : 'border-white/20'}`}>‹</button>
+          <button type="button" onClick={() => goTo(active + 1)} disabled={active === items.length - 1}
+            className={`rounded-xl border px-3 py-2 text-xs font-black disabled:opacity-40 ${isLight ? 'border-slate-300' : 'border-white/20'}`}>›</button>
+          <button type="button" onClick={() => onAddToCart(activeProduct.id)}
+            className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-white shadow-[0_0_18px_rgba(0,111,255,0.35)]">
+            {t("أضف للسلة")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function HomeView({
   store,
   isLight,
@@ -1921,87 +2041,25 @@ function HomeView({
         );
       })()}
 
-      {/* الخزانة — تنسيقات جاهزة من المنتجات الأكثر مبيعًا فعليًا، وكل قطعة بتفتح صفحتها */}
+      {/* الخزانة — علاقة ملابس تفاعلية بالمنتجات الأكثر مبيعًا فعليًا */}
       {(() => {
         if (!sectionOn('wardrobe')) return null;
         const ranked = (wardrobeIds || []).map((id) => visibleProducts.find((p) => String(p.id) === String(id))).filter(Boolean);
-        const pool = ranked.length >= 3 ? ranked : [...ranked, ...visibleProducts.filter((p) => !ranked.some((r) => r.id === p.id))];
-        const used = new Set();
-        const looks = [];
-        for (const hero of pool) {
-          if (looks.length >= 3) break;
-          if (used.has(hero.id)) continue;
-          const items = [hero];
-          used.add(hero.id);
-          for (const cand of pool) {
-            if (items.length >= 3) break;
-            if (used.has(cand.id)) continue;
-            if ((cand.categoryId || '') === (hero.categoryId || '')) continue;
-            items.push(cand);
-            used.add(cand.id);
-          }
-          looks.push({ key: String(hero.id), items });
-        }
-        if (!looks.length) return null;
-        const catName = (id) => (store.categories || []).find((c) => c.id === id)?.name || '';
-        const priceOf = (p) => getEffectivePrice(p.basePrice, p.id, p.sportId, store.promotions);
+        const items = (ranked.length >= 3 ? ranked : visibleProducts).slice(0, 10);
+        if (items.length < 2) return null;
         return (
           <section style={sectionOrder('wardrobe')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
-            <div className="mb-6 flex items-end justify-between gap-4">
+            <div className="mb-2 flex items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-black text-sky-500">{t("تنسيق كامل")}</p>
                 <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.wardrobe || t("الخزانة")}</h2>
-                <p className={`mt-2 text-xs ${mutedClass}`}>{t("أطقم جاهزة من الأكثر مبيعًا في المحل — اضغط أي قطعة تفتح صفحتها وتضيفها للسلة.")}</p>
+                <p className={`mt-2 text-xs ${mutedClass}`}>{t("اسحب العلاقة يمين وشمال — القطعة اللي في النص هي اللي تفتحها وتضيفها للسلة.")}</p>
                 <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
               </div>
               <button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {looks.map((look) => {
-                const total = look.items.reduce((n, p) => n + Number(priceOf(p) || 0), 0);
-                const hero = look.items[0];
-                return (
-                  <div key={look.key} className={`overflow-hidden rounded-3xl border ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0B1930]'}`}>
-                    <div className="relative px-4 pt-5">
-                      <div className={`h-[3px] w-full rounded-full ${isLight ? 'bg-slate-300' : 'bg-white/20'}`} />
-                      <div className="flex items-start justify-center gap-2 pt-3">
-                        {look.items.map((p, i) => (
-                          <button key={p.id} type="button" onClick={() => onOpenProduct(p)} title={p.title}
-                            className={`group relative flex-1 ${i === 0 ? 'max-w-[46%]' : 'max-w-[27%]'} transition-transform duration-300 hover:-translate-y-1`}>
-                            <span className={`absolute -top-2 left-1/2 h-4 w-px -translate-x-1/2 ${isLight ? 'bg-slate-400' : 'bg-white/30'}`} />
-                            <div className={`overflow-hidden rounded-2xl border ${isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/5'}`} style={{ aspectRatio: '3 / 4' }}>
-                              {p.images?.[0] ? (
-                                <img src={p.images[0]} alt={p.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                              ) : (
-                                <div className={`flex h-full w-full items-center justify-center text-[10px] font-black ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{p.title}</div>
-                              )}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="px-4 pb-4 pt-3">
-                      <p className="text-[11px] font-black text-sky-500">{catName(hero.categoryId) ? t("تنسيق {0}", catName(hero.categoryId)) : t("تنسيق كامل")}</p>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {look.items.map((p) => (
-                          <button key={p.id} type="button" onClick={() => onOpenProduct(p)}
-                            className={`max-w-full truncate rounded-full px-2 py-1 text-[10px] font-bold ${isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}>
-                            {p.title}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <span className="text-sm font-black">{t("الطقم")}: {money(total)}</span>
-                        <button type="button" onClick={() => look.items.forEach((p) => onAddToCart(p.id))}
-                          className="rounded-xl bg-[#0066FF] px-3 py-2 text-[11px] font-black text-white shadow-[0_0_18px_rgba(0,111,255,0.35)]">
-                          {t("أضف الطقم للسلة")}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <WardrobeRail items={items} isLight={isLight} promotions={store.promotions}
+              onOpenProduct={onOpenProduct} onAddToCart={onAddToCart} />
           </section>
         );
       })()}
