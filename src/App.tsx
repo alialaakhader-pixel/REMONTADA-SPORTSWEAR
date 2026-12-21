@@ -1768,7 +1768,8 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
     goTo(idx, Math.abs(drag.current.moved) > 50);
   };
   const activeProduct = items[active] || items[0];
-  const activePrice = getEffectivePrice(activeProduct.basePrice, activeProduct.id, activeProduct.sportId, promotions);
+  const rawActive = Number(getEffectivePrice(activeProduct.basePrice, activeProduct.id, activeProduct.sportId, promotions));
+  const activePrice = Number.isFinite(rawActive) && rawActive > 0 ? rawActive : Number(activeProduct.basePrice || 0);
   const activeOld = Number(activeProduct.oldPrice || 0) > Number(activePrice) ? Number(activeProduct.oldPrice) : 0;
 
   return (
