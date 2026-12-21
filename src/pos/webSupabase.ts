@@ -10,6 +10,14 @@ export function createWebSupabaseClient(url,key){
   upload:async(path,file,options={})=>{try{const session=await refresh();const safePath=String(path).split('/').map(encodeURIComponent).join('/');const r=await fetch(url+'/storage/v1/object/'+encodeURIComponent(bucket)+'/'+safePath,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+(session?.access_token||key),'Content-Type':file.type||'application/octet-stream','x-upsert':options.upsert?'true':'false'},body:file});const raw=await r.text();let data;try{data=raw?JSON.parse(raw):null}catch{data=raw;}if(!r.ok)throw new Error(data?.message||data?.error||raw||'تعذر رفع الصورة');return {data:{...data,path:data?.Key?.replace(bucket+'/','')||path},error:null};}catch(error){return {data:null,error};}},
   getPublicUrl:(path)=>({data:{publicUrl:url+'/storage/v1/object/public/'+encodeURIComponent(bucket)+'/'+String(path).split('/').map(encodeURIComponent).join('/')}})
  })};
- const client={auth,storage,rpc:async(name,args)=>{try{return {data:await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(args)}),error:null};}catch(error){return {data:null,error};}},from:(table)=>{let query='';const builder={select:(columns='*')=>{query='?select='+encodeURIComponent(columns);return builder;},eq:(column,value)=>{query+=(query?'&':'?')+encodeURIComponent(column)+'=eq.'+encodeURIComponent(String(value));return builder;},single:async()=>{try{const data=await request('/rest/v1/'+table+query+'&limit=1');return {data:data?.[0]||null,error:null};}catch(error){return {data:null,error};}},then:(resolve,reject)=>request('/rest/v1/'+table+query).then(data=>resolve({data,error:null})).catch(error=>resolve({data:null,error}))};return builder;}};
+ const client={auth,storage,rpc:async(name,args)=>{try{return {data:await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(args)}),error:null};}catch(error){return {data:null,error};}},from:(table)=>{let query='';const add=(k,v)=>{query+=(query?'&':'?')+k+'='+v;return builder;};
+  const builder={select:(columns='*')=>{query='?select='+encodeURIComponent(columns);return builder;},
+   eq:(column,value)=>add(encodeURIComponent(column),'eq.'+encodeURIComponent(String(value))),
+   gt:(column,value)=>add(encodeURIComponent(column),'gt.'+encodeURIComponent(String(value))),
+   gte:(column,value)=>add(encodeURIComponent(column),'gte.'+encodeURIComponent(String(value))),
+   in:(column,values)=>add(encodeURIComponent(column),'in.('+ (values||[]).map(v=>encodeURIComponent(String(v))).join(',') +')'),
+   order:(column,opts)=>add('order',encodeURIComponent(column)+'.'+((opts&&opts.ascending===false)?'desc':'asc')),
+   limit:(n)=>add('limit',String(n)),
+single:async()=>{try{const data=await request('/rest/v1/'+table+query+'&limit=1');return {data:data?.[0]||null,error:null};}catch(error){return {data:null,error};}},then:(resolve,reject)=>request('/rest/v1/'+table+query).then(data=>resolve({data,error:null})).catch(error=>resolve({data:null,error}))};return builder;}};
  return client;
 }

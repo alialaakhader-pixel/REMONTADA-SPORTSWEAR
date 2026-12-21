@@ -81,7 +81,7 @@ const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',othe
 const RET_METHOD_LABELS={cash:'كاش من الدرج',other:'تحويل أو بطاقة'};
 const effectiveUnitPriceOf=it=>Math.max(0,Number(it?.unit_price||0)-Number(it?.item_discount||0)/Math.max(1,Number(it?.quantity||1)));
 const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',expense_edit:'تعديل مصروف',product_upsert:'حفظ منتج',customer_payment:'دفعة عميل',closing:'تقفيلة',purchase:'فاتورة شراء',invoice_edit:'تعديل فاتورة'};
-const LS={modelCodes:'remontada-pos-model-codes',coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
+const LS={modelCodes:'remontada-pos-model-codes',coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default',hydrateCursor:'remontada-pos-hydrate-cursor'};
 const LS_OFFLINE_NOTICE='remontada.pos.offlinenotice.off';
 const lsGet=(k,f)=>{try{const v=localStorage.getItem(k);return v==null?f:JSON.parse(v);}catch{return f;}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
@@ -710,25 +710,48 @@ function App() {
     try{ return await job; }
     finally{ if(refreshingRef.current===job) refreshingRef.current=null; }
   }
-  // سحب بيانات السيرفر لجهاز تاني: فواتير + مرتجعات + استبدالات
+  // سحب بيانات السيرفر لجهاز تاني: صفحات بمفتاح (created_at) والمؤشر بيتحرك بعد الدمج بس
   async function hydrateFromServer(activeSession:any){
     if(!activeSession||!navigator.onLine) return false;
     try{
-      const [salesRes,itemsRes,retRes,exRes]=await Promise.all([
-        supabase.from('pos_sales').select('id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at'),
-        supabase.from('pos_sale_items').select('sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount'),
-        supabase.from('pos_returns').select('return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method'),
-        supabase.from('pos_exchanges').select('exchange_id,sale_id,business_date,difference,cash_action,method,out_json,in_json,created_at'),
-      ]);
-      if(salesRes.error||itemsRes.error||retRes.error) return false;
+      const cur=lsGet(LS.hydrateCursor,{at:''})||{at:''};
+      let at=String(cur.at||'');
+      const seenEx=new Set<string>();
+      const newEx:any[]=[];
+      let lastAt=at;
+      for(let page=0;page<10;page++){
+        let q:any=supabase.from('pos_exchanges').select('exchange_id,sale_id,business_date,difference,cash_action,method,out_json,in_json,created_at').order('created_at').limit(200);
+        if(at) q=q.gte('created_at',at);
+        const {data,error}=await q;
+        if(error) return false;
+        const rows=Array.isArray(data)?data:[];
+        for(const r of rows){ if(!r||!r.exchange_id||seenEx.has(String(r.exchange_id)))continue; seenEx.add(String(r.exchange_id)); newEx.push(r); if(String(r.created_at)>lastAt) lastAt=String(r.created_at); }
+        if(rows.length<200) break;
+        at=String(rows[rows.length-1].created_at||at);
+      }
+      const saleIds=Array.from(new Set(newEx.map((r:any)=>String(r.sale_id||'')).filter(Boolean)));
+      let sales:any[]=[],items:any[]=[];
+      for(let i=0;i<saleIds.length;i+=80){
+        const chunk=saleIds.slice(i,i+80);
+        const sr=await supabase.from('pos_sales').select('id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at').in('id',chunk);
+        if(sr.error) return false;
+        sales=sales.concat(Array.isArray(sr.data)?sr.data:[]);
+        const ir=await supabase.from('pos_sale_items').select('sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount').in('sale_id',chunk);
+        if(ir.error) return false;
+        items=items.concat(Array.isArray(ir.data)?ir.data:[]);
+      }
+      const retRes=await supabase.from('pos_returns').select('return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method');
+      if(retRes.error) return false;
       const payload:any={
-        sales:(salesRes.data||[]).map((r:any)=>({sale_id:r.id,receipt_number:r.receipt_number,subtotal:r.subtotal,discount:r.discount,total:r.total,payment_method:r.payment_method,customer_name:r.customer_name,customer_phone:r.customer_phone,created_at:r.created_at})),
-        items:itemsRes.data||[],
-        returns:retRes.data||[],
-        exchanges:(exRes.error?[]:(exRes.data||[])).map((r:any)=>({exchange_id:r.exchange_id,sale_id:r.sale_id,at:r.created_at,sale_date:r.business_date,difference:r.difference,cash_action:r.cash_action,method:r.method,out:r.out_json||{},in:r.in_json||{}})),
+        sales:sales.map((r:any)=>({sale_id:r.id,receipt_number:r.receipt_number,subtotal:r.subtotal,discount:r.discount,total:r.total,payment_method:r.payment_method,customer_name:r.customer_name,customer_phone:r.customer_phone,created_at:r.created_at})),
+        items,
+        returns:Array.isArray(retRes.data)?retRes.data:[],
+        exchanges:newEx.map((r:any)=>({exchange_id:r.exchange_id,sale_id:r.sale_id,at:r.created_at,sale_date:r.business_date,difference:r.difference,cash_action:r.cash_action,method:r.method,out:r.out_json||{},in:r.in_json||{}})),
       };
       const merged=await (desktop as any)?.mergeRemote?.(payload);
-      if(merged) applySnapshot(merged);
+      if(!merged) return false;
+      applySnapshot(merged);
+      lsSet(LS.hydrateCursor,{at:lastAt});
       return true;
     }catch{ return false; }
   }
