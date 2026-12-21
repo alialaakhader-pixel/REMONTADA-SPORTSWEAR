@@ -31,6 +31,21 @@ must('src/pos/browserDesktop.ts', [
   [/const batchEventId=[^;]*\+\s*'-b'/, false, 'no "-b" suffix on the return batch event id'],
 ]);
 
+// A quantity edit must never be lost on the device: both storage layers accept an absolute target
+// quantity and create the local variant row when it is missing, instead of refusing the edit.
+must('desktop-pos/electron/main.cjs', [
+  [/const hasTarget=p\.target_quantity!==undefined/, true, 'windows adjustStock accepts an absolute target quantity'],
+  [/INSERT INTO variants\(product_id,variant_id,label,size,color,sku,quantity,price,raw_json\) VALUES\(\?,\?,\?,\?,\?,\?,\?,\?,\?\) ON CONFLICT/, true, 'windows adjustStock creates a missing local variant row'],
+]);
+must('src/pos/browserDesktop.ts', [
+  [/const hasTarget=p\.target_quantity!==undefined/, true, 'tablet adjustStock accepts an absolute target quantity'],
+  [/if\(!s\.stock\[k\]\)s\.stock\[k\]=\{quantity:0/, true, 'tablet adjustStock creates a missing local stock row'],
+]);
+must('src/pos/TabletPos.tsx', [
+  [/target_quantity:nq/, true, 'the product screen sends the typed quantity, not only a delta'],
+  [/qtyFails\.push/, true, 'a quantity that cannot be queued is reported on screen'],
+]);
+
 {
   const src = fs.readFileSync(path.join(root, 'src/pos/TabletPos.tsx'), 'utf8');
   const start = src.indexOf('async function hydrateFromServer');

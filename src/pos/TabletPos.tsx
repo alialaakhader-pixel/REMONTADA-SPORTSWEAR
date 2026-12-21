@@ -1171,19 +1171,31 @@ function App() {
       if(session&&navigator.onLine) await ensureStoreCategory(productForm.categoryId,session);
       const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:num(productForm.basePrice),categoryId:productForm.categoryId,brand:String(productForm.brand||'').trim()||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:String(productForm.description||'').trim(),images,isActive:p?.isActive??true,supportsNamePrinting:!!productForm.supportsNamePrinting,variants};
       let snap=await desktop.saveProduct(productPayload);
-      for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(num(r.qty)));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
+      const qtyFails:string[]=[];
+      for(const r of rows){
+        if(r.isNew) continue;
+        const nq=Math.max(0,Math.floor(num(r.qty)));
+        const d=nq-Number(r.orig);
+        if(d===0) continue;
+        try{
+          snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,target_quantity:nq,product_title:String(productForm.title||''),variant_label:[r.size,r.colorName].filter(Boolean).join(' / '),sku:'',note:'تعديل الكمية من شاشة المنتج'});
+        }catch(err:any){
+          qtyFails.push(String(r.size||'')+(r.colorName?' / '+r.colorName:'')+' — '+(err?.message||'تعذر حفظ الكمية'));
+        }
+      }
+      const qtyWarn=qtyFails.length?(' لكن الكمية ما اتسجلتش في: '+qtyFails.join('، ')+'. سجّلها من «تسوية الجرد» أو جرّب تاني.'):'';
       applySnapshot(snap);setManageOpen(false);
       if(failedImages.length){
         const why=String(failedImages[0]||'');
         const hint=/دخول الإدارة/.test(why)?' سجّل دخول الإدارة وبعدها احفظ المنتج تاني.':' جرّب صورة بصيغة JPG أو PNG.';
-        setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+why+').'+hint);
+        setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+why+').'+hint+qtyWarn);
         // مهم: نعمل تحديث للمخزون المركزي حتى لو الصور فشلت، عشان مقاسات المنتج الجديد
         // تتسجل في مخزون الموقع فورًا وما تظهرش «نفد» في المتجر
         if(session&&navigator.onLine){const ok=await syncPending(session);if(ok) await refreshData(session);}
         return;
       }
-      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا وسيُزامن عند عودة الاتصال.');}
-      else setMessage('تم حفظ المنتج محليًا وسيظهر على الموقع بعد عودة الإنترنت والمزامنة.');
+      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.'+qtyWarn);}else setMessage('تم حفظ المنتج محليًا وسيُزامن عند عودة الاتصال.'+qtyWarn);}
+      else setMessage('تم حفظ المنتج محليًا وسيظهر على الموقع بعد عودة الإنترنت والمزامنة.'+qtyWarn);
     } catch(err:any){showFormError(err?.message||'تعذر حفظ المنتج');}
   }
   async function archiveProduct(p) {
@@ -1713,7 +1725,7 @@ function App() {
     setBusy(true);
     try{
       let snap;
-      for(const r of countDiffs){snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:String(r.p.id),variant_id:String(r.v.id),quantity_delta:r.diff,note:'جرد فعلي'});}
+      for(const r of countDiffs){snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:String(r.p.id),variant_id:String(r.v.id),quantity_delta:r.diff,target_quantity:Math.floor(Number(counts[r.key])),product_title:String(r.p.title||''),variant_label:[r.v.size,r.v.colorName].filter(Boolean).join(' / '),sku:String(r.code||''),note:'جرد فعلي'});}
       applySnapshot(snap);setCounts({});lsSet('remontada.pos.count',{});
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم تطبيق الجرد ومزامنته مع الموقع.');}else setMessage('تم تطبيق الجرد محليًا والمزامنة معلقة.');}
       else setMessage('تم تطبيق الجرد محليًا وسيُزامن عند عودة الإنترنت.');

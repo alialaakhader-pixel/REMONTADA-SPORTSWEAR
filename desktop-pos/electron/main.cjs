@@ -416,16 +416,28 @@ ipcMain.handle('pos:save-product', (_e, p) => {
 });
 ipcMain.handle('pos:adjust-stock', (_e,p) => {
   initDb();
-  const delta=Math.trunc(Number(p.quantity_delta));
-  if(!Number.isFinite(delta)||delta===0) throw new Error('أدخل فرق كمية صحيحًا');
+  const pid=String(p.product_id), vid=String(p.variant_id);
+  const hasTarget=p.target_quantity!==undefined&&p.target_quantity!==null&&String(p.target_quantity).trim()!==''&&Number.isFinite(Number(p.target_quantity));
   const tx=db.transaction(()=>{
-    const row=db.prepare('SELECT quantity FROM variants WHERE product_id=? AND variant_id=?').get(String(p.product_id),String(p.variant_id));
-    if(!row || row.quantity+delta<0) throw new Error('الكمية الجديدة غير صحيحة');
-    db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(delta,String(p.product_id),String(p.variant_id));
-    db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(p.movement_id,String(p.product_id),String(p.variant_id),delta,'adjustment',String(p.note||'تسوية جرد'),new Date().toISOString());
-    const product=db.prepare('SELECT title FROM products WHERE product_id=?').get(String(p.product_id));
-    const variant=db.prepare('SELECT label,sku FROM variants WHERE product_id=? AND variant_id=?').get(String(p.product_id),String(p.variant_id));
-    const payload={event_id:p.event_id,product_id:String(p.product_id),variant_id:String(p.variant_id),product_title:product?.title||'',variant_label:variant?.label||'',sku:variant?.sku||'',quantity_delta:delta,note:String(p.note||'تسوية جرد')};
+    // الصنف ممكن يكون موجود على الموقع بس مش على الجهاز (منتج اتعمل من لوحة الإدارة) — بنسجله بدل ما نرفض التعديل
+    let row=db.prepare('SELECT quantity FROM variants WHERE product_id=? AND variant_id=?').get(pid,vid);
+    if(!row){
+      db.prepare('INSERT INTO products(product_id,title,model_code,base_price,raw_json) VALUES(?,?,?,?,?) ON CONFLICT(product_id) DO NOTHING')
+        .run(pid,String(p.product_title||''),'',0,'{}');
+      db.prepare('INSERT INTO variants(product_id,variant_id,label,size,color,sku,quantity,price,raw_json) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(product_id,variant_id) DO NOTHING')
+        .run(pid,vid,String(p.variant_label||''),'','',String(p.sku||''),0,0,'{}');
+      row=db.prepare('SELECT quantity FROM variants WHERE product_id=? AND variant_id=?').get(pid,vid);
+    }
+    const current=Number(row?.quantity||0);
+    const delta=hasTarget?Math.trunc(Number(p.target_quantity))-current:Math.trunc(Number(p.quantity_delta));
+    if(!Number.isFinite(delta)) throw new Error('أدخل كمية صحيحة');
+    if(delta===0) throw new Error('الكمية الجديدة هي نفس الكمية الحالية — مفيش تغيير يتسجل.');
+    if(current+delta<0) throw new Error('الكمية الجديدة غير صحيحة');
+    db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(delta,pid,vid);
+    db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(p.movement_id,pid,vid,delta,'adjustment',String(p.note||'تسوية جرد'),new Date().toISOString());
+    const product=db.prepare('SELECT title FROM products WHERE product_id=?').get(pid);
+    const variant=db.prepare('SELECT label,sku FROM variants WHERE product_id=? AND variant_id=?').get(pid,vid);
+    const payload={event_id:p.event_id,product_id:pid,variant_id:vid,product_title:product?.title||String(p.product_title||''),variant_label:variant?.label||String(p.variant_label||''),sku:variant?.sku||String(p.sku||''),quantity_delta:delta,note:String(p.note||'تسوية جرد')};
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
       .run(p.event_id,'adjustment',JSON.stringify(payload),new Date().toISOString());
   });
