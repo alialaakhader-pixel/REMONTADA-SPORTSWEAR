@@ -1,11 +1,6 @@
 name: Build REMONTADA POS for Windows
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: 'انشر إصدار جديد (اتركه فاضي لبناء فقط)'
-        type: boolean
-        default: false
   push:
     paths:
       - 'desktop-pos/**'
@@ -48,7 +43,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish Windows update feed
-        if: github.event_name == 'push' || inputs.publish == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: pos-windows-latest

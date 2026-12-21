@@ -1,11 +1,6 @@
 name: Build REMONTADA POS Android APK
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: 'انشر إصدار جديد (اتركه فاضي لبناء فقط)'
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths:
@@ -119,7 +114,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish signed Android release
-        if: env.HAS_ANDROID_SIGNING == 'true' && (github.event_name == 'push' || inputs.publish == true)
+        if: env.HAS_ANDROID_SIGNING == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: pos-android-v1.0.${{ github.run_number }}
@@ -132,7 +127,7 @@ jobs:
         working-directory: mobile-pos/android/app/build/outputs/apk/release
         run: cp app-release.apk REMONTADA-POS-Android.apk
       - name: Attach update APK to release
-        if: env.HAS_ANDROID_SIGNING == 'true' && (github.event_name == 'push' || inputs.publish == true)
+        if: env.HAS_ANDROID_SIGNING == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: pos-android-v1.0.${{ github.run_number }}
