@@ -5095,6 +5095,11 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
       variants: cleanVariants,
     };
 
+    // كميات المقاسات قبل الحفظ — بنقارن بيها عشان نعرف إيه اللي اتغيّر فعلًا
+    const prevQty = new Map<string, number>(
+      (editingId ? ((store.products.find((p) => p.id === editingId)?.variants || []) as any[]) : [])
+        .map((v: any) => [String(v.id), Number(v.stockQty || 0)] as [string, number])
+    );
     let savedProduct = null;
     if (editingId) {
       const existing = store.products.find((p) => p.id === editingId) || {};
@@ -5119,9 +5124,34 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
     // المقاس/اللون الجديد لازم يبقى له صف في المخزون المركزي، وإلا الكاشير والواجهة يشوفوه ناقص
     const productSession = readAdminSession();
     if (savedProduct && productSession?.access_token) {
+      const changedVariants = ((savedProduct as any).variants || []).filter(
+        (v: any) => prevQty.has(String(v.id)) && Number(v.stockQty || 0) !== Number(prevQty.get(String(v.id)) || 0)
+      );
       ensureProductInventoryRows(productSession, savedProduct)
-        .then((created) => {
+        .then(async (created) => {
           if (created > 0) notify(t("اتعمل رصيد افتتاحي للمقاسات الجديدة في المخزون"));
+          // الموقع بيقرأ الكمية من المخزون المركزي مش من بيانات المنتج،
+          // فأي كمية اتعدلت في محرّر المنتج لازم تتكتب هناك بنفس مسار شاشة المخزون السريعة
+          if (!changedVariants.length) return;
+          const failed: string[] = [];
+          let updated = 0;
+          for (const variant of changedVariants) {
+            try {
+              await setInventoryVariantStock(
+                productSession,
+                savedProduct,
+                variant,
+                Math.max(0, Math.floor(Number(variant.stockQty || 0))),
+                Math.max(0, Math.floor(Number((variant as any).lowStockThreshold ?? 3)))
+              );
+              updated += 1;
+            } catch (error) {
+              failed.push(String(variant.size || variant.colorName || variant.id));
+              console.warn(t("تعذر تحديث المخزون المركزي:"), error);
+            }
+          }
+          if (failed.length) notify(t("اتحفظ المنتج، لكن المخزون المركزي مااتحدّثش في: ") + failed.join('، '));
+          else if (updated > 0) notify(t("اتحدّث المخزون المركزي للكميات المعدّلة"));
         })
         .catch((error) => console.warn(t("تعذر مزامنة المخزون بعد حفظ المنتج:"), error));
     }
