@@ -1798,7 +1798,7 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
                   <div style={{ aspectRatio: '3 / 4', perspective: '900px' }} className={isLight ? 'bg-slate-50' : 'bg-white/5'}>
                     <div className="relative h-full w-full"
                       style={{ transformStyle: 'preserve-3d', transition: 'transform 520ms cubic-bezier(.22,.61,.36,1)',
-                        transform: `rotateY(${flipped && i === active ? 180 : 0}deg)` }}>
+                        transform: `rotateY(${flipped && i === active && p.images?.[1] ? 180 : 0}deg)` }}>
                       <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
                         {p.images?.[0]
                           ? <img src={p.images[0]} alt={p.title} loading="lazy" draggable={false} className="h-full w-full object-cover" />
