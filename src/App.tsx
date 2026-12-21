@@ -2048,7 +2048,7 @@ function HomeView({
         const items = (ranked.length >= 3 ? ranked : visibleProducts).slice(0, 10);
         if (items.length < 2) return null;
         return (
-          <section style={sectionOrder('wardrobe')} className="rm-reveal mx-auto max-w-7xl px-4 pb-14">
+          <section style={sectionOrder('wardrobe')} className="rm-reveal mx-auto w-full max-w-7xl px-4 pb-14">
             <div className="mb-2 flex items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-black text-sky-500">{t("تنسيق كامل")}</p>
