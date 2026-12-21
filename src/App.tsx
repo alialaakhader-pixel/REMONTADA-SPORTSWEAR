@@ -1710,6 +1710,7 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
   const [dragging, setDragging] = useState(false);
   const [active, setActive] = useState(0);
   const [tilt, setTilt] = useState(0);
+  const [flipped, setFlipped] = useState(false);
   const drag = useRef({ startX: 0, startOffset: 0, moved: 0, lastX: 0, lastT: 0, vel: 0 });
   const centerFor = (index, width = vw) => Math.round(width / 2 - CARD_W / 2 - index * STEP);
 
@@ -1728,6 +1729,7 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
 
   const goTo = (index) => {
     const next = Math.max(0, Math.min(items.length - 1, index));
+    if (next !== active) setFlipped(false);
     setActive(next);
     setOffset(centerFor(next));
   };
@@ -1750,6 +1752,7 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
     const next = Math.min(max, Math.max(min, drag.current.startOffset + dx));
     setOffset(next);
     setTilt(Math.max(-14, Math.min(14, drag.current.vel * 0.9)));
+    if (Math.abs(dx) > 50) setFlipped(true);
     if (drag.current.moved > 4) {
       const rect = trackRef.current?.getBoundingClientRect();
       const fingerX = rect ? e.clientX - rect.left : vw / 2;
@@ -1792,10 +1795,21 @@ function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }
                   onClick={() => { if (drag.current.moved < 8) { if (i === active) onOpenProduct(p); else goTo(i); } }}
                   className="block w-full overflow-hidden rounded-2xl border transition-transform duration-200"
                   style={{ transform: `scale(${scale}) rotate(${dragging ? tilt * (0.4 + closeness * 0.6) : 0}deg)`, transformOrigin: 'top center', transition: dragging ? 'transform 60ms linear' : 'transform 260ms cubic-bezier(.22,.61,.36,1)', borderColor: isLight ? '#e2e8f0' : 'rgba(255,255,255,.14)' }}>
-                  <div style={{ aspectRatio: '3 / 4' }} className={isLight ? 'bg-slate-50' : 'bg-white/5'}>
-                    {p.images?.[0]
-                      ? <img src={p.images[0]} alt={p.title} loading="lazy" draggable={false} className="h-full w-full object-cover" />
-                      : <div className={`flex h-full w-full items-center justify-center px-2 text-center text-[10px] font-black ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{p.title}</div>}
+                  <div style={{ aspectRatio: '3 / 4', perspective: '900px' }} className={isLight ? 'bg-slate-50' : 'bg-white/5'}>
+                    <div className="relative h-full w-full"
+                      style={{ transformStyle: 'preserve-3d', transition: 'transform 520ms cubic-bezier(.22,.61,.36,1)',
+                        transform: `rotateY(${flipped && i === active ? 180 : 0}deg)` }}>
+                      <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
+                        {p.images?.[0]
+                          ? <img src={p.images[0]} alt={p.title} loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                          : <div className={`flex h-full w-full items-center justify-center px-2 text-center text-[10px] font-black ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{p.title}</div>}
+                      </div>
+                      <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
+                        {(p.images?.[1] || p.images?.[0])
+                          ? <img src={p.images?.[1] || p.images?.[0]} alt={`${p.title} — ظهر`} loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                          : null}
+                      </div>
+                    </div>
                   </div>
                 </button>
               </div>
@@ -2049,7 +2063,9 @@ function HomeView({
       {(() => {
         if (!sectionOn('wardrobe')) return null;
         const ranked = (wardrobeIds || []).map((id) => visibleProducts.find((p) => String(p.id) === String(id))).filter(Boolean);
-        const items = (ranked.length >= 3 ? ranked : visibleProducts).slice(0, 10);
+        const withImage = (list) => list.filter((p) => (p.images || []).length > 0);
+        const rankedImaged = withImage(ranked);
+        const items = (rankedImaged.length >= 3 ? rankedImaged : withImage(visibleProducts)).slice(0, 12);
         if (items.length < 2) return null;
         return (
           <section style={sectionOrder('wardrobe')} className="rm-reveal mx-auto w-full max-w-7xl px-4 pb-14">
@@ -2057,7 +2073,7 @@ function HomeView({
               <div>
                 <p className="text-xs font-black text-sky-500">{t("تنسيق كامل")}</p>
                 <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.wardrobe || t("الخزانة")}</h2>
-                <p className={`mt-2 text-xs ${mutedClass}`}>{t("اسحب العلاقة يمين وشمال — القطعة اللي في النص هي اللي تفتحها وتضيفها للسلة.")}</p>
+                <p className={`mt-2 text-xs ${mutedClass}`}>{t("اسحب العلاقة يمين وشمال — القطعة اللي في النص بتكبر، ولو سحبت كفاية بتلف وتوريك ضهرها.")}</p>
                 <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
               </div>
               <button onClick={() => onNavigate('shop')} className="text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button>
