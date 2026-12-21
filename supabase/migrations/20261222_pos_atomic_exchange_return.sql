@@ -367,3 +367,61 @@ from public.pos_daily_ledger group by 1;
 alter view public.pos_monthly_ledger set (security_invoker = true);
 revoke all on public.pos_monthly_ledger from public, anon;
 grant select on public.pos_monthly_ledger to authenticated;
+
+-- ===== بوابة توافق للعملاء القدامى (محدودة: بتمنع الكتابة الغلط بس) =====
+
+-- 1) تعديل فاتورة من نسخة قديمة على فاتورة فيها استبدال: لازم البنود المبعوتة تطابق بنود الفاتورة الحالية،
+--    وإلا التعديل هيمسح أثر الاستبدال (نفس اليوم أو يوم تاني). التعديل اللي بيطابق الحالة الحالية بيمر عادي.
+create or replace function public.pos_guard_invoice_edit()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_items jsonb := new.payload->'items';
+  v_extra int;
+begin
+  if v_items is null or jsonb_typeof(v_items) <> 'array' or jsonb_array_length(v_items) = 0 then
+    return new; -- تعديل بيانات عميل/خصم من غير بنود: مفيش تعارض
+  end if;
+  if not exists (select 1 from public.pos_exchanges e where e.sale_id = new.sale_id) then
+    return new; -- مفيش استبدال على الفاتورة: السلوك القديم زي ما هو
+  end if;
+  select
+    (select count(*) from (
+        select product_id, variant_id, quantity, unit_price from public.pos_sale_items where sale_id = new.sale_id
+        except
+        select x->>'product_id', x->>'variant_id', (x->>'quantity')::int, (x->>'unit_price')::numeric from jsonb_array_elements(v_items) x
+     ) a)
+    +
+    (select count(*) from (
+        select x->>'product_id', x->>'variant_id', (x->>'quantity')::int, (x->>'unit_price')::numeric from jsonb_array_elements(v_items) x
+        except
+        select product_id, variant_id, quantity, unit_price from public.pos_sale_items where sale_id = new.sale_id
+     ) b)
+  into v_extra;
+  if v_extra > 0 then
+    raise exception 'الفاتورة فيها استبدال — التعديل ده جاي من نسخة قديمة من البرنامج ومرفوض. حدّث البرنامج على الجهاز وعدّل تاني';
+  end if;
+  return new;
+end $$;
+drop trigger if exists pos_guard_invoice_edit on public.pos_invoice_edits;
+create trigger pos_guard_invoice_edit before insert on public.pos_invoice_edits
+  for each row execute function public.pos_guard_invoice_edit();
+
+-- 2) المرتجع (بند واحد قديم أو دفعة): الكمية لازم تكون في حدود المتبقي = المباع − كل المرتجعات
+create or replace function public.pos_guard_return_qty()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_sold int;
+  v_returned int;
+begin
+  select coalesce(sum(quantity),0) into v_sold from public.pos_sale_items
+    where sale_id = new.sale_id and product_id = new.product_id and variant_id = new.variant_id;
+  select coalesce(sum(quantity),0) into v_returned from public.pos_returns
+    where sale_id = new.sale_id and product_id = new.product_id and variant_id = new.variant_id;
+  if new.quantity > v_sold - v_returned then
+    raise exception 'كمية المرتجع أكبر من المتبقي في الصنف (متبقي %)', greatest(0, v_sold - v_returned);
+  end if;
+  return new;
+end $$;
+drop trigger if exists pos_guard_return_qty on public.pos_returns;
+create trigger pos_guard_return_qty before insert on public.pos_returns
+  for each row execute function public.pos_guard_return_qty();
