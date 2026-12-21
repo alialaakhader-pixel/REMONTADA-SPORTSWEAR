@@ -5023,10 +5023,11 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
   const [uploadedImages, setUploadedImages] = useState([]);
   const [colorImages, setColorImages] = useState({});
   const [imageUrlInput, setImageUrlInput] = useState('');
-  const [variants, setVariants] = useState([
+  const freshVariants = () => [
     { id: 'v1', size: 'M', colorName: t("أزرق كهربائي"), colorHex: '#0066FF', stockQty: 10 },
     { id: 'v2', size: 'L', colorName: t("أسود فضائي"), colorHex: '#0A192F', stockQty: 10 },
-  ]);
+  ];
+  const [variants, setVariants] = useState(freshVariants);
 
   const handleFilesSelected = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -5165,6 +5166,8 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
     setSupportsNamePrinting(false);
     setUploadedImages([]);
     setColorImages({});
+    setImageUrlInput('');
+    setVariants(freshVariants());
   };
 
   const handleDuplicateProduct = (prod) => {
@@ -5200,7 +5203,16 @@ function AdminProductsWithFileUpload({ store, setStore, isLight, notify }) {
               onClick={() => {
                 setEditingId(null);
                 setTitle('');
+                setBasePrice('');
+                setOldPrice('');
+                setTitleEn('');
+                setDescriptionEn('');
+                setDescription('');
+                setSupportsNamePrinting(false);
                 setUploadedImages([]);
+                setColorImages({});
+                setImageUrlInput('');
+                setVariants(freshVariants());
               }}
               className="text-xs text-[#A0AEC0] underline"
             >
