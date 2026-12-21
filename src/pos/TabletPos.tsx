@@ -25,6 +25,37 @@ function netBreakdown(salesArr:any[],returnsArr:any[],keyOf:(productId:any)=>str
   return {rows,total:Math.round(rows.reduce((n:number,x:any)=>n+x[1],0)*100)/100};
 }
 
+/* فرق الاستبدال بيتحسب في يوم ما الفلوس اتحركت فعلاً: بنضيفه في يوم الاستبدال، وبنشيله من يوم الفاتورة الأصلية
+   (لأن تعديل الفاتورة بغيّر إجماليها) — كده مفيش احتساب مزدوج ومفيش تعديل على تقفيلة يوم قديم. */
+function exchangeAdjust(exchangesArr:any[],salesArr:any[],inPeriod:(iso:any)=>boolean){
+  const byId=new Map((salesArr||[]).map((x:any)=>[String(x.sale_id),x]));
+  let total=0;const byMethod:any={};let count=0;
+  for(const e of exchangesArr||[]){
+    const d=Number(e?.difference||0);if(!d)continue;
+    const sale:any=byId.get(String(e.sale_id));
+    const saleDay=sale?.created_at||e.sale_date||'';
+    const cashDay=e.at||'';
+    if(inPeriod(cashDay)&&!inPeriod(saleDay)){
+      total+=d;const m=String(e.method||'cash');byMethod[m]=(byMethod[m]||0)+d;count++;
+    }else if(inPeriod(saleDay)&&!inPeriod(cashDay)){
+      total-=d;const m=String(sale?.payment_method||'cash');byMethod[m]=(byMethod[m]||0)-d;
+    }
+  }
+  return {total:Math.round(total*100)/100,byMethod,count};
+}
+
+// سجل تعديلات الفاتورة: قبل/بعد وإيه اللي اتغير وفرق المبلغ
+function saleEditTimeline(editsArr:any[],sale:any){
+  const rows=(editsArr||[]).filter((e:any)=>String(e?.sale_id||'')===String(sale?.sale_id)).slice().sort((a:any,b:any)=>new Date(a.at).getTime()-new Date(b.at).getTime());
+  let prev=Number(sale?.total_at_sale!=null?sale.total_at_sale:(sale?.total||0));
+  return rows.map((e:any)=>{
+    const before=Number.isFinite(Number(e.before_total))?Number(e.before_total):prev;
+    const after=Number.isFinite(Number(e.after_total))?Number(e.after_total):null;
+    if(after!==null)prev=after;
+    return {...e,before,after,diff:after===null?null:Math.round((after-before)*100)/100};
+  });
+}
+
 const LTR=(c:any)=>'\u2066'+String(c??'')+'\u2069';
 const variantCode = (p,v) => v.variantCode || v.sku || (p.modelCode ? String(p.modelCode)+(v.size?'-'+v.size:'') : String(v.id));
 const productImageUrl = p => { const image=p?.images?.[0]; return typeof image==='string'?image:(image?.url||''); };
@@ -50,7 +81,7 @@ const PAYMENT_LABELS={cash:'نقدي',card:'بطاقة',wallet:'محفظة',othe
 const RET_METHOD_LABELS={cash:'كاش من الدرج',other:'تحويل أو بطاقة'};
 const effectiveUnitPriceOf=it=>Math.max(0,Number(it?.unit_price||0)-Number(it?.item_discount||0)/Math.max(1,Number(it?.quantity||1)));
 const EVENT_LABELS={sale:'بيع',restock:'توريد',adjustment:'تسوية جرد',return:'مرتجع',expense:'مصروف',expense_edit:'تعديل مصروف',product_upsert:'حفظ منتج',customer_payment:'دفعة عميل',closing:'تقفيلة',purchase:'فاتورة شراء',invoice_edit:'تعديل فاتورة'};
-const LS={modelCodes:'remontada-pos-model-codes',coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default'};
+const LS={modelCodes:'remontada-pos-model-codes',coupons:'remontada-pos-coupons',thresholds:'remontada-pos-thresholds',lastSync:'remontada-pos-last-sync',printer:'remontada-pos-printer',paper:'remontada-pos-paper',lowDefault:'remontada-pos-low-default',hydrateCursor:'remontada-pos-hydrate-cursor'};
 const LS_OFFLINE_NOTICE='remontada.pos.offlinenotice.off';
 const lsGet=(k,f)=>{try{const v=localStorage.getItem(k);return v==null?f:JSON.parse(v);}catch{return f;}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
@@ -190,6 +221,10 @@ function receiptText(r){
       lines.push(df>0?'دفع العميل فرق: '+money(df):(df<0?'اترد للعميل فرق: '+money(-df):'مفيش فرق مبلغ'));
     }
   }
+  if(Array.isArray(r.edits)&&r.edits.length){
+    lines.push('--------------------------------','الفاتورة اتعدلت');
+    for(const e of r.edits.slice(-6)){lines.push(String(e.detail||''));if(e.after!==null&&e.after!==undefined)lines.push('  قبل: '+money(e.before)+' ← بعد: '+money(e.after)+' — '+(e.diff>0?'فرق +'+money(e.diff):(e.diff<0?'فرق -'+money(-e.diff):'بدون فرق')));}
+  }
   lines.push('','شكراً لزيارتكم');
   return lines.join('\n');
 }
@@ -204,10 +239,11 @@ function receiptHtml(r,paperWidthMm){
     +(r.customerName?'<div class="meta">العميل: '+r.customerName+(r.customerPhone?' — '+r.customerPhone:'')+'</div>':'')
     +'<hr/>'+rows+'<hr/>'
     +(r.discount>0?'<div class="line"><span>الإجمالي قبل الخصم</span><span>'+money(r.subtotal)+'</span></div><div class="line"><span>خصم'+(r.couponCode?' ('+r.couponCode+')':'')+'</span><span>-'+money(r.discount)+'</span></div>':'')
-    +'<div class="tot">'+(r.kind==='return'?'المبلغ المرتجع: ':'الإجمالي: ')+money(r.total)+'</div>'
+    +'<div class="tot">'+(r.kind==='return'?'المبلغ المرتجع: ':(((Array.isArray(r.exchanges)&&r.exchanges.length)||(Array.isArray(r.edits)&&r.edits.length))?'إجمالي الفاتورة بعد التعديل: ':'الإجمالي: '))+money(r.total)+'</div>'
     +'<div class="meta">'+(r.kind==='return'?'طريقة رد الفلوس: '+(RET_METHOD_LABELS[r.returnMethod]||r.returnMethod||'كاش من الدرج'):'طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي'))+'</div>'
     +((r.kind==='return'&&r.reason)?'<div class="meta">السبب: '+r.reason+'</div>':'')
     +((Array.isArray(r.exchanges)&&r.exchanges.length)?('<hr/><div class="meta" style="font-weight:700">الاستبدال في الفاتورة</div>'+r.exchanges.map(ex=>{const df=Number(ex.difference||0);return '<div class="item"><div class="sub">رجع: '+((ex.out&&ex.out.product_title)||'')+' '+((ex.out&&ex.out.variant_label)||'')+' × '+Number((ex.out&&ex.out.quantity)||0)+'</div><div class="sub">خد: '+((ex.in&&ex.in.product_title)||'')+' '+((ex.in&&ex.in.variant_label)||'')+' × '+Number((ex.in&&ex.in.quantity)||0)+'</div><div class="line"><span>الفرق</span><b>'+(df>0?'دفع العميل '+money(df):(df<0?'رد للعميل '+money(-df):'مفيش'))+'</b></div></div>';}).join('')):'')
+    +((Array.isArray(r.edits)&&r.edits.length)?('<hr/><div class="meta" style="font-weight:700">الفاتورة اتعدلت</div>'+r.edits.slice(-6).map(e=>'<div class="item"><div class="sub">'+String(e.detail||'')+'</div>'+((e.after!==null&&e.after!==undefined)?'<div class="line"><span>قبل '+money(e.before)+' ← بعد '+money(e.after)+'</span><b>'+(e.diff>0?'+'+money(e.diff):(e.diff<0?'-'+money(-e.diff):'بدون فرق'))+'</b></div>':'')+'</div>').join('')):'')
     +'<p class="thanks">شكراً لزيارتكم</p></body></html>';
 }
 
@@ -240,10 +276,11 @@ function receiptCanvasJpeg(r:any){
   for(const it of r.items){add(String(it.title||''),'',{b:1});add(String(it.label||''),'',{sz:20});add(it.qty+' × '+money(it.price),money(it.qty*it.price));if(it.disc>0)add('خصم الصنف: -'+money(it.disc),money(it.qty*it.price-it.disc),{b:1});}
   add('------------------------------','',{c:1});
   if(r.discount>0){add('الإجمالي قبل الخصم',money(r.subtotal));add('خصم'+(r.couponCode?' ('+r.couponCode+')':''),'-'+money(r.discount));}
-  add((r.kind==='return'?'المبلغ المرتجع: ':'الإجمالي: ')+money(r.total),'',{c:1,b:1,sz:30});
+  add((r.kind==='return'?'المبلغ المرتجع: ':((Array.isArray(r.exchanges)&&r.exchanges.length)||(Array.isArray(r.edits)&&r.edits.length))?'إجمالي الفاتورة بعد التعديل: ':'الإجمالي: ')+money(r.total),'',{c:1,b:1,sz:30});
   add((r.kind==='return'?'طريقة رد الفلوس: '+(RET_METHOD_LABELS[r.returnMethod]||r.returnMethod||'كاش من الدرج'):'طريقة الدفع: '+(PAYMENT_LABELS[r.paymentMethod]||r.paymentMethod||'نقدي')));
   if(r.kind==='return'&&r.reason)add('السبب: '+r.reason);
-  if(Array.isArray(r.exchanges)&&r.exchanges.length){add('------------------------------','',{c:1});add('الاستبدال في الفاتورة','',{b:1});for(const ex of r.exchanges){const df=Number(ex.difference||0);add('رجع: '+((ex.out&&ex.out.product_title)||'')+' × '+Number((ex.out&&ex.out.quantity)||0));add('خد: '+((ex.in&&ex.in.product_title)||'')+' × '+Number((ex.in&&ex.in.quantity)||0));add('الفرق',df>0?'دفع العميل '+money(df):(df<0?'رد للعميل '+money(-df):'مفيش'),{b:1});}}
+  if(Array.isArray(r.exchanges)&&r.exchanges.length){add('------------------------------','',{c:1});add('الاستبدال في الفاتورة','',{b:1});for(const ex of r.exchanges){const df=Number(ex.difference||0);add('رجع: '+((ex.out&&ex.out.product_title)||'')+' × '+Number((ex.out&&ex.out.quantity)||0));add('خد: '+((ex.in&&ex.in.product_title)||'')+' × '+Number((ex.in&&ex.in.quantity)||0));add(df>0?'تحصيل من العميل':(df<0?'رد للعميل':'مفيش فرق فلوس'),df!==0?money(Math.abs(df)):'—',{b:1});}}
+  if(Array.isArray(r.edits)&&r.edits.length){add('------------------------------','',{c:1});add('الفاتورة اتعدلت','',{b:1});for(const e of r.edits.slice(-6)){add(String(e.detail||''));if(e.after!==null&&e.after!==undefined)add('قبل '+money(e.before)+' ← بعد '+money(e.after),(e.diff>0?'+'+money(e.diff):(e.diff<0?'-'+money(-e.diff):'بدون فرق')),{b:1});}}
   add('شكراً لزيارتكم','',{c:1});
   const H=rows.length*LH+pad*2;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d') as any;
   g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#000';g.direction='rtl';g.textBaseline='middle';
@@ -384,7 +421,7 @@ function App() {
   const [lastReturnReceipt,setLastReturnReceipt]=useState<any>(null);
   const [expenseForm,setExpenseForm]=useState({title:'',amount:'',category:'عام',note:'',paid_from:'drawer'});
   const [resetOpen,setResetOpen]=useState(false),[resetWord,setResetWord]=useState(''),[resetScope,setResetScope]=useState<any>({sales:true,returns:true,expenses:true,closings:true,purchases:false,products:false});
-  const [sales,setSales]=useState([]),[returns,setReturns]=useState([]),[exchanges,setExchanges]=useState<any[]>([]),[expenses,setExpenses]=useState([]),[payments,setPayments]=useState([]);
+  const [sales,setSales]=useState([]),[returns,setReturns]=useState([]),[exchanges,setExchanges]=useState<any[]>([]),[editsLog,setEditsLog]=useState<any[]>([]),[expenses,setExpenses]=useState([]),[payments,setPayments]=useState([]);
   // الترقيات الجديدة
   const [catFilter,setCatFilter]=useState('all');
   const [couponInput,setCouponInput]=useState(''),[appliedCoupon,setAppliedCoupon]=useState(null);
@@ -538,7 +575,7 @@ function App() {
 
   function applySnapshot(s) {
     if(!s) return;
-    setProducts(s.products||[]); setStock(s.stock||{}); setCosts(s.costs||{}); setPending(s.pending||0); setSales(s.sales||[]);setReturns(s.returns||[]);setExchanges(s.exchanges||[]);setExpenses(s.expenses||[]);setPayments(s.payments||[]);
+    setProducts(s.products||[]); setStock(s.stock||{}); setCosts(s.costs||{}); setPending(s.pending||0); setSales(s.sales||[]);setReturns(s.returns||[]);setExchanges(s.exchanges||[]);setEditsLog(s.edits||[]);setExpenses(s.expenses||[]);setPayments(s.payments||[]);
   }
   async function loadPending(){ try{ setPendingEvents(await desktop?.pending?.()||[]); }catch{ setPendingEvents([]); } }
 
@@ -637,12 +674,16 @@ function App() {
       try {
         const {error}=ev.event_type==='invoice_edit'
           ? await supabase.rpc('pos_apply_invoice_edit',{p_event_id:ev.event_id,p_payload:ev.payload})
-          : await supabase.rpc('pos_apply_offline_event',{p_event_id:ev.event_id,p_event_type:ev.event_type,p_payload:ev.payload});
+          : (ev.event_type==='exchange'
+            ? await supabase.rpc('pos_apply_exchange',{p_event_id:ev.event_id,p_payload:ev.payload})
+            : (ev.event_type==='return_batch'
+            ? await supabase.rpc('pos_apply_return_batch',{p_event_id:ev.event_id,p_payload:ev.payload})
+            : await supabase.rpc('pos_apply_offline_event',{p_event_id:ev.event_id,p_event_type:ev.event_type,p_payload:ev.payload})));
         if(error) throw error;
         await desktop.markSynced(ev.event_id);
       } catch(err) {
         const rawMsg=String(err?.message||'');
-        const extra=['customer_payment','closing','purchase','expense_edit'].includes(String(ev.event_type));
+        const extra=['customer_payment','closing','purchase','expense_edit','exchange','return_batch'].includes(String(ev.event_type));
         if(extra && /نوع الحركة غير مدعوم|event_type_check|Could not find the function|schema cache|does not exist/i.test(rawMsg)) {
           await desktop?.syncError({eventId:ev.event_id,error:'غير مدعوم على السيرفر بعد: '+rawMsg});
           skipped.push(ev.event_type);
@@ -669,6 +710,52 @@ function App() {
     try{ return await job; }
     finally{ if(refreshingRef.current===job) refreshingRef.current=null; }
   }
+  // سحب بيانات السيرفر لجهاز تاني: صفحات بمفتاح (created_at) والمؤشر بيتحرك بعد الدمج بس
+  async function hydrateFromServer(activeSession:any){
+    if(!activeSession||!navigator.onLine) return false;
+    try{
+      const cur=lsGet(LS.hydrateCursor,{at:''})||{at:''};
+      let at=String(cur.at||'');
+      const seenEx=new Set<string>();
+      const newEx:any[]=[];
+      let lastAt=at;
+      for(let page=0;page<10;page++){
+        let q:any=supabase.from('pos_exchanges').select('exchange_id,sale_id,business_date,difference,cash_action,method,out_json,in_json,created_at').order('created_at').limit(200);
+        if(at) q=q.gte('created_at',at);
+        const {data,error}=await q;
+        if(error) break; // pos_exchanges not on the server yet (pre-migration): keep pulling sales/returns instead of aborting the whole pull
+        const rows=Array.isArray(data)?data:[];
+        for(const r of rows){ if(!r||!r.exchange_id||seenEx.has(String(r.exchange_id)))continue; seenEx.add(String(r.exchange_id)); newEx.push(r); if(String(r.created_at)>lastAt) lastAt=String(r.created_at); }
+        if(rows.length<200) break;
+        at=String(rows[rows.length-1].created_at||at);
+      }
+      const saleIds=Array.from(new Set(newEx.map((r:any)=>String(r.sale_id||'')).filter(Boolean)));
+      let sales:any[]=[],items:any[]=[];
+      for(let i=0;i<saleIds.length;i+=80){
+        const chunk=saleIds.slice(i,i+80);
+        const sr=await supabase.from('pos_sales').select('id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at').in('id',chunk);
+        if(sr.error) return false;
+        sales=sales.concat(Array.isArray(sr.data)?sr.data:[]);
+        const ir=await supabase.from('pos_sale_items').select('sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount').in('sale_id',chunk);
+        if(ir.error) return false;
+        items=items.concat(Array.isArray(ir.data)?ir.data:[]);
+      }
+      const retRes=await supabase.from('pos_returns').select('return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method');
+      if(retRes.error) return false;
+      const payload:any={
+        sales:sales.map((r:any)=>({sale_id:r.id,receipt_number:r.receipt_number,subtotal:r.subtotal,discount:r.discount,total:r.total,payment_method:r.payment_method,customer_name:r.customer_name,customer_phone:r.customer_phone,created_at:r.created_at})),
+        items,
+        returns:Array.isArray(retRes.data)?retRes.data:[],
+        exchanges:newEx.map((r:any)=>({exchange_id:r.exchange_id,sale_id:r.sale_id,at:r.created_at,sale_date:r.business_date,difference:r.difference,cash_action:r.cash_action,method:r.method,out:r.out_json||{},in:r.in_json||{}})),
+      };
+      const merged=await (desktop as any)?.mergeRemote?.(payload);
+      if(!merged) return false;
+      applySnapshot(merged);
+      lsSet(LS.hydrateCursor,{at:lastAt});
+      return true;
+    }catch{ return false; }
+  }
+
   async function refreshDataInner(activeSession:any,silent:boolean) {
     if(!activeSession && navigator.onLine) {
       const local=await desktop?.init(); applySnapshot(local);
@@ -684,6 +771,7 @@ function App() {
     try {
       const allSynced=await syncPending(activeSession);
       if(!allSynced) throw new Error('توجد حركة محلية لم تُزامن؛ أوقفنا البيع الإلكتروني مؤقتًا لحماية المخزون.');
+      await hydrateFromServer(activeSession);
       const {data:stateRow,error:stateError}=await supabase.from('store_state').select('public_state').eq('id',1).single();
       if(stateError) throw stateError;
       const list=Array.isArray(stateRow?.public_state?.products)?stateRow.public_state.products:[];
@@ -831,7 +919,9 @@ function App() {
         }
         return;
       }
-      window.print();
+      // على المتصفح: نجهّز بلوك الطباعة من نفس الإيصال الأول، وبعدين نطبع
+      setLastReceipt(receipt);
+      setTimeout(()=>{ try { window.print(); } catch{} }, 150);
     } catch(err){ setMessage(err.message||'تعذرت الطباعة'); }
   }
 
@@ -1081,19 +1171,31 @@ function App() {
       if(session&&navigator.onLine) await ensureStoreCategory(productForm.categoryId,session);
       const productPayload={...(p||{}),id:productId,title:productForm.title,modelCode:productForm.modelCode,basePrice:num(productForm.basePrice),categoryId:productForm.categoryId,brand:String(productForm.brand||'').trim()||'REMONTADA',sportId:p?.sportId||'sport-apparel',gender:productForm.gender||'unisex',description:String(productForm.description||'').trim(),images,isActive:p?.isActive??true,supportsNamePrinting:!!productForm.supportsNamePrinting,variants};
       let snap=await desktop.saveProduct(productPayload);
-      for(const r of rows){if(!r.isNew){const nq=Math.max(0,Math.floor(num(r.qty)));const d=nq-Number(r.orig);if(d!==0)snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,note:'تعديل الكمية من شاشة المنتج'});}}
+      const qtyFails:string[]=[];
+      for(const r of rows){
+        if(r.isNew) continue;
+        const nq=Math.max(0,Math.floor(num(r.qty)));
+        const d=nq-Number(r.orig);
+        if(d===0) continue;
+        try{
+          snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:productId,variant_id:r.id,quantity_delta:d,target_quantity:nq,product_title:String(productForm.title||''),variant_label:[r.size,r.colorName].filter(Boolean).join(' / '),sku:'',note:'تعديل الكمية من شاشة المنتج'});
+        }catch(err:any){
+          qtyFails.push(String(r.size||'')+(r.colorName?' / '+r.colorName:'')+' — '+(err?.message||'تعذر حفظ الكمية'));
+        }
+      }
+      const qtyWarn=qtyFails.length?(' لكن الكمية ما اتسجلتش في: '+qtyFails.join('، ')+'. سجّلها من «تسوية الجرد» أو جرّب تاني.'):'';
       applySnapshot(snap);setManageOpen(false);
       if(failedImages.length){
         const why=String(failedImages[0]||'');
         const hint=/دخول الإدارة/.test(why)?' سجّل دخول الإدارة وبعدها احفظ المنتج تاني.':' جرّب صورة بصيغة JPG أو PNG.';
-        setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+why+').'+hint);
+        setMessage('اتحفظ المنتج، بس '+(failedImages.length)+' صورة ما اترفعتش ('+why+').'+hint+qtyWarn);
         // مهم: نعمل تحديث للمخزون المركزي حتى لو الصور فشلت، عشان مقاسات المنتج الجديد
         // تتسجل في مخزون الموقع فورًا وما تظهرش «نفد» في المتجر
         if(session&&navigator.onLine){const ok=await syncPending(session);if(ok) await refreshData(session);}
         return;
       }
-      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.');}else setMessage('تم حفظ المنتج محليًا وسيُزامن عند عودة الاتصال.');}
-      else setMessage('تم حفظ المنتج محليًا وسيظهر على الموقع بعد عودة الإنترنت والمزامنة.');
+      if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم حفظ المنتج ومزامنته مع الموقع.'+qtyWarn);}else setMessage('تم حفظ المنتج محليًا وسيُزامن عند عودة الاتصال.'+qtyWarn);}
+      else setMessage('تم حفظ المنتج محليًا وسيظهر على الموقع بعد عودة الإنترنت والمزامنة.'+qtyWarn);
     } catch(err:any){showFormError(err?.message||'تعذر حفظ المنتج');}
   }
   async function archiveProduct(p) {
@@ -1143,8 +1245,16 @@ function App() {
   function openExchange(sale:any,index:number,item:any){
     const left=retLeft(sale.sale_id,item);
     if(left<=0){setMessage('الصنف ده اترجع بالكامل — مفيش قطع متبقية للاستبدال.');return;}
-    setExch({sale_id:sale.sale_id,index,item,left,qty:'1',productId:'',variantId:'',price:''});
+    setExch({sale_id:sale.sale_id,index,item,left,qty:'1',productId:'',variantId:'',price:'',method:'cash'});
     setMessage('اختار البديل والمقاس، وبعدها أكّد الاستبدال.');
+  }
+  // مدخل واضح للاستبدال من كارت الفاتورة نفسه: يفتح الفاتورة ويبدأ استبدال أول صنف لسه فيه قطع متبقية
+  function startExchange(sale:any){
+    const items=sale.items||[];
+    const idx=items.findIndex((it:any)=>retLeft(sale.sale_id,it)>0);
+    if(idx<0){setMessage('كل أصناف الفاتورة دي اترجعت — مفيش قطع متبقية للاستبدال.');return;}
+    setOpenInv(String(sale.sale_id));
+    openExchange(sale,idx,items[idx]);
   }
   function exchValues(){
     if(!exch)return {qty:0,outValue:0,inValue:0,diff:0,price:0,ok:false};
@@ -1169,7 +1279,7 @@ function App() {
     if(!window.confirm('تأكيد الاستبدال؟\nرجع: '+exch.item.product_title+' — '+exch.item.variant_label+' × '+vals.qty+'\nخد: '+p.title+' — '+variantLabel(v)+' × '+vals.qty+'\n'+diffMsg))return;
     setBusy(true);
     try{
-      const snap=await fn({exchange_id:id(),sale_id:sale.sale_id,index:exch.index,quantity:vals.qty,new_product_id:p.id,new_variant_id:v.id,new_unit_price:vals.price,actor:email||'admin'});
+      const snap=await fn({exchange_id:id(),sale_id:sale.sale_id,index:exch.index,quantity:vals.qty,new_product_id:p.id,new_variant_id:v.id,new_unit_price:vals.price,method:exch.method||'cash',actor:email||'admin'});
       applySnapshot(snap); setExch(null); setInvTick(n=>n+1);
       await loadInvEdits(sale.sale_id);
       if(session&&navigator.onLine){const ok=await syncPending(session);setMessage(ok?'تم الاستبدال ومزامنته مع الموقع. '+diffMsg:'تم الاستبدال على الجهاز، والمزامنة معلقة. '+diffMsg);}
@@ -1220,10 +1330,13 @@ function App() {
   const zSales=useMemo(()=>sales.filter(s=>sameDay(s.created_at,zDate)),[sales,zDate]);
   const zReturns=useMemo(()=>returns.filter(r=>sameDay(r.created_at,zDate)),[returns,zDate]);
   const zExpenses=useMemo(()=>expenses.filter(x=>sameDay(x.created_at,zDate)),[expenses,zDate]);
-  const zGross=zSales.reduce((n,s)=>n+Number(s.total||0),0);
+  const zExch=exchangeAdjust(exchanges as any[],sales as any[],(iso:any)=>sameDay(iso,zDate));
+  const zExchToday=(exchanges as any[]).filter((e:any)=>sameDay(e.at,zDate)).length;
+  const zGross=Math.round((zSales.reduce((n,s)=>n+Number(s.total||0),0)+Number(zExch.total||0))*100)/100;
   const zRefunds=zReturns.reduce((n,r)=>n+Number(r.refund_amount||0),0);
   const zExpTotal=zExpenses.reduce((n,x)=>n+Number(x.amount||0),0);
   const zByPayment={}; for(const s of zSales){const k=s.payment_method||'cash';zByPayment[k]=(zByPayment[k]||0)+Number(s.total||0);}
+  for(const [k,v] of Object.entries(zExch.byMethod)) zByPayment[k]=Math.round(((zByPayment[k]||0)+Number(v||0))*100)/100;
   const zItems={}; for(const s of zSales) for(const it of s.items||[]){const k=it.product_title;zItems[k]=(zItems[k]||0)+Number(it.quantity||0);}
   const zTop=Object.entries(zItems).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const zNetType=netBreakdown(zSales,zReturns,(pid:any)=>categoryName(products.find((x:any)=>String(x.id)===String(pid))?.categoryId||'other'));
@@ -1411,7 +1524,7 @@ function App() {
     saveHeld(held.filter(x=>x.id!==h.id));
   }
   function saleToReceipt(sx){
-    return {exchanges:retExchangesOf(sx.sale_id),receiptNumber:sx.receipt_number,date:new Date(sx.created_at).toLocaleString('ar-EG'),items:(sx.items||[]).map((it,i)=>({key:String(i),title:it.product_title,label:it.variant_label,code:String(it.variant_id||''),qty:Number(it.quantity),price:Number(it.unit_price),disc:Number(it.item_discount||0)})),subtotal:Number(sx.subtotal||sx.total||0),discount:Number(sx.discount||0),total:Number(sx.total||0),paymentMethod:sx.payment_method,couponCode:sx.discount_code||'',customerName:sx.customer_name||'',customerPhone:sx.customer_phone||''};
+    return {exchanges:retExchangesOf(sx.sale_id),edits:saleEditTimeline(editsLog,sx),receiptNumber:sx.receipt_number,date:new Date(sx.created_at).toLocaleString('ar-EG'),items:(sx.items||[]).map((it,i)=>({key:String(i),title:it.product_title,label:it.variant_label,code:String(it.variant_id||''),qty:Number(it.quantity),price:Number(it.unit_price),disc:Number(it.item_discount||0)})),subtotal:Number(sx.subtotal||sx.total||0),discount:Number(sx.discount||0),total:Number(sx.total||0),paymentMethod:sx.payment_method,couponCode:sx.discount_code||'',customerName:sx.customer_name||'',customerPhone:sx.customer_phone||''};
   }
   async function saveInvCustomer(){
     if(!editInv)return;
@@ -1620,7 +1733,7 @@ function App() {
     setBusy(true);
     try{
       let snap;
-      for(const r of countDiffs){snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:String(r.p.id),variant_id:String(r.v.id),quantity_delta:r.diff,note:'جرد فعلي'});}
+      for(const r of countDiffs){snap=await desktop.adjustStock({event_id:id(),movement_id:id(),product_id:String(r.p.id),variant_id:String(r.v.id),quantity_delta:r.diff,target_quantity:Math.floor(Number(counts[r.key])),product_title:String(r.p.title||''),variant_label:[r.v.size,r.v.colorName].filter(Boolean).join(' / '),sku:String(r.code||''),note:'جرد فعلي'});}
       applySnapshot(snap);setCounts({});lsSet('remontada.pos.count',{});
       if(session&&navigator.onLine){const ok=await syncPending(session);if(ok){await refreshData(session);setMessage('تم تطبيق الجرد ومزامنته مع الموقع.');}else setMessage('تم تطبيق الجرد محليًا والمزامنة معلقة.');}
       else setMessage('تم تطبيق الجرد محليًا وسيُزامن عند عودة الإنترنت.');
@@ -1633,12 +1746,13 @@ function App() {
   const mSales=mHist?mHist.sales:sales.filter(s=>monthOf(s.created_at)===mMonth);
   const mReturns=mHist?mHist.returns:returns.filter(r=>monthOf(r.created_at)===mMonth);
   const mExpenses=mHist?mHist.expenses:expenses.filter(x=>monthOf(x.created_at)===mMonth);
+  const mExch=exchangeAdjust(exchanges as any[],sales as any[],(iso:any)=>monthOf(iso)===mMonth);
   const mGross=mSales.reduce((n,s)=>n+Number(s.total||0),0);
   const mRefunds=mReturns.reduce((n,r)=>n+Number(r.refund_amount||0),0);
   const mExpTotal=mExpenses.reduce((n,x)=>n+Number(x.amount||0),0);
   const fmtDate=v=>{const d=new Date(v);return isNaN(d)?'':d.toLocaleDateString('ar-EG')+' '+d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});};
   function exportMonthCsv(){
-    const rows=[['التقفيل الشهري',mMonth],[],['إجمالي المبيعات',mGross],['المرتجعات',mRefunds],['المصروفات',mExpTotal],['الصافي',mGross-mRefunds-mExpTotal],[]];
+    const rows=[['التقفيل الشهري',mMonth],[],['إجمالي المبيعات',mGross],['فروق استبدال',mExch.total],['المرتجعات',mRefunds],['المصروفات',mExpTotal],['الصافي',mGross+mExch.total-mRefunds-mExpTotal],[]];
     rows.push([],['المرتجعات'],['التاريخ','الصنف','الكمية','قيمة الاسترداد','السبب']);
     for(const r of mReturns) rows.push([fmtDate(r.created_at),r.product_title+' '+(r.variant_label||''),r.quantity,r.refund_amount,r.reason||'']);
     rows.push([],['فواتير الشهر'],['الفاتورة','التاريخ','اسم العميل','الموبايل','طريقة الدفع','الإجمالي']);
@@ -1794,6 +1908,7 @@ function App() {
       <div className="z-cards">
         <div className="z-card"><span>إجمالي المبيعات</span><b>{money(zGross)}</b><small>{zSales.length} فاتورة</small></div>
         <div className="z-card"><span>المرتجعات</span><b>-{money(zRefunds)}</b><small>{zReturns.length} مرتجع</small></div>
+        {zExch.total||zExchToday?<div className="z-card"><span>فروق استبدال (دخلت/خرجت النهاردة)</span><b>{money(zExch.total)}</b><small>{zExchToday} استبدال</small></div>:null}
         <div className="z-card"><span>المصروفات</span><b>-{money(zExpTotal)}</b><small>{zExpTotal?zExpenses.length+' مصروف':''}</small></div>
         <div className="z-card"><span>صافي اليوم</span><b>{money(zGross-zRefunds-zExpTotal)}</b></div>
       </div>
@@ -1837,8 +1952,9 @@ function App() {
       <div className="z-cards">
         <div className="z-card"><span>إجمالي المبيعات</span><b>{money(mGross)}</b><small>{mSales.length} فاتورة</small></div>
         <div className="z-card"><span>المرتجعات</span><b>-{money(mRefunds)}</b><small>{mReturns.length} مرتجع</small></div>
+        <div className="z-card"><span>فروق استبدال</span><b>{money(mExch.total)}</b></div>
         <div className="z-card"><span>المصروفات</span><b>-{money(mExpTotal)}</b></div>
-        <div className="z-card"><span>صافي الشهر</span><b>{money(mGross-mRefunds-mExpTotal)}</b></div>
+        <div className="z-card"><span>صافي الشهر</span><b>{money(mGross+mExch.total-mRefunds-mExpTotal)}</b></div>
       </div>
       <div className="z-split">
         <div className="z-panel"><h3>فواتير الشهر</h3><div className="stock-table"><div className="table-row table-head"><span>الفاتورة / التاريخ</span><span>العميل / الموبايل</span><span>الدفع</span><span>الإجمالي</span></div>
@@ -1974,7 +2090,7 @@ function App() {
       </div>
       {(invFrom||invTo)?<p className="inv-summary">{invFrom&&invTo?(invFrom===invTo?'فواتير يوم '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}):'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})+' إلى '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})):invFrom?'فواتير من '+new Date(invFrom+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'}):'فواتير لحد '+new Date(invTo+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long'})} — {invRows.length} فاتورة — إجمالي {money(invRows.reduce((n,x)=>n+Number(x.total||0),0))}</p>:null}
       {invRows.map(x=><div className="inv-card" key={x.sale_id}><div className="inv-head"><b>{x.receipt_number}</b><span>{new Date(x.created_at).toLocaleString('ar-EG')}</span><span>{x.customer_name||'—'}{x.customer_phone?' · '+x.customer_phone:''}</span><span>{PAYMENT_LABELS[x.payment_method]||x.payment_method}</span><strong>{money(x.total)}</strong></div>
-        <div className="inv-actions"><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceiptPdf(saleToReceipt(x))}>واتساب PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب نص</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
+        <div className="inv-actions"><button className="ghost" disabled={busy} onClick={()=>startExchange(x)}>استبدال صنف</button><button className="ghost" onClick={()=>toggleInv(x.sale_id)}>{openInv===x.sale_id?'إغلاق':'تعديل الفاتورة'}</button><button className="ghost" onClick={()=>printReceiptFlow(saleToReceipt(x))}><Printer size={14}/> إعادة طباعة</button><button className="ghost" onClick={()=>saveReceiptPdf(saleToReceipt(x))}>PDF</button><button className="ghost" onClick={()=>whatsappReceiptPdf(saleToReceipt(x))}>واتساب PDF</button><button className="ghost" onClick={()=>whatsappReceipt(saleToReceipt(x))}>واتساب نص</button><button className="ghost" onClick={()=>setEditInv({id:x.sale_id,name:x.customer_name||'',phone:x.customer_phone||''})}>تعديل العميل</button><button className="ghost danger" disabled={busy} onClick={()=>voidSale(x)}>إلغاء الفاتورة</button></div>
         {openInv===x.sale_id&&<div className="inv-items">
           <div className="inv-table">
             <div className="inv-table-head"><span>#</span><span>الصنف</span><span>الكمية</span><span>السعر</span><span>خصم الصنف</span><span>الإجمالي</span><span>تحكم</span></div>
@@ -1997,7 +2113,7 @@ function App() {
               <label>سعر القطعة البديلة<input type="number" min="0" step="0.01" value={exch.price} onChange={e=>setExch((f:any)=>({...f,price:e.target.value}))}/></label>
             </div>
             <div className="inv-exchange-sum"><span>قيمة الراجع: {money(v.outValue)}</span><span>قيمة البديل: {money(v.inValue)}</span><b>{v.diff>0?'العميل يدفع فرق '+money(v.diff):v.diff<0?'يترد للعميل '+money(-v.diff):'مفيش فرق مبلغ'}</b></div>
-            <div className="inv-exchange-actions"><button className="primary" disabled={busy||!v.ok} onClick={()=>void doExchange(x)}>تأكيد الاستبدال</button><button className="ghost" onClick={()=>setExch(null)}>إلغاء</button></div>
+            <div className="inv-exchange-actions"><label className="inv-exchange-method">طريقة الفرق<select value={exch.method||'cash'} onChange={e=>setExch((f:any)=>({...f,method:e.target.value}))}><option value="cash">كاش</option><option value="other">تحويل أو بطاقة</option></select></label><button className="primary" disabled={busy||!v.ok} onClick={()=>void doExchange(x)}>تأكيد الاستبدال</button><button className="ghost" onClick={()=>setExch(null)}>إلغاء</button></div>
           </div>;})():null}
           <div className="inv-total-bar"><span>عدد الأصناف: {(x.items||[]).length}</span><span>عدد القطع: {(x.items||[]).reduce((n,i)=>n+Number(i.quantity),0)}</span><span>قبل الخصم: {money(x.subtotal)}</span>{Number(x.discount||0)>0?<span>خصم الفاتورة: -{money(x.discount)}</span>:null}<b>الإجمالي: {money(x.total)}</b></div>
           <div className="inv-add">
@@ -2020,7 +2136,7 @@ function App() {
             <button className="primary" disabled={busy} onClick={()=>applyInvoiceDiscount(x)}>تطبيق الخصم</button>
             {Number(x.discount||0)>0?<button className="ghost danger" disabled={busy} onClick={()=>applyInvoiceDiscount(x,true)}>إزالة الخصم ({money(x.discount)})</button>:null}
           </div>
-          {invEdits.length>0?<div className="inv-audit"><b>آخر تعديلات الفاتورة</b>{invEdits.slice(0,5).map((e,ei)=><div key={ei}><span>{new Date(e.at).toLocaleString('ar-EG')}</span><span>{e.actor||'—'}</span><span>{e.detail}</span></div>)}</div>:null}
+          {saleEditTimeline(editsLog,x).length>0?<div className="inv-audit"><b>الفاتورة دي اتعدلت بعد ما اتسجلت</b>{saleEditTimeline(editsLog,x).slice(-6).reverse().map((e:any,ei:number)=><div key={ei}><span>{new Date(e.at).toLocaleString('ar-EG')}</span><span>{e.actor||'—'}</span><span>{e.detail}{e.diff!==null?<em className={'inv-diff'+(e.diff>0?' up':(e.diff<0?' down':''))}>{' — قبل '+money(e.before)+' ← بعد '+money(e.after)+' — '+(e.diff>0?'الفرق +'+money(e.diff):(e.diff<0?'الفرق -'+money(-e.diff):'بدون فرق مبلغ'))}</em>:null}</span></div>)}</div>:null}
           {retExchangesOf(x.sale_id).length>0?<div className="inv-audit"><b>سجل الاستبدال</b>{retExchangesOf(x.sale_id).slice(0,5).map((e:any,ei:number)=><div key={ei}><span>{new Date(e.at).toLocaleString('ar-EG')}</span><span>{e.actor||'—'}</span><span>{'رجع '+(e.out?.product_title||'')+' ('+(e.out?.variant_label||'')+') × '+Number(e.out?.quantity||0)+' ← خد '+(e.in?.product_title||'')+' ('+(e.in?.variant_label||'')+') × '+Number(e.in?.quantity||0)+(Number(e.difference)>0?' — تحصيل '+money(e.difference):Number(e.difference)<0?' — رد '+money(-Number(e.difference)):' — مفيش فرق')}</span></div>)}</div>:null}
           <p className="inv-hint">أي تعديل هنا بيتحفظ فورًا على الجهاز، والإجمالي والمخزون بيتحدثوا تلقائيًا. لو الفاتورة اترفعت للموقع قبل التعديل، تقارير الموقع بتتحدّث بعد تفعيل مزامنة تعديل الفواتير.</p>
         </div>}</div>)}
@@ -2099,8 +2215,30 @@ function App() {
       {lastReceipt.items.map(x=><div className="line" key={x.key}><span>{x.title} {x.label} × {x.qty}</span><span>{money(x.price*x.qty-(x.disc||0))}</span></div>)}
       <div className="line"><span>الإجمالي</span><span>{money(lastReceipt.subtotal)}</span></div>
       {lastReceipt.discount>0&&<div className="line"><span>الخصم{lastReceipt.couponCode?' ('+lastReceipt.couponCode+')':''}</span><span>-{money(lastReceipt.discount)}</span></div>}
-      <div className="line total-line"><span>المطلوب</span><span>{money(lastReceipt.total)}</span></div>
+      <div className="line total-line"><span>{((Array.isArray(lastReceipt.exchanges)&&lastReceipt.exchanges.length)||(Array.isArray(lastReceipt.edits)&&lastReceipt.edits.length))?'إجمالي الفاتورة بعد التعديل':'المطلوب'}</span><span>{money(lastReceipt.total)}</span></div>
       <div className="line"><span>الدفع</span><span>{PAYMENT_LABELS[lastReceipt.paymentMethod]||lastReceipt.paymentMethod}</span></div>
+      {(Array.isArray(lastReceipt.exchanges)&&lastReceipt.exchanges.length)?(<>
+        <div className="sep-line"/>
+        <div className="note-line"><b>الاستبدال في الفاتورة</b></div>
+        {lastReceipt.exchanges.map((ex:any,i:number)=>{
+          const df=Number(ex.difference||0);
+          return <div key={'ex'+i}>
+            <div className="note-line">رجع: {(ex.out&&ex.out.product_title)||''} {(ex.out&&ex.out.variant_label)||''} × {Number((ex.out&&ex.out.quantity)||0)}</div>
+            <div className="note-line">خد: {(ex.in&&ex.in.product_title)||''} {(ex.in&&ex.in.variant_label)||''} × {Number((ex.in&&ex.in.quantity)||0)}</div>
+            <div className="line"><span>{df>0?'تحصيل من العميل':(df<0?'رد للعميل':'مفيش فرق فلوس')}</span><b>{df!==0?money(Math.abs(df)):'—'}</b></div>
+          </div>;
+        })}
+      </>):null}
+      {(Array.isArray(lastReceipt.edits)&&lastReceipt.edits.length)?(<>
+        <div className="sep-line"/>
+        <div className="note-line"><b>الفاتورة اتعدلت</b></div>
+        {lastReceipt.edits.slice(-6).map((e:any,i:number)=>(
+          <div key={'ed'+i}>
+            <div className="note-line">{String(e.detail||'')}</div>
+            {(e.after!==null&&e.after!==undefined)&&<div className="line"><span>قبل {money(e.before)} ← بعد {money(e.after)}</span><b>{e.diff>0?'+'+money(e.diff):(e.diff<0?'-'+money(-e.diff):'بدون فرق')}</b></div>}
+          </div>
+        ))}
+      </>):null}
     </>}</div>
     <footer className="footer-note">المزامنة الحرة التلقائية كل 20 ثانية وتعمل حتى بدون إنترنت.</footer>
   </div>;

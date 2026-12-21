@@ -37,7 +37,7 @@ function initDb() {
     CREATE TABLE IF NOT EXISTS sales (
       sale_id TEXT PRIMARY KEY, receipt_number TEXT NOT NULL UNIQUE, subtotal REAL NOT NULL,
       discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL, payment_method TEXT NOT NULL,
-      created_at TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0
+      created_at TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0, total_at_sale REAL
     );
     CREATE TABLE IF NOT EXISTS sale_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id TEXT NOT NULL, product_id TEXT NOT NULL,
@@ -68,7 +68,8 @@ function initDb() {
       exchange_id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, receipt_number TEXT NOT NULL DEFAULT '',
       at TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', out_json TEXT NOT NULL DEFAULT '{}',
       in_json TEXT NOT NULL DEFAULT '{}', difference REAL NOT NULL DEFAULT 0,
-      cash_action TEXT NOT NULL DEFAULT 'none', amount REAL NOT NULL DEFAULT 0
+      cash_action TEXT NOT NULL DEFAULT 'none', amount REAL NOT NULL DEFAULT 0,
+      sale_date TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT 'cash'
     );
   `);
   // ترقيات إضافية آمنة على القاعدة المحلية فقط
@@ -92,6 +93,8 @@ function initDb() {
   try { db.exec("ALTER TABLE expenses ADD COLUMN paid_from TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
   try { db.exec("ALTER TABLE returns ADD COLUMN refund_method TEXT NOT NULL DEFAULT 'unknown'"); } catch {}
   try { db.exec("ALTER TABLE returns ADD COLUMN batch_id TEXT NOT NULL DEFAULT ''"); } catch {}
+  try { db.exec("ALTER TABLE exchanges ADD COLUMN sale_date TEXT NOT NULL DEFAULT ''"); } catch {}
+  try { db.exec("ALTER TABLE exchanges ADD COLUMN method TEXT NOT NULL DEFAULT 'cash'"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN opening_cash REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN cash_refunds REAL NOT NULL DEFAULT 0"); } catch {}
   try { db.exec("ALTER TABLE closings ADD COLUMN drawer_expenses REAL NOT NULL DEFAULT 0"); } catch {}
@@ -131,6 +134,10 @@ function initDb() {
       updated_at TEXT NOT NULL, PRIMARY KEY(product_id,variant_id)
     );
   `);
+  // أعمدة إضافية بعد إنشاء كل الجداول (النسخ القديمة من البرنامج ما عندهاش الأعمدة دي)
+  try { db.exec('ALTER TABLE sale_edits ADD COLUMN before_total REAL'); } catch {}
+  try { db.exec('ALTER TABLE sale_edits ADD COLUMN after_total REAL'); } catch {}
+  try { db.exec('ALTER TABLE sales ADD COLUMN total_at_sale REAL'); } catch {}
 }
 function withItems(rows) {
   if (!rows.length) return rows;
@@ -162,13 +169,15 @@ function snapshot() {
   const expenses = db.prepare('SELECT * FROM expenses WHERE created_at >= ? ORDER BY created_at DESC').all(since);
   const movements = db.prepare('SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 200').all();
   const payments = db.prepare('SELECT * FROM customer_payments WHERE created_at >= ? ORDER BY created_at DESC').all(since);
+  const editsLog = db.prepare('SELECT * FROM sale_edits ORDER BY at DESC LIMIT 600').all();
   const exchanges = db.prepare('SELECT * FROM exchanges ORDER BY at DESC LIMIT 800').all().map(r => ({
     exchange_id: r.exchange_id, sale_id: r.sale_id, receipt_number: r.receipt_number, at: r.at, actor: r.actor,
     out: (() => { try { return JSON.parse(r.out_json || '{}'); } catch { return {}; } })(),
     in: (() => { try { return JSON.parse(r.in_json || '{}'); } catch { return {}; } })(),
-    difference: r.difference, cash_action: r.cash_action, amount: r.amount
+    difference: r.difference, cash_action: r.cash_action, amount: r.amount,
+    sale_date: r.sale_date || '', method: r.method || 'cash'
   }));
-  return { products, stock, pending, sales, returns, exchanges, expenses, movements, payments, costs, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
+  return { products, stock, pending, sales, returns, exchanges, edits: editsLog, expenses, movements, payments, costs, offlineAuthorized: db.prepare("SELECT value FROM settings WHERE key='offline_authorized'").get()?.value === '1' };
 }
 ipcMain.handle('pos:init', () => snapshot());
 ipcMain.handle('pos:month-history', (_e, { start, end }) => {
@@ -357,8 +366,8 @@ ipcMain.handle('pos:create-sale', (_e, payload) => {
       db.prepare('UPDATE variants SET quantity=quantity-? WHERE product_id=? AND variant_id=?')
         .run(Number(item.quantity),String(item.product_id),String(item.variant_id));
     }
-    db.prepare('INSERT INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at,synced) VALUES(?,?,?,?,?,?,?,?,?,0)')
-      .run(payload.sale_id,payload.receipt_number,payload.subtotal,payload.discount,payload.total,payload.payment_method,String(payload.customer_name||'').trim(),String(payload.customer_phone||'').trim(),new Date().toISOString());
+    db.prepare('INSERT INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at,synced,total_at_sale) VALUES(?,?,?,?,?,?,?,?,?,0,?)')
+      .run(payload.sale_id,payload.receipt_number,payload.subtotal,payload.discount,payload.total,payload.payment_method,String(payload.customer_name||'').trim(),String(payload.customer_phone||'').trim(),new Date().toISOString(),Number(payload.total||0));
     const insertItem = db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total,item_discount) VALUES(?,?,?,?,?,?,?,?,?)');
     for (const item of payload.items) insertItem.run(payload.sale_id,String(item.product_id),String(item.variant_id),item.product_title,item.variant_label,Number(item.quantity),Number(item.unit_price),Number(item.quantity)*Number(item.unit_price),Math.max(0,Number(item.item_discount||0)));
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
@@ -407,16 +416,28 @@ ipcMain.handle('pos:save-product', (_e, p) => {
 });
 ipcMain.handle('pos:adjust-stock', (_e,p) => {
   initDb();
-  const delta=Math.trunc(Number(p.quantity_delta));
-  if(!Number.isFinite(delta)||delta===0) throw new Error('أدخل فرق كمية صحيحًا');
+  const pid=String(p.product_id), vid=String(p.variant_id);
+  const hasTarget=p.target_quantity!==undefined&&p.target_quantity!==null&&String(p.target_quantity).trim()!==''&&Number.isFinite(Number(p.target_quantity));
   const tx=db.transaction(()=>{
-    const row=db.prepare('SELECT quantity FROM variants WHERE product_id=? AND variant_id=?').get(String(p.product_id),String(p.variant_id));
-    if(!row || row.quantity+delta<0) throw new Error('الكمية الجديدة غير صحيحة');
-    db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(delta,String(p.product_id),String(p.variant_id));
-    db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(p.movement_id,String(p.product_id),String(p.variant_id),delta,'adjustment',String(p.note||'تسوية جرد'),new Date().toISOString());
-    const product=db.prepare('SELECT title FROM products WHERE product_id=?').get(String(p.product_id));
-    const variant=db.prepare('SELECT label,sku FROM variants WHERE product_id=? AND variant_id=?').get(String(p.product_id),String(p.variant_id));
-    const payload={event_id:p.event_id,product_id:String(p.product_id),variant_id:String(p.variant_id),product_title:product?.title||'',variant_label:variant?.label||'',sku:variant?.sku||'',quantity_delta:delta,note:String(p.note||'تسوية جرد')};
+    // الصنف ممكن يكون موجود على الموقع بس مش على الجهاز (منتج اتعمل من لوحة الإدارة) — بنسجله بدل ما نرفض التعديل
+    let row=db.prepare('SELECT quantity FROM variants WHERE product_id=? AND variant_id=?').get(pid,vid);
+    if(!row){
+      db.prepare('INSERT INTO products(product_id,title,model_code,base_price,raw_json) VALUES(?,?,?,?,?) ON CONFLICT(product_id) DO NOTHING')
+        .run(pid,String(p.product_title||''),'',0,'{}');
+      db.prepare('INSERT INTO variants(product_id,variant_id,label,size,color,sku,quantity,price,raw_json) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(product_id,variant_id) DO NOTHING')
+        .run(pid,vid,String(p.variant_label||''),'','',String(p.sku||''),0,0,'{}');
+      row=db.prepare('SELECT quantity FROM variants WHERE product_id=? AND variant_id=?').get(pid,vid);
+    }
+    const current=Number(row?.quantity||0);
+    const delta=hasTarget?Math.trunc(Number(p.target_quantity))-current:Math.trunc(Number(p.quantity_delta));
+    if(!Number.isFinite(delta)) throw new Error('أدخل كمية صحيحة');
+    if(delta===0) throw new Error('الكمية الجديدة هي نفس الكمية الحالية — مفيش تغيير يتسجل.');
+    if(current+delta<0) throw new Error('الكمية الجديدة غير صحيحة');
+    db.prepare('UPDATE variants SET quantity=quantity+? WHERE product_id=? AND variant_id=?').run(delta,pid,vid);
+    db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(p.movement_id,pid,vid,delta,'adjustment',String(p.note||'تسوية جرد'),new Date().toISOString());
+    const product=db.prepare('SELECT title FROM products WHERE product_id=?').get(pid);
+    const variant=db.prepare('SELECT label,sku FROM variants WHERE product_id=? AND variant_id=?').get(pid,vid);
+    const payload={event_id:p.event_id,product_id:pid,variant_id:vid,product_title:product?.title||String(p.product_title||''),variant_label:variant?.label||String(p.variant_label||''),sku:variant?.sku||String(p.sku||''),quantity_delta:delta,note:String(p.note||'تسوية جرد')};
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
       .run(p.event_id,'adjustment',JSON.stringify(payload),new Date().toISOString());
   });
@@ -452,6 +473,8 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
   const tx = db.transaction(() => {
     const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
     if (!sale) throw new Error('الفاتورة غير موجودة');
+    const exId = String(p.exchange_id || randomUUID());
+    if (db.prepare('SELECT 1 FROM exchanges WHERE exchange_id=?').get(exId)) return; // نفس الحركة اتطبت قبل كده
     const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY id').all(saleId);
     const oldItem = items[index];
     if (!oldItem) throw new Error('الصنف غير موجود في الفاتورة');
@@ -473,8 +496,7 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     const note = 'استبدال في فاتورة ' + sale.receipt_number;
     db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(), oldItem.product_id, oldItem.variant_id, qty, 'adjustment', note + ' — رجوع ' + (oldItem.product_title || ''), new Date().toISOString());
     db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(randomUUID(), String(p.new_product_id), String(p.new_variant_id), -qty, 'adjustment', note + ' — صرف ' + (newProduct?.title || ''), new Date().toISOString());
-    queueStockAdjustment(oldItem.product_id, oldItem.variant_id, qty, note + ' — رجوع ' + (oldItem.product_title || ''));
-    queueStockAdjustment(p.new_product_id, p.new_variant_id, -qty, note + ' — صرف ' + (newProduct?.title || ''));
+
     // بنود الفاتورة: نقلل القديم (ونوزع خصمه لو جزئي) ونضيف البديل
     const qtyBefore = Number(oldItem.quantity);
     const newDiscount = Math.round(Number(oldItem.item_discount || 0) * (qtyBefore - qty) / Math.max(1, qtyBefore) * 100) / 100;
@@ -483,7 +505,7 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     } else {
       db.prepare('DELETE FROM sale_items WHERE id=?').run(oldItem.id);
     }
-    const merge = db.prepare('SELECT * FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(p.new_product_id), String(p.new_variant_id));
+    const merge = db.prepare('SELECT * FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=? AND unit_price=?').get(saleId, String(p.new_product_id), String(p.new_variant_id), newPrice);
     if (merge) {
       db.prepare('UPDATE sale_items SET quantity=quantity+?, line_total=unit_price*(quantity+?) WHERE id=?').run(qty, qty, merge.id);
     } else {
@@ -493,12 +515,16 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     const outRec = { product_id: oldItem.product_id, variant_id: oldItem.variant_id, product_title: oldItem.product_title || '', variant_label: oldItem.variant_label || '', quantity: qty, unit_price: Number(oldItem.unit_price || 0), value: outValue };
     const inRec = { product_id: String(p.new_product_id), variant_id: String(p.new_variant_id), product_title: newProduct?.title || '', variant_label: newVariant.label || '', quantity: qty, unit_price: newPrice, value: inValue };
     const cashAction = difference > 0 ? 'collect' : (difference < 0 ? 'refund' : 'none');
-    db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(String(p.exchange_id || randomUUID()), saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference));
-    logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')));
+    db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(exId, saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference), String(sale.created_at || ''), String(p.method || 'cash'));
+    const exchangeEventId = randomUUID();
+    const outSku = db.prepare('SELECT sku FROM variants WHERE product_id=? AND variant_id=?').get(oldItem.product_id, oldItem.variant_id)?.sku || '';
+    const inSku = newVariant?.sku || '';
+    db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+      .run(exchangeEventId, 'exchange', JSON.stringify({ event_id: exchangeEventId, exchange_id: exId, sale_id: saleId, receipt_number: sale.receipt_number || '', business_date: new Date().toISOString(), difference, cash_action: cashAction, method: String(p.method || 'cash'), before_total: Number(sale.total || 0), actor: String(p.actor || ''), out: { ...outRec, sku: outSku }, in: { ...inRec, sku: inSku } }), new Date().toISOString());
+    logSaleEdit(saleId, p.actor, 'exchange', 'استبدال: رجع ' + (outRec.product_title || '') + ' (' + qty + ') ← خد ' + (inRec.product_title || '') + (difference > 0 ? ' — تحصيل ' + difference + ' ج.م' : (difference < 0 ? ' — رد ' + Math.abs(difference) + ' ج.م' : ' — مفيش فرق')), Number(sale.total || 0), saleTotalNow(saleId));
     const r = recalcSaleTotals(saleId);
     patchQueuedSale(saleId, r.subtotal, r.total, r.items);
-    queueInvoiceEdit(saleId);
   });
   tx();
   return snapshot();
@@ -513,9 +539,11 @@ ipcMain.handle('pos:batch-return-items', (_e,p) => {
   const method = String(p.refund_method || 'cash');
   const lines = (Array.isArray(p.lines) ? p.lines : []).map(l => ({ ...l, quantity: Math.floor(Number(l.quantity) || 0) })).filter(l => l.quantity > 0);
   if (!lines.length) throw new Error('اختار قطعة واحدة على الأقل');
+  const batchLines = [];
   const tx = db.transaction(() => {
     const sale = db.prepare('SELECT * FROM sales WHERE sale_id=?').get(saleId);
     if (!sale) throw new Error('الفاتورة غير موجودة');
+    if (db.prepare('SELECT 1 FROM returns WHERE batch_id=? LIMIT 1').get(batchId)) return; // نفس الدفعة اتطبت قبل كده
     for (const l of lines) {
       const sold = db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(l.product_id), String(l.variant_id)).n;
       const returned = db.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM returns WHERE sale_id=? AND product_id=? AND variant_id=?').get(saleId, String(l.product_id), String(l.variant_id)).n;
@@ -531,10 +559,12 @@ ipcMain.handle('pos:batch-return-items', (_e,p) => {
       db.prepare('INSERT INTO returns(return_id,sale_id,product_id,variant_id,product_title,variant_label,quantity,refund_amount,restock,reason,created_at,refund_method,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(returnId, saleId, String(l.product_id), String(l.variant_id), String(l.product_title || ''), String(l.variant_label || ''), l.quantity, refund, restock ? 1 : 0, reason, new Date().toISOString(), method, batchId);
       db.prepare('INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)').run(returnId, String(l.product_id), String(l.variant_id), restock ? l.quantity : 0, 'return', reason, new Date().toISOString());
-      const payload = { event_id: eventId, return_id: returnId, sale_id: saleId, product_id: String(l.product_id), variant_id: String(l.variant_id), product_title: String(l.product_title || ''), variant_label: String(l.variant_label || ''), quantity: l.quantity, refund_amount: refund, restock, reason, refund_method: method, batch_id: batchId, sku: variant?.sku || '' };
-      db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
-        .run(eventId, 'return', JSON.stringify(payload), new Date().toISOString());
+      batchLines.push({ return_id: returnId, product_id: String(l.product_id), variant_id: String(l.variant_id), product_title: String(l.product_title || ''), variant_label: String(l.variant_label || ''), quantity: l.quantity, refund_amount: refund, sku: variant?.sku || '' });
     }
+    // مرتجع جماعي = حركة واحدة على السيرفر: كل البنود أو ولا بند
+    const batchEventId = randomUUID();
+    db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
+      .run(batchEventId, 'return_batch', JSON.stringify({ event_id: batchEventId, batch_id: batchId, sale_id: saleId, business_date: new Date().toISOString(), restock, refund_method: method, reason, actor: String(p.actor || ''), lines: batchLines }), new Date().toISOString());
   });
   tx();
   return snapshot();
@@ -566,9 +596,19 @@ function patchQueuedSale(saleId, subtotal, total, items) {
   }
   return false;
 }
-function logSaleEdit(saleId, actor, kind, detail) {
-  db.prepare('INSERT INTO sale_edits(edit_id,sale_id,at,actor,kind,detail) VALUES(?,?,?,?,?,?)')
-    .run(randomUUID(), String(saleId), new Date().toISOString(), String(actor || ''), String(kind), String(detail || ''));
+function saleTotalNow(saleId) {
+  const items = db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(saleId);
+  const subtotal = items.reduce((n, it) => n + Number(it.unit_price) * Number(it.quantity), 0);
+  const itemDisc = items.reduce((n, it) => n + Number(it.item_discount || 0), 0);
+  const sale = db.prepare('SELECT discount FROM sales WHERE sale_id=?').get(saleId);
+  return Math.max(0, Math.round((subtotal - Number(sale?.discount || 0) - itemDisc) * 100) / 100);
+}
+function logSaleEdit(saleId, actor, kind, detail, beforeTotal, afterTotal) {
+  if (!Number.isFinite(Number(afterTotal))) { try { afterTotal = saleTotalNow(saleId); } catch { afterTotal = null; } }
+  db.prepare('INSERT INTO sale_edits(edit_id,sale_id,at,actor,kind,detail,before_total,after_total) VALUES(?,?,?,?,?,?,?,?)')
+    .run(randomUUID(), String(saleId), new Date().toISOString(), String(actor || ''), String(kind), String(detail || ''),
+      Number.isFinite(Number(beforeTotal)) ? Number(beforeTotal) : null,
+      Number.isFinite(Number(afterTotal)) ? Number(afterTotal) : null);
 }
 function queueStockAdjustment(productId, variantId, delta, note) {
   const product = db.prepare('SELECT title FROM products WHERE product_id=?').get(String(productId));
@@ -686,9 +726,54 @@ ipcMain.handle('pos:set-sale-discount', (_e,p) => {
   tx();
   return { ...snapshot(), editSynced: pendingSynced };
 });
+// دمج بيانات السيرفر في قاعدة الجهاز (قراءة فقط من السيرفر): بيضيف الناقص بس، ما بيمسحش ولا بيعدّل حاجة محلية
+ipcMain.handle('pos:merge-remote', (_e, p = {}) => {
+  initDb();
+  let added = { sales: 0, items: 0, returns: 0, exchanges: 0 };
+  const tx = db.transaction(() => {
+    const hasCol = (t, c) => db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name=?").get(t, c);
+    for (const s of p.sales || []) {
+      if (!s || !s.sale_id) continue;
+      const r = db.prepare('INSERT OR IGNORE INTO sales(sale_id,receipt_number,subtotal,discount,total,payment_method,customer_name,customer_phone,created_at,synced,total_at_sale) VALUES(?,?,?,?,?,?,?,?,?,1,?)')
+        .run(String(s.sale_id), String(s.receipt_number || ''), Number(s.subtotal || 0), Number(s.discount || 0), Number(s.total || 0),
+             String(s.payment_method || 'cash'), String(s.customer_name || ''), String(s.customer_phone || ''), String(s.created_at || new Date().toISOString()), Number(s.total || 0));
+      if (r.changes) added.sales++;
+      else db.prepare('UPDATE sales SET subtotal=?, discount=?, total=?, total_at_sale=COALESCE(total_at_sale,?) WHERE sale_id=? AND synced=1')
+        .run(Number(s.subtotal || 0), Number(s.discount || 0), Number(s.total || 0), Number(s.total || 0), String(s.sale_id));
+    }
+    for (const it of p.items || []) {
+      if (!it || !it.sale_id) continue;
+      const dup = db.prepare('SELECT 1 FROM sale_items WHERE sale_id=? AND product_id=? AND variant_id=? LIMIT 1').get(String(it.sale_id), String(it.product_id), String(it.variant_id));
+      if (dup) continue;
+      db.prepare('INSERT INTO sale_items(sale_id,product_id,variant_id,product_title,variant_label,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?,?,?)')
+        .run(String(it.sale_id), String(it.product_id), String(it.variant_id), String(it.product_title || ''), String(it.variant_label || ''), Number(it.quantity || 0), Number(it.unit_price || 0), Number(it.line_total || 0));
+      added.items++;
+    }
+    for (const r of p.returns || []) {
+      if (!r || !r.return_id) continue;
+      const cols = ['return_id','sale_id','product_id','variant_id','product_title','variant_label','quantity','refund_amount','restock','reason','created_at'];
+      const vals = [String(r.return_id), r.sale_id ? String(r.sale_id) : null, String(r.product_id || ''), String(r.variant_id || ''), String(r.product_title || ''), String(r.variant_label || ''), Number(r.quantity || 0), Number(r.refund_amount || 0), r.restock === false ? 0 : 1, String(r.reason || ''), String(r.created_at || new Date().toISOString())];
+      if (hasCol('returns','refund_method')) { cols.push('refund_method'); vals.push(String(r.refund_method || 'cash')); }
+      if (hasCol('returns','batch_id')) { cols.push('batch_id'); vals.push(r.batch_id ? String(r.batch_id) : ''); }
+      const res = db.prepare('INSERT OR IGNORE INTO returns(' + cols.join(',') + ') VALUES(' + cols.map(() => '?').join(',') + ')').run(...vals);
+      if (res.changes) added.returns++;
+    }
+    for (const ex of p.exchanges || []) {
+      if (!ex || !ex.exchange_id) continue;
+      const res = db.prepare('INSERT OR IGNORE INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(String(ex.exchange_id), String(ex.sale_id || ''), String(ex.receipt_number || ''), String(ex.at || ex.created_at || new Date().toISOString()), String(ex.actor || ''),
+             JSON.stringify(ex.out || {}), JSON.stringify(ex.in || {}), Number(ex.difference || 0), String(ex.cash_action || 'none'), Math.abs(Number(ex.difference || 0)),
+             String(ex.sale_date || ex.business_date || ''), String(ex.method || 'cash'));
+      if (res.changes) added.exchanges++;
+    }
+  });
+  tx();
+  return { ...snapshot(), merged: added };
+});
+
 ipcMain.handle('pos:sale-edits', (_e, saleId) => {
   initDb();
-  return db.prepare('SELECT at, actor, kind, detail FROM sale_edits WHERE sale_id=? ORDER BY at DESC LIMIT 20').all(String(saleId));
+  return db.prepare('SELECT at, actor, kind, detail, before_total, after_total FROM sale_edits WHERE sale_id=? ORDER BY at DESC LIMIT 20').all(String(saleId));
 });
 ipcMain.handle('pos:update-sale-item', (_e,p) => {
   initDb();
@@ -949,8 +1034,11 @@ ipcMain.handle('pos:backup-restore', async () => {
   // بنمسح وبنرجّع الجداول اللي الملف فيه بس — عشان ملف ناقص ما يمسحش بيانات مش موجودة فيه
   // طابور المزامنة مش بيترجع: الحركات القديمة اترفعت خلاص، ورجوعها ممكن يزوّد مبيعات مرتين
   const present = ALL_TABLES.filter(t => t !== 'sync_queue' && Array.isArray(raw[t]));
+  // نسخة قديمة مفيهاش جدول الاستبدال: لو الفواتير نفسها بتترجع، سجل الاستبدال القديم بيتشال كمان عشان ما يفضلش صفوف يتيمة
+  const clearOrphanExchanges = Array.isArray(raw.sales) && !present.includes('exchanges');
   const tx = db.transaction(() => {
     for (const t of DELETE_ORDER) if (present.includes(t)) db.prepare('DELETE FROM ' + t).run();
+    if (clearOrphanExchanges) { try { db.prepare('DELETE FROM exchanges').run(); } catch {} }
     for (const t of present) {
       const rows = raw[t];
       counts[t] = 0;

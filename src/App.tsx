@@ -824,6 +824,17 @@ export default function App() {
   useEffect(() => {
     fetch('/api/bestsellers').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.top)) setBestsellerTitles(d.top); }).catch(() => {});
   }, []);
+  // الخزانة: ترتيب المنتجات بالأكثر مبيعًا من فواتير الكاشير الحقيقية (أرقام مبيعات مجمّعة، بدون أي بيانات عملاء)
+  const [wardrobeIds, setWardrobeIds] = useState([]);
+  useEffect(() => {
+    const url = import.meta.env.VITE_SUPABASE_URL;
+    const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) return;
+    fetch(`${url}/rest/v1/rpc/public_bestsellers`, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_days: 120, p_limit: 12 }) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (Array.isArray(d)) setWardrobeIds(d.map((x) => String(x.product_id))); })
+      .catch(() => {});
+  }, []);
   // SEO: عنوان الصفحة وبيانات منتج منظمة (JSON-LD) عند فتح منتج
   useEffect(() => {
     const base = t("REMONTADA SPORTSWEAR — عش الشغف");
@@ -1443,6 +1454,7 @@ export default function App() {
             onToggleWishlist={toggleWishlist}
             recentIds={recentIds}
             bestsellerTitles={bestsellerTitles}
+            wardrobeIds={wardrobeIds}
           />
         )}
 
@@ -1485,6 +1497,7 @@ export default function App() {
               setActivePage('admin');
             }}
                       bestsellerTitles={bestsellerTitles}
+            wardrobeIds={wardrobeIds}
             filtersActive={Boolean(searchQuery.trim()) || filterSport !== 'all' || filterGender !== 'all' || filterSize !== 'all' || Boolean(minPrice) || Boolean(maxPrice) || (filterDiscountOnly && filterCategory !== 'all')}
             onClearFilters={() => {
               setSearchQuery(''); setFilterSport('all'); setFilterGender('all'); setFilterSize('all'); setMinPrice(''); setMaxPrice('');
@@ -1689,6 +1702,145 @@ export default function App() {
 // 5. الواجهة الرئيسية (HomeView) — عروض خاصة + أفضل المنتجات تقييماً + حاسبة المقاس
 // ============================================================================
 
+function WardrobeRail({ items, isLight, promotions, onOpenProduct, onAddToCart }) {
+  const CARD_W = 148, GAP = 16, STEP = CARD_W + GAP;
+  const trackRef = useRef(null);
+  const [vw, setVw] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [active, setActive] = useState(0);
+  const [tilt, setTilt] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const drag = useRef({ startX: 0, startOffset: 0, moved: 0, lastX: 0, lastT: 0, vel: 0 });
+  const centerFor = (index, width = vw) => Math.round(width / 2 - CARD_W / 2 - index * STEP);
+
+  useEffect(() => {
+    const measure = () => {
+      const el = trackRef.current;
+      if (!el) return;
+      const width = el.clientWidth;
+      setVw(width);
+      setOffset(centerFor(active, width));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [active]);
+
+  const goTo = (index, keepFlip = false) => {
+    const next = Math.max(0, Math.min(items.length - 1, index));
+    if (!keepFlip) setFlipped(false);
+    setActive(next);
+    setOffset(centerFor(next));
+  };
+
+  const onPointerDown = (e) => {
+    drag.current = { startX: e.clientX, startOffset: offset, moved: 0, lastX: e.clientX, lastT: performance.now(), vel: 0 };
+    setDragging(true);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+  };
+  const onPointerMove = (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - drag.current.startX;
+    drag.current.moved = Math.max(drag.current.moved, Math.abs(dx));
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.current.lastT);
+    drag.current.vel = (e.clientX - drag.current.lastX) / dt * 16;
+    drag.current.lastX = e.clientX;
+    drag.current.lastT = now;
+    const min = centerFor(items.length - 1), max = centerFor(0);
+    const next = Math.min(max, Math.max(min, drag.current.startOffset + dx));
+    setOffset(next);
+    setTilt(Math.max(-14, Math.min(14, drag.current.vel * 0.9)));
+    if (Math.abs(dx) > 50) setFlipped(true);
+    if (drag.current.moved > 4) {
+      const rect = trackRef.current?.getBoundingClientRect();
+      const fingerX = rect ? e.clientX - rect.left : vw / 2;
+      const near = Math.round((fingerX - CARD_W / 2 - next) / STEP);
+      if (near >= 0 && near < items.length && near !== active) setActive(near);
+    }
+  };
+  const onPointerUp = () => {
+    if (!dragging) return;
+    setDragging(false);
+    setTilt(0);
+    const idx = Math.round(((vw / 2) - CARD_W / 2 - offset) / STEP);
+    goTo(idx, Math.abs(drag.current.moved) > 50);
+  };
+  const activeProduct = items[active] || items[0];
+  const rawActive = Number(getEffectivePrice(activeProduct.basePrice, activeProduct.id, activeProduct.sportId, promotions));
+  const activePrice = Number.isFinite(rawActive) && rawActive > 0 ? rawActive : Number(activeProduct.basePrice || 0);
+  const activeOld = Number(activeProduct.oldPrice || 0) > Number(activePrice) ? Number(activeProduct.oldPrice) : 0;
+
+  return (
+    <div className={`mt-4 overflow-hidden rounded-3xl border ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0B1930]'}`}>
+      <div ref={trackRef} className="relative h-[292px] select-none"
+        style={{ touchAction: 'pan-y', cursor: dragging ? 'grabbing' : 'grab' }}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+        <div className={`absolute left-4 right-4 top-[14px] h-[5px] rounded-full ${isLight ? 'bg-slate-400' : 'bg-white/40'}`} />
+        <div className={`absolute left-4 right-4 top-[19px] h-[3px] rounded-full ${isLight ? 'bg-slate-200' : 'bg-white/10'}`} />
+        <div className="absolute left-0 top-0 will-change-transform"
+          style={{ transform: `translate3d(${offset}px,0,0)`, transition: dragging ? 'none' : 'transform 340ms cubic-bezier(.22,.61,.36,1)' }}>
+          {items.map((p, i) => {
+            const cardCenter = offset + i * STEP + CARD_W / 2;
+            const distance = Math.abs(vw / 2 - cardCenter);
+            const closeness = Math.max(0, 1 - distance / (STEP * 1.2));
+            const scale = 1 + 0.16 * closeness;
+            return (
+              <div key={p.id} className="absolute top-0" style={{ width: CARD_W, left: i * STEP }}>
+                <div className="mx-auto flex flex-col items-center" style={{ height: 30 }}>
+                  <span className={`h-[7px] w-[7px] rounded-full border-2 ${isLight ? 'border-slate-400 bg-white' : 'border-white/50 bg-[#0B1930]'}`} />
+                  <span className={`w-[2px] flex-1 ${isLight ? 'bg-slate-400' : 'bg-white/40'}`} />
+                </div>
+                <button type="button"
+                  onClick={() => { if (drag.current.moved < 8) { if (i === active) onOpenProduct(p); else goTo(i); } }}
+                  className="block w-full overflow-hidden rounded-2xl border transition-transform duration-200"
+                  style={{ transform: `scale(${scale}) rotate(${dragging ? tilt * (0.4 + closeness * 0.6) : 0}deg)`, transformOrigin: 'top center', transition: dragging ? 'transform 60ms linear' : 'transform 260ms cubic-bezier(.22,.61,.36,1)', borderColor: isLight ? '#e2e8f0' : 'rgba(255,255,255,.14)' }}>
+                  <div style={{ aspectRatio: '3 / 4', perspective: '900px' }} className={isLight ? 'bg-slate-50' : 'bg-white/5'}>
+                    <div className="relative h-full w-full"
+                      style={{ transformStyle: 'preserve-3d', transition: 'transform 520ms cubic-bezier(.22,.61,.36,1)',
+                        transform: `rotateY(${flipped && i === active && p.images?.[1] ? 180 : 0}deg)` }}>
+                      <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
+                        {p.images?.[0]
+                          ? <img src={p.images[0]} alt={p.title} loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                          : <div className={`flex h-full w-full items-center justify-center px-2 text-center text-[10px] font-black ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{p.title}</div>}
+                      </div>
+                      <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
+                        {(p.images?.[1] || p.images?.[0])
+                          ? <img src={p.images?.[1] || p.images?.[0]} alt={`${p.title} — ظهر`} loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                          : null}
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className={`flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-black">{activeProduct.title}</p>
+          <p className="mt-1 flex items-center gap-2 text-xs">
+            <span className="font-black text-sky-500">{formatEGP(activePrice)}</span>
+            {activeOld ? <span className={`line-through ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{formatEGP(activeOld)}</span> : null}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => goTo(active - 1)} disabled={active === 0}
+            className={`rounded-xl border px-3 py-2 text-xs font-black disabled:opacity-40 ${isLight ? 'border-slate-300' : 'border-white/20'}`}>‹</button>
+          <button type="button" onClick={() => goTo(active + 1)} disabled={active === items.length - 1}
+            className={`rounded-xl border px-3 py-2 text-xs font-black disabled:opacity-40 ${isLight ? 'border-slate-300' : 'border-white/20'}`}>›</button>
+          <button type="button" onClick={() => onAddToCart(activeProduct.id)}
+            className="rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-black text-white shadow-[0_0_18px_rgba(0,111,255,0.35)]">
+            {t("أضف للسلة")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function HomeView({
   store,
   isLight,
@@ -1701,6 +1853,7 @@ function HomeView({
   onToggleWishlist,
   recentIds,
   bestsellerTitles,
+  wardrobeIds,
 }) {
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
@@ -1743,7 +1896,7 @@ function HomeView({
   }));
   const sectionClass = isLight ? 'bg-white text-[#0A192F]' : 'bg-[#0B1930] text-white';
   // ترتيب وإظهار أقسام الرئيسية بيتحكموا من إعدادات الإدارة (الافتراضي = الترتيب الحالي)
-  const HOME_SECTION_KEYS = ['categories', 'promotions', 'recent', 'bestsellers', 'latest', 'howto', 'matches', 'league'];
+  const HOME_SECTION_KEYS = ['categories', 'promotions', 'recent', 'bestsellers', 'wardrobe', 'latest', 'howto', 'matches', 'league'];
   const homeOrder = (store.settings?.homeOrder && store.settings.homeOrder.length ? store.settings.homeOrder : HOME_SECTION_KEYS);
   const sectionOn = (key) => (store.settings?.homeSections?.[key] ?? true) !== false;
   const sectionOrder = (key) => {
@@ -1903,6 +2056,31 @@ function HomeView({
                   isBestseller={true} /></div>
               ))}
             </div>
+          </section>
+        );
+      })()}
+
+      {/* الخزانة — علاقة ملابس تفاعلية بالمنتجات الأكثر مبيعًا فعليًا */}
+      {(() => {
+        if (!sectionOn('wardrobe')) return null;
+        const ranked = (wardrobeIds || []).map((id) => visibleProducts.find((p) => String(p.id) === String(id))).filter(Boolean);
+        const withImage = (list) => list.filter((p) => (p.images || []).length > 0);
+        const rankedImaged = withImage(ranked);
+        const items = (rankedImaged.length >= 3 ? rankedImaged : withImage(visibleProducts)).slice(0, 12);
+        if (items.length < 2) return null;
+        return (
+          <section style={sectionOrder('wardrobe')} className="rm-reveal mx-auto w-full max-w-7xl px-4 pb-14">
+            <div className="mb-2 flex items-end justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs font-black text-sky-500">{t("تنسيق كامل")}</p>
+                <h2 className="mt-2 text-2xl font-black sm:text-3xl">{store.settings?.sectionTitles?.wardrobe || t("الخزانة")}</h2>
+                <p className={`mt-2 text-xs ${mutedClass}`}>{t("اسحب العلاقة يمين وشمال — القطعة اللي في النص بتكبر، ولو سحبت كفاية بتلف وتوريك ضهرها.")}</p>
+                <div className="mt-3 h-[3px] w-24 rounded-full bg-gradient-to-l from-[#0066FF] to-transparent" />
+              </div>
+              <button onClick={() => onNavigate('shop')} className="shrink-0 whitespace-nowrap text-xs font-black text-sky-500">{t("تسوق الكل ←")}</button>
+            </div>
+            <WardrobeRail items={items} isLight={isLight} promotions={store.promotions}
+              onOpenProduct={onOpenProduct} onAddToCart={onAddToCart} />
           </section>
         );
       })()}
@@ -6454,6 +6632,7 @@ function AdminShippingAndBrand({ store, setStore, isLight, notify }) {
                 { key: 'promotions', label: t("العروض الحالية") },
                 { key: 'recent', label: t("شفتها مؤخرًا") },
                 { key: 'bestsellers', label: t("الأكثر مبيعاً") },
+                { key: 'wardrobe', label: t("الخزانة (تنسيقات)") },
                 { key: 'latest', label: t("أحدث المنتجات") },
                 { key: 'howto', label: t("اطلب في 3 خطوات") },
                 { key: 'matches', label: t("مباريات اليوم") },
