@@ -505,7 +505,7 @@ ipcMain.handle('pos:exchange-sale-item', (_e,p) => {
     const cashAction = difference > 0 ? 'collect' : (difference < 0 ? 'refund' : 'none');
     db.prepare('INSERT INTO exchanges(exchange_id,sale_id,receipt_number,at,actor,out_json,in_json,difference,cash_action,amount,sale_date,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(exId, saleId, sale.receipt_number || '', new Date().toISOString(), String(p.actor || ''), JSON.stringify(outRec), JSON.stringify(inRec), difference, cashAction, Math.abs(difference), String(sale.created_at || ''), String(p.method || 'cash'));
-    const exchangeEventId = exId + '-x';
+    const exchangeEventId = randomUUID();
     const outSku = db.prepare('SELECT sku FROM variants WHERE product_id=? AND variant_id=?').get(oldItem.product_id, oldItem.variant_id)?.sku || '';
     const inSku = newVariant?.sku || '';
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
@@ -550,7 +550,7 @@ ipcMain.handle('pos:batch-return-items', (_e,p) => {
       batchLines.push({ return_id: returnId, product_id: String(l.product_id), variant_id: String(l.variant_id), product_title: String(l.product_title || ''), variant_label: String(l.variant_label || ''), quantity: l.quantity, refund_amount: refund, sku: variant?.sku || '' });
     }
     // مرتجع جماعي = حركة واحدة على السيرفر: كل البنود أو ولا بند
-    const batchEventId = batchId + '-b';
+    const batchEventId = randomUUID();
     db.prepare('INSERT INTO sync_queue(event_id,event_type,payload,created_at,synced) VALUES(?,?,?,?,0)')
       .run(batchEventId, 'return_batch', JSON.stringify({ event_id: batchEventId, batch_id: batchId, sale_id: saleId, business_date: new Date().toISOString(), restock, refund_method: method, reason, actor: String(p.actor || ''), lines: batchLines }), new Date().toISOString());
   });

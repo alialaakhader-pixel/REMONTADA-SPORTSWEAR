@@ -723,7 +723,7 @@ function App() {
         let q:any=supabase.from('pos_exchanges').select('exchange_id,sale_id,business_date,difference,cash_action,method,out_json,in_json,created_at').order('created_at').limit(200);
         if(at) q=q.gte('created_at',at);
         const {data,error}=await q;
-        if(error) return false;
+        if(error) break; // pos_exchanges not on the server yet (pre-migration): keep pulling sales/returns instead of aborting the whole pull
         const rows=Array.isArray(data)?data:[];
         for(const r of rows){ if(!r||!r.exchange_id||seenEx.has(String(r.exchange_id)))continue; seenEx.add(String(r.exchange_id)); newEx.push(r); if(String(r.created_at)>lastAt) lastAt=String(r.created_at); }
         if(rows.length<200) break;

@@ -95,7 +95,7 @@ exchangeSaleItem:(p)=>update(s=>{
     s.exchanges=[{exchange_id:String(p.exchange_id||crypto.randomUUID()),sale_id:String(sale.sale_id),receipt_number:sale.receipt_number,at:now(),sale_date:String(sale.created_at||''),method:String(p.method||'cash'),actor:String(p.actor||''),out:outRec,in:inRec,difference,cash_action:difference>0?'collect':(difference<0?'refund':'none'),amount:Math.abs(difference)},...(s.exchanges||[])].slice(0,2000);
     s.edits=[{sale_id:String(sale.sale_id),at:now(),actor:String(p.actor||''),kind:'exchange',before_total:beforeTotal,after_total:Number(sale.total||0),detail:'استبدال: رجع '+(outRec.product_title||'')+' ('+qty+') ← خد '+(inRec.product_title||'')+(difference>0?' — تحصيل '+difference+' ج.م':(difference<0?' — رد '+Math.abs(difference)+' ج.م':' — مفيش فرق'))},...(s.edits||[])].slice(0,500);
     // استبدال = حركة واحدة على السيرفر (فاتورة + مخزون + مراجعة + فلوس بتاريخ الحركة) — مفيش كتابة مجزّأة
-    const exchEventId=String(p.exchange_id||crypto.randomUUID())+'-x';
+    const exchEventId=crypto.randomUUID();
     s.queue.push({event_id:exchEventId,event_type:'exchange',payload:{event_id:exchEventId,exchange_id:String(p.exchange_id||''),sale_id:String(sale.sale_id),receipt_number:sale.receipt_number,business_date:now(),difference,cash_action:(difference>0?'collect':(difference<0?'refund':'none')),method:String(p.method||'cash'),before_total:Number(beforeTotal||0),actor:String(p.actor||''),out:{...outRec,sku:s.stock[oldKey]?.sku||''},in:{...inRec,sku:s.stock[newKey]?.sku||''}},created_at:now(),synced:false});
     return s;
   }),
@@ -124,7 +124,7 @@ exchangeSaleItem:(p)=>update(s=>{
       created.push({...rec,sku:s.stock[key]?.sku||''});
     }
     // مرتجع جماعي = حركة واحدة على السيرفر: كل البنود أو ولا بند
-    const batchEventId=batchId+'-b';
+    const batchEventId=crypto.randomUUID();
     s.queue.push({event_id:batchEventId,event_type:'return_batch',payload:{event_id:batchEventId,batch_id:batchId,sale_id:String(sale.sale_id),business_date:now(),restock,refund_method:method,reason,actor:String(p.actor||''),lines:created.map((r:any)=>({return_id:r.return_id,product_id:r.product_id,variant_id:r.variant_id,product_title:r.product_title,variant_label:r.variant_label,quantity:r.quantity,refund_amount:r.refund_amount,sku:r.sku||''}))},created_at:now(),synced:false});
     return s;
   }),
