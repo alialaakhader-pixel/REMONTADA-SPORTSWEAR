@@ -4845,6 +4845,7 @@ function AdminGateAndDashboard({
             { id: 'stock', label: t("تعديل الكميات"), icon: Package },
             { id: 'categories', label: t("الأقسام"), icon: SlidersHorizontal },
             { id: 'banners', label: t("بانرات الصفحة الرئيسية"), icon: ImageIcon },
+            { id: 'wardrobe', label: t("شماعة القطع المميزة"), icon: SlidersHorizontal },
             { id: 'promotions', label: t("العروض الخاصة"), icon: Percent },
             { id: 'orders', label: t("الطلبات وإثبات التوصيل"), icon: BarChart3 },
             { id: 'analytics', label: t("التحليلات"), icon: BarChart2 },
@@ -4961,6 +4962,10 @@ function AdminGateAndDashboard({
         <AdminBannersManager store={store} setStore={setStore} isLight={isLight} notify={notify} />
       )}
 
+      {adminTab === 'wardrobe' && (
+        <AdminWardrobeManager store={store} setStore={setStore} isLight={isLight} notify={notify} />
+      )}
+
       {adminTab === 'shipping' && (
         <AdminShippingAndBrand store={store} setStore={setStore} isLight={isLight} notify={notify} />
       )}
@@ -4968,6 +4973,100 @@ function AdminGateAndDashboard({
       {adminTab === 'security' && (
         <AdminPasswordChanger isLight={isLight} notify={notify} onChangePassword={onChangeAdminPassword} />
       )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 14-ب. شماعة القطع المميزة: اختيار القطع وترتيبها من لوحة الإدارة
+// ============================================================================
+function AdminWardrobeManager({ store, setStore, isLight, notify }) {
+  const products = (store.products || []).filter((p) => p.isActive !== false);
+  const savedIds = Array.isArray(store.settings?.wardrobeIds) ? store.settings.wardrobeIds.map(String) : [];
+  const [query, setQuery] = useState('');
+  const card = `rounded-2xl border p-4 ${isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0A192F]/60'}`;
+  const input = `w-full rounded-xl border border-[#0066FF]/35 px-3 py-2 text-xs outline-none ${isLight ? 'bg-[#F3F8FF] text-[#0A192F]' : 'bg-[#0A192F] text-white'}`;
+  const muted = `text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`;
+  const findProduct = (id) => products.find((p) => String(p.id) === String(id)) || (store.products || []).find((p) => String(p.id) === String(id));
+  const setIds = (ids) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, wardrobeIds: ids } }));
+  const setTitle = (value) => setStore((prev) => ({ ...prev, settings: { ...prev.settings, sectionTitles: { ...(prev.settings.sectionTitles || {}), wardrobe: value } } }));
+  const toggle = (id) => {
+    const s = String(id);
+    setIds(savedIds.includes(s) ? savedIds.filter((x) => x !== s) : [...savedIds, s]);
+  };
+  const move = (index, dir) => {
+    const next = [...savedIds];
+    const target = index + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setIds(next);
+  };
+  const remove = (id) => setIds(savedIds.filter((x) => x !== String(id)));
+  const search = query.trim().toLowerCase();
+  const matches = products.filter((p) => !search || String(p.title || '').toLowerCase().includes(search)).slice(0, 60);
+  const thumb = (p) => ((p && p.images) || [])[0] || '';
+  return (
+    <div className="space-y-4">
+      <div className={card}>
+        <h3 className="text-sm font-black text-[#0066FF]">{t("شماعة القطع المميزة")}</h3>
+        <p className={`mt-1 ${muted}`}>{t("اختار القطع اللي تظهر على الشماعة في الصفحة الرئيسية ورتّبها. أول قطعة في القائمة هي اللي بتظهر في النص أول ما الصفحة تفتح. لو مفيش اختيار محفوظ، القسم بيرجع للأكثر مبيعًا تلقائيًا.")}</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <label className="block">
+            <span className={`mb-1 block ${muted}`}>{t("عنوان القسم")}</span>
+            <input className={input} placeholder={t("القطع المميزة")} value={store.settings?.sectionTitles?.wardrobe || ''} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <div className="flex items-end">
+            <button type="button" onClick={() => { setIds([]); notify(t("رجّعنا الشماعة للأكثر مبيعًا")); }} className={`h-9 rounded-xl border px-3 text-[11px] font-black ${isLight ? 'border-slate-300 bg-white text-[#0A192F]' : 'border-white/20 bg-white/5 text-white'}`}>{t("رجّع الافتراضي (الأكثر مبيعًا)")}</button>
+          </div>
+        </div>
+      </div>
+
+      <div className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-black text-[#0066FF]">{t("القطع المختارة")} ({savedIds.length})</h3>
+          <span className={muted}>{t("الحفظ بيحصل تلقائي")}</span>
+        </div>
+        {savedIds.length === 0 ? (
+          <p className={`mt-2 rounded-xl border border-dashed px-3 py-4 text-center text-[11px] font-bold ${isLight ? 'border-slate-300 text-slate-500' : 'border-white/20 text-[#A0AEC0]'}`}>{t("مفيش اختيار محفوظ — القسم حاليًا بيظهر الأكثر مبيعًا تلقائيًا.")}</p>
+        ) : (
+          <ol className="mt-2 space-y-2">
+            {savedIds.map((id, index) => {
+              const p = findProduct(id);
+              return (
+                <li key={`${id}-${index}`} className={`flex items-center gap-2 rounded-xl border px-2 py-2 ${isLight ? 'border-slate-200 bg-[#F3F8FF]' : 'border-white/10 bg-[#0A192F]/50'}`}>
+                  <span className={`w-6 text-center text-[11px] font-black ${index === 0 ? 'text-[#0066FF]' : ''}`}>{index + 1}</span>
+                  {thumb(p) ? <img src={thumb(p)} alt="" className="h-10 w-10 rounded-lg object-cover" /> : <div className="h-10 w-10 rounded-lg bg-slate-200" />}
+                  <span className="min-w-0 flex-1 truncate text-[11px] font-bold">{p ? p.title : t("منتج مش موجود في المتجر")}</span>
+                  {index === 0 && <span className="rounded-full bg-[#0066FF]/15 px-2 py-0.5 text-[10px] font-black text-[#0066FF]">{t("في النص")}</span>}
+                  <button type="button" onClick={() => move(index, -1)} disabled={index === 0} className={`h-7 w-7 rounded-lg border text-xs font-black disabled:opacity-30 ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}>↑</button>
+                  <button type="button" onClick={() => move(index, 1)} disabled={index === savedIds.length - 1} className={`h-7 w-7 rounded-lg border text-xs font-black disabled:opacity-30 ${isLight ? 'border-slate-300 bg-white' : 'border-white/20 bg-white/5'}`}>↓</button>
+                  <button type="button" onClick={() => remove(id)} className="h-7 w-7 rounded-lg border border-rose-300 text-xs font-black text-rose-500">✕</button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+
+      <div className={card}>
+        <h3 className="text-sm font-black text-[#0066FF]">{t("أضف قطع من منتجات المتجر")}</h3>
+        <input className={`${input} mt-2`} placeholder={t("ابحث باسم المنتج...")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {matches.map((p) => {
+            const on = savedIds.includes(String(p.id));
+            return (
+              <button key={p.id} type="button" onClick={() => toggle(p.id)} className={`overflow-hidden rounded-xl border text-right transition ${on ? 'border-[#0066FF] ring-2 ring-[#0066FF]/40' : isLight ? 'border-slate-200' : 'border-white/10'}`}>
+                {thumb(p) ? <img src={thumb(p)} alt="" className="h-24 w-full object-cover" /> : <div className="h-24 w-full bg-slate-200" />}
+                <span className="block px-2 py-1.5">
+                  <span className="block truncate text-[11px] font-bold">{p.title}</span>
+                  <span className={`mt-0.5 block text-[10px] font-black ${on ? 'text-[#0066FF]' : isLight ? 'text-slate-500' : 'text-[#A0AEC0]'}`}>{on ? t("على الشماعة") : t("أضف")}</span>
+                </span>
+              </button>
+            );
+          })}
+          {matches.length === 0 && <p className={`col-span-full ${muted}`}>{t("مفيش منتجات مطابقة للبحث.")}</p>}
+        </div>
+      </div>
     </div>
   );
 }
