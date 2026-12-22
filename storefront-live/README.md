@@ -18,13 +18,17 @@ CLI من غير كوميت جيت (دبلويتين في 2026-12-21 الساعة
 2. أزرار «أضف للسلة» و«شوف الضهر» على موبايل ٣٩٠: النص كان بيسيح بره الpill
    (٤٠px ارتفاع مقابل ٥١px نص) — اتضاف `whitespace-nowrap` واتقلّل الـpadding.
 3. صف السعر على الموبايل: المسافات بين السعر والتيشرت و«وفّر %» من ٨px لـ١٢px (`gap-3`).
+4. الشماعة بقت تقرا اختيار لوحة الإدارة: القطع وترتيبها من `settings.wardrobeIds` في
+   `store_state.public_state` (أول قطعة = اللي في النص). لو مفيش اختيار محفوظ بترجع
+   لـ`public_bestsellers` زي الأول، والعنوان من `settings.sectionTitles.wardrobe`.
 
 الحاجات دي اتعدّلت على البناء المضغوط نفسه، لأن المصدر الأصلي مش موجود. لو رجع المصدر
 لازم تتنقل بنفس المنطق على الكود المصدري بدل التعديل على البناء.
 
 ## الدبلوي
 - Preview: dpl_GguJ7nYk7Lgwiw3ceicy1t6S897y
-- Production: dpl_GXxtV5aV7eKQuWg2H5xreFZqNKTz (https://remontada-sportswear-582urju2a-ellool.vercel.app)
+- Production (بعد إصلاح الشماعة): dpl_GXxtV5aV7eKQuWg2H5xreFZqNKTz
+- Production (بعد ربط الشماعة بلوحة الإدارة): dpl_28p9KUKSUeGiF5QTUcgUmRhf2Wsq
 - ملفات الرفع: index.html + manifest.webmanifest + icon-512.png (prebuilt static)
 
 ملحوظة: الدفع على main بيعمل دبلوي production من كود الريبو، وده هيرجّع الشماعة القديمة،
