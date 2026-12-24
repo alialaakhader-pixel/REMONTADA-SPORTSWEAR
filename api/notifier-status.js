@@ -11,7 +11,7 @@ const ALLOWED = ['جديد', 'قيد التجهيز', 'تم الشحن', 'تم �
 // (Supabase) قبل أي كتابة، وواجهة التطبيق مش بتحدد حاجة.
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
 

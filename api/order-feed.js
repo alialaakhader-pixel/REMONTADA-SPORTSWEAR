@@ -9,7 +9,7 @@ import { legacyReadOk, cors } from './_keys.js';
 // يقبل مفتاح القراءة (قراءة بس) أو جلسة أدمن حقيقية. الكتابة مش هنا.
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
 
