@@ -34,9 +34,9 @@ declare
   v_subtotal numeric := 0;
   v_print_total numeric := 0;
   v_client_discount numeric;
-  v_max_discount numeric := 0;
+  v_coupon_code text;
+  v_coupon jsonb;
   v_discount numeric;
-  v_c jsonb;
   v_gov jsonb;
   v_gov_name text;
   v_ship numeric;
@@ -138,21 +138,27 @@ begin
   v_subtotal := round(v_subtotal, 2);
   v_print_total := round(v_print_total, 2);
 
-  -- أعلى خصم ممكن = أكبر كوبون ساري على نفس الإجمالي، ومش أكتر من الإجمالي نفسه
-  for v_c in select value from jsonb_array_elements(v_coupons) loop
-    continue when coalesce((v_c->>'isActive')::boolean, false) is not true;
-    if (v_c->>'discountType') = 'percentage' then
-      v_cand := round(v_subtotal * (coalesce((v_c->>'discountValue')::numeric, 0) / 100), 2);
+  -- الخصم: بس بكود كوبون ساري، وبيتحسب من الكوبون نفسه مش من رقم العميل
+  v_coupon_code := upper(trim(coalesce(p_order->>'couponCode', '')));
+  v_coupon := null;
+  if v_coupon_code <> '' then
+    select value into v_coupon
+      from jsonb_array_elements(v_coupons)
+     where coalesce((value->>'isActive')::boolean, false) is true
+       and upper(trim(coalesce(value->>'code', ''))) = v_coupon_code
+     limit 1;
+  end if;
+  if v_coupon is not null then
+    if (v_coupon->>'discountType') = 'percentage' then
+      v_discount := round(v_subtotal * (coalesce((v_coupon->>'discountValue')::numeric, 0) / 100), 2);
     else
-      v_cand := least(v_subtotal, coalesce((v_c->>'discountValue')::numeric, 0));
+      v_discount := least(v_subtotal, coalesce((v_coupon->>'discountValue')::numeric, 0));
     end if;
-    if v_cand > v_max_discount then
-      v_max_discount := v_cand;
-    end if;
-  end loop;
+  else
+    v_discount := 0;
+  end if;
+  v_discount := round(least(greatest(v_discount, 0), v_subtotal), 2);
   v_client_discount := coalesce((p_order->>'discount')::numeric, 0);
-  v_discount := least(greatest(v_client_discount, 0), v_subtotal, v_max_discount);
-  v_discount := round(v_discount, 2);
   if abs(v_discount - v_client_discount) > 0.05 then
     v_adjusted := true;
   end if;
@@ -194,6 +200,8 @@ begin
     'total', v_total,
     'governorate', coalesce(v_gov->>'name', p_order->>'governorate'),
     'priceAdjusted', v_adjusted,
+    'couponApplied', v_coupon is not null,
+    'couponInvalid', (v_coupon_code <> '' and v_coupon is null),
     'serverPricedAt', to_jsonb(v_now)
   );
 end;

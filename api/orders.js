@@ -187,11 +187,22 @@ export default async function handler(req, res) {
   itemsSubtotal = money(itemsSubtotal);
   printingTotal = money(printingTotal);
 
-  // الخصم: بيتحدد بسقف أعلى كوبون ساري على نفس الإجمالي، وأي رقم أكبر بيتقصّ للسقف.
-  const maxDiscount = maxCouponDiscount(catalog.coupons, itemsSubtotal);
+  // الخصم: بس بكود كوبون ساري، وبيتحسب من الكوبون نفسه مش من رقم العميل.
+  const couponCode = str(o.couponCode, 40).trim().toUpperCase();
+  const coupon = couponCode
+    ? catalog.coupons.find((c) => c && c.isActive === true && String(c.code || '').trim().toUpperCase() === couponCode)
+    : null;
+  const couponDiscount = coupon
+    ? money(
+        coupon.discountType === 'percentage'
+          ? Math.round(itemsSubtotal * (num(coupon.discountValue) / 100))
+          : Math.min(itemsSubtotal, num(coupon.discountValue))
+      )
+    : 0;
   const clientDiscount = money(num(o.discount));
-  const discount = money(clamp(clientDiscount, 0, Math.min(itemsSubtotal, maxDiscount)));
-  if (discount !== clientDiscount) priceAdjusted = true;
+  const discount = money(clamp(couponDiscount, 0, itemsSubtotal));
+  if (Math.abs(discount - clientDiscount) > 0.05) priceAdjusted = true;
+  const couponInvalid = !!couponCode && !coupon;
 
   // الشحن: بيتحدد من محافظة الطلب في الكتالوج، ومجاني فوق حد الشحن المجاني.
   const govName = normGov(o.governorate);
@@ -227,7 +238,7 @@ export default async function handler(req, res) {
         ${hasLoc ? lat : null}, ${hasLoc ? lng : null}, ${str(o.address, 300)}, ${str(o.status || 'جديد', 30)}
       where not exists (select 1 from remontada_orders where order_number = ${orderNumber})
       returning order_number`;
-    return res.status(200).json({ ok: true, duplicate: inserted.length === 0, total: expectedTotal, recomputed, priceAdjusted });
+    return res.status(200).json({ ok: true, duplicate: inserted.length === 0, total: expectedTotal, recomputed, priceAdjusted, couponApplied: !!coupon, couponInvalid });
   } catch (e) {
     console.error('[orders] insert failed', e && e.message);
     return res.status(500).json({ error: 'failed' });
