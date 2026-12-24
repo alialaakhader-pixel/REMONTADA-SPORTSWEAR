@@ -18,6 +18,11 @@ export function legacyReadOk(given) {
 const ALLOWED_ORIGINS = [
   'https://remontada-sportswear.vercel.app',
   'https://remontada-admin.vercel.app',
+  // تطبيقات Capacitor (الإشعارات/التابلت) بتبعت أصل محلي، مش دومين الموقع
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
 ];
 
 export function cors(req, res) {
